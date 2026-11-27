@@ -1,0 +1,11 @@
+.git
+.agents
+.codex
+.aws
+.env*
+.next
+.npm-cache
+node_modules
+data
+coverage
+*.tsbuildinfo

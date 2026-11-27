@@ -1,0 +1,91 @@
+export const weekendRules = ["exact", "previous_friday", "next_monday"] as const;
+export type WeekendRule = (typeof weekendRules)[number];
+export const holidayRules = ["exact", "previous_business_day", "next_business_day"] as const;
+export type CycleSettings = { paydayDay: number; weekendRule: WeekendRule;
+  holidayRule?: (typeof holidayRules)[number]; holidays?: readonly string[] };
+export type PayCycle = { nominalMonth: string; startDate: string; endDate: string };
+
+function dateAt(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date;
+}
+
+function iso(date: Date): string {
+  return date.toISOString().split("T")[0];
+}
+
+export function assertDate(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001-01-01") {
+    throw new RangeError("Use a valid date in YYYY-MM-DD format.");
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  if (iso(dateAt(year, month, day)) !== value) throw new RangeError(`Invalid date: ${value}.`);
+  return value;
+}
+
+export function shiftDate(value: string, days: number): string {
+  const [year, month, day] = assertDate(value).split("-").map(Number);
+  return iso(dateAt(year, month, day + days));
+}
+
+export function shiftMonth(value: string, months: number): string {
+  const [year, month] = assertDate(`${value}-01`).split("-").map(Number);
+  return iso(dateAt(year, month + months, 1)).slice(0, 7);
+}
+
+export function localDate(timeZone: string, instant = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(instant);
+  return ["year", "month", "day"].map((part) => parts.find(({ type }) => type === part)?.value).join("-");
+}
+
+export function paydayForMonth(nominalMonth: string, settings: CycleSettings): string {
+  const { paydayDay, weekendRule, holidayRule = "exact", holidays = [] } = settings;
+  if (!Number.isInteger(paydayDay) || paydayDay < 1 || paydayDay > 31 || !weekendRules.includes(weekendRule)) {
+    throw new RangeError("Choose a payday from 1 to 31 and a valid weekend rule.");
+  }
+  const [year, month] = assertDate(`${nominalMonth}-01`).split("-").map(Number);
+  const lastDay = dateAt(year, month + 1, 0).getUTCDate();
+  const payday = dateAt(year, month, Math.min(paydayDay, lastDay));
+  const weekday = payday.getUTCDay();
+  if (weekday === 0 || weekday === 6) {
+    const adjustment = weekendRule === "previous_friday" ? (weekday === 0 ? -2 : -1)
+      : weekendRule === "next_monday" ? (weekday === 0 ? 1 : 2) : 0;
+    payday.setUTCDate(payday.getUTCDate() + adjustment);
+  }
+  if (holidayRule !== "exact" && holidays.includes(iso(payday))) {
+    const step = holidayRule === "previous_business_day" ? -1 : 1;
+    do { payday.setUTCDate(payday.getUTCDate() + step); }
+    while (payday.getUTCDay() === 0 || payday.getUTCDay() === 6 || holidays.includes(iso(payday)));
+  }
+  return iso(payday);
+}
+
+export function cycleForMonth(nominalMonth: string, settings: CycleSettings): PayCycle {
+  const startDate = paydayForMonth(nominalMonth, settings);
+  const endDate = shiftDate(paydayForMonth(shiftMonth(nominalMonth, 1), settings), -1);
+  if (startDate > endDate) throw new RangeError("Two paydays overlap. Check your holiday dates and adjustment rule.");
+  return { nominalMonth, startDate, endDate };
+}
+
+export function cycleForDate(date: string, settings: CycleSettings): PayCycle {
+  const month = assertDate(date).slice(0, 7);
+  // A weekend adjustment can move either the current or adjacent month's payday across a month boundary.
+  for (const offset of [-2, -1, 0, 1]) {
+    const cycle = cycleForMonth(shiftMonth(month, offset), settings);
+    if (cycle.startDate <= date && date <= cycle.endDate) return cycle;
+  }
+  throw new RangeError(`No cycle covers ${date}.`);
+}
+
+export function generateCycles(firstMonth: string, lastMonth: string, settings: CycleSettings): PayCycle[] {
+  assertDate(`${firstMonth}-01`);
+  assertDate(`${lastMonth}-01`);
+  const cycles: PayCycle[] = [];
+  for (let month = firstMonth; month <= lastMonth; month = shiftMonth(month, 1)) {
+    cycles.push(cycleForMonth(month, settings));
+  }
+  return cycles;
+}

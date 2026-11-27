@@ -1,0 +1,108 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { openBudgetDatabase, readSettings, type BudgetDatabase } from ".";
+import { cycleForMonth, localDate, shiftMonth } from "../domain/cycleEngine";
+import { readBankStatement } from "../domain/bankStatement";
+import { applyBudgetShortcut, budgetWorkspace, setAllocation } from "./budget";
+import { commitStatement, previewStatement } from "./bankStatement";
+import { accountForecast } from "./cashForecast";
+import { exportBudgetBackup, restoreBudgetBackup } from "./backup";
+import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "./recurrence";
+import { accounts, categories, categoryGroups, categoryRules, payees, transactions } from "./schema";
+import { saveSettings } from "./settings";
+
+function testDatabase(run: (database: BudgetDatabase) => void) {
+  const database = openBudgetDatabase(":memory:");
+  try {
+    database.db.insert(accounts).values({ id: "bank", name: "Bank", type: "checking" }).run();
+    run(database);
+  } finally { database.sqlite.close(); }
+}
+
+describe("pay-cycle workflows", () => {
+  it("walks past adjacent holidays and weekends and preserves cycle IDs when rebasing", () => testDatabase((database) => {
+    const settings = { ...readSettings(database), paydayDay: 25, holidayRule: "next_business_day" as const,
+      holidays: ["2026-12-25", "2026-12-28"] };
+    expect(cycleForMonth("2026-11", settings).endDate).toBe("2026-12-28");
+    expect(cycleForMonth("2026-12", settings).startDate).toBe("2026-12-29");
+    expect(cycleForMonth("2026-12", { ...settings, holidayRule: "previous_business_day" }).startDate).toBe("2026-12-24");
+    const prior = budgetWorkspace(database, "2026-12", "2026-11-27").cycle;
+    saveSettings(database, settings, "2026-11-27", "all");
+    expect(budgetWorkspace(database, "2026-12", "2026-11-27").cycle).toMatchObject({ id: prior.id, startDate: "2026-12-29" });
+  }));
+
+  it("forecasts month-end and shifted payday schedules and resolves occurrences once", () => testDatabase((database) => {
+    saveSettings(database, { ...readSettings(database), paydayDay: 25, holidayRule: "previous_business_day", holidays: ["2026-12-25"] }, "2026-12-28", "all");
+    const common = { accountId: "bank", categoryId: null, endDate: null };
+    const bill = saveRecurringCash(database, { ...common, title: "Rent", interval: "monthly", startDate: "2026-12-31", amount: -1000 });
+    const salary = saveRecurringCash(database, { ...common, title: "Salary", interval: "payday", startDate: "2026-12-01", amount: 2000 });
+    const read = (today: string) => accountForecast(database, "bank", today).forecast!;
+    expect(read("2026-12-28").events.map(({ date, amount }) => [date, amount])).toEqual([["2026-12-28", 2000], ["2026-12-31", -1000]]);
+    expect(read("2026-12-28").balance).toBe(0);
+    expect(resolveRecurringCash(database, salary, "2026-12-24", "2026-12-28")).toBeTruthy();
+    resolveRecurringCash(database, salary, "2026-12-24", "2026-12-28");
+    expect(read("2026-12-28").balance).toBe(2000);
+    resolveRecurringCash(database, bill, "2026-12-31");
+    expect(read("2026-12-28").events).toEqual([]);
+    expect(read("2027-02-24").recurring.occurrences).toContainEqual(expect.objectContaining({ scheduleId: bill, dueDate: "2027-01-31" }));
+    expect(read("2027-02-25").recurring.occurrences).toContainEqual(expect.objectContaining({ scheduleId: bill, dueDate: "2027-02-28" }));
+    toggleRecurringCash(database, bill, false);
+    expect(read("2027-02-25").recurring.occurrences.some(({ scheduleId }) => scheduleId === bill)).toBe(false);
+  }));
+
+  it("previews exact matches, leaves ambiguous rows for review, and imports each statement row once", () => testDatabase((database) => {
+    const { db } = database;
+    db.insert(payees).values({ id: "market", name: "Market, Inc." }).run();
+    db.insert(transactions).values([
+      { id: "exact", accountId: "bank", date: "2026-11-24", amount: -550, payeeId: "market", notes: "Preserve my note" },
+      { id: "other", accountId: "bank", date: "2026-11-25", amount: -550, notes: "Another merchant" },
+    ]).run();
+    const source = 'Date,Amount,Payee,ID\r\n2026-11-24,-550.00,"Market, Inc.",tx1\r\n2026-11-25,-550,New merchant,tx2\r\n2026-11-26,1000,Salary,tx3';
+    const preview = previewStatement(database, "bank", source);
+    expect(preview.rows.map(({ suggested }) => suggested)).toEqual(["exact", "skip", "new"]);
+    expect(commitStatement(database, "bank", source, preview.token, {})).toEqual({ added: 1, matched: 1, skipped: 1 });
+    expect(db.select().from(transactions).where(eq(transactions.id, "exact")).get()).toMatchObject({ status: "cleared", notes: "Preserve my note" });
+    expect(() => commitStatement(database, "bank", source, preview.token, {})).toThrow(/Preview/);
+    const next = previewStatement(database, "bank", source);
+    expect(next.rows.map(({ suggested }) => suggested)).toEqual(["imported", "skip", "imported"]);
+    expect(commitStatement(database, "bank", source, next.token, { [next.rows[1].key]: "other" })).toEqual({ added: 0, matched: 1, skipped: 2 });
+    expect(readBankStatement("<OFX><BANKTRANLIST><STMTTRN><DTPOSTED>20261127<TRNAMT>-.50<NAME>A &amp; B<FITID>42</STMTTRN></BANKTRANLIST></OFX>", 2))
+      .toEqual([{ date: "2026-11-27", amount: -50, payee: "A & B", memo: "", sourceId: "42" }]);
+  }));
+
+  it("caps goal funding at remaining funds and copies a previous cycle without overwriting existing assignments", () => testDatabase((database) => {
+    const { db } = database;
+    db.insert(categoryGroups).values({ id: "group", name: "Essentials" }).run();
+    db.insert(categories).values([{ id: "rent", groupId: "group", name: "Rent" },
+      { id: "saving", groupId: "group", name: "Saving", sortOrder: 1 }]).run();
+    db.insert(categoryRules).values({ categoryId: "rent", fundingGoalType: "fixed_per_cycle", fundingGoalAmount: 800 }).run();
+    const today = localDate(readSettings(database).timeZone);
+    const current = budgetWorkspace(database).cycle;
+    const prior = budgetWorkspace(database, shiftMonth(current.nominalMonth, -1)).cycle;
+    db.insert(transactions).values({ id: "opening", accountId: "bank", date: today, amount: 500, kind: "opening_balance" }).run();
+    applyBudgetShortcut(database, current.id, "fund_goals");
+    expect(budgetWorkspace(database)).toMatchObject({ available: 0, budgeted: 500 });
+    setAllocation(database, prior.id, "rent", 100);
+    setAllocation(database, prior.id, "saving", 100);
+    applyBudgetShortcut(database, current.id, "copy_previous");
+    expect(budgetWorkspace(database).rows.map(({ budgeted }) => budgeted)).toEqual([500, 100]);
+  }));
+
+  it("restores a full backup with cross-linked entries and rolls back an invalid restore", () => testDatabase((database) => {
+    const { db } = database;
+    db.insert(accounts).values({ id: "wallet", name: "Wallet", type: "cash" }).run();
+    db.insert(transactions).values([
+      { id: "out", accountId: "bank", date: "2026-11-24", amount: -500, kind: "transfer" },
+      { id: "in", accountId: "wallet", date: "2026-11-24", amount: 500, kind: "transfer", transferTransactionId: "out" },
+    ]).run();
+    db.update(transactions).set({ transferTransactionId: "in" }).where(eq(transactions.id, "out")).run();
+    const backup = exportBudgetBackup(database);
+    db.update(accounts).set({ name: "Changed" }).where(eq(accounts.id, "bank")).run();
+    const broken = JSON.parse(backup);
+    broken.tables.transactions[0].account_id = "missing";
+    expect(() => restoreBudgetBackup(database, JSON.stringify(broken))).toThrow(/broken/);
+    expect(db.select().from(accounts).where(eq(accounts.id, "bank")).get()?.name).toBe("Changed");
+    restoreBudgetBackup(database, backup);
+    expect(JSON.parse(exportBudgetBackup(database))).toEqual(JSON.parse(backup));
+  }));
+});

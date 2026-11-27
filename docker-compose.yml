@@ -1,0 +1,9 @@
+services:
+  saku:
+    build: .
+    restart: unless-stopped
+    user: "${SAKU_UID:-1000}:${SAKU_GID:-1000}"
+    ports:
+      - "${SAKU_BIND_ADDRESS:-127.0.0.1}:${SAKU_PORT:-3211}:3211"
+    volumes:
+      - ./data:/app/data

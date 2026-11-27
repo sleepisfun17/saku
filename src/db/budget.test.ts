@@ -1,0 +1,302 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { ensureCycleMonths, openBudgetDatabase, readSettings } from ".";
+import { budgetWorkspace, setAllocation } from "./budget";
+import { accounts, actualAllocationReferences, actualAllocations, budgetAllocations, categories, categoryGroups, categoryRuleHistory, categoryRules,
+  contacts, payCycles, payeeRules, payees, transactions, utangPayments, utangRecords } from "./schema";
+import { saveCategoryRule, saveSettings } from "./settings";
+import { ledgerWorkspace, saveLedgerEntry } from "./ledger";
+import { accountUtangLoans, repayAccountUtang, saveUtangAccount, unlinkUtangAccount } from "./accountUtang";
+import { createUtang, logUtangPayment } from "./utang";
+
+function fixture() {
+  const database = openBudgetDatabase(":memory:");
+  const { db } = database;
+  db.insert(accounts).values([{ id: "a", name: "Bank", type: "checking" },
+    { id: "b", name: "Wallet", type: "cash" }, { id: "c", name: "Savings", type: "savings", onBudget: false }]).run();
+  db.insert(categoryGroups).values({ id: "living", name: "Living" }).run();
+  db.insert(categories).values([{ id: "food", name: "Food", groupId: "living" }, { id: "bills", name: "Bills", groupId: "living" },
+    { id: "fun", name: "Fun", groupId: "living" }]).run();
+  db.insert(categoryRules).values([{ categoryId: "food", rolloverMode: "carry_over" },
+    { categoryId: "bills", rolloverMode: "reset_zero" }, { categoryId: "fun", rolloverMode: "sweep_to_category", sweepTargetId: "food" }]).run();
+  db.insert(contacts).values({ id: "person", name: "Person" }).run();
+  return database;
+}
+
+describe("cycle persistence and reporting", () => {
+  it("counts cash once, splits by child, and distinguishes rollovers, loan cash and transfers", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const march = ensureCycleMonths(database, "2025-03", "2025-04").get("2025-03")!;
+      setAllocation(database, march.id, "food", 600);
+      setAllocation(database, march.id, "bills", 200);
+      setAllocation(database, march.id, "fun", 100);
+      db.insert(transactions).values([
+        { id: "salary", accountId: "a", date: "2025-03-25", amount: 1000 },
+        { id: "root", accountId: "a", date: "2025-04-24", amount: -200, isSplitParent: true },
+        { id: "first", accountId: "a", date: "2025-04-24", amount: -150, categoryId: "food", parentTransactionId: "root" },
+        { id: "second", accountId: "a", date: "2025-04-24", amount: -50, categoryId: "bills", parentTransactionId: "root" },
+        { id: "incoming", accountId: "b", date: "2025-04-24", amount: 50, kind: "transfer" },
+        { id: "outgoing", accountId: "a", date: "2025-04-24", amount: -50, kind: "transfer", transferTransactionId: "incoming", categoryId: "fun" },
+        { id: "off", accountId: "c", date: "2025-04-24", amount: -90, categoryId: "food" },
+        { id: "new", accountId: "a", date: "2025-04-25", amount: 300 },
+      ]).run();
+      db.update(transactions).set({ transferTransactionId: "outgoing" }).where(eq(transactions.id, "incoming")).run();
+      createUtang(database, { contactId: "person", date: "2025-04-24", principal: 40, direction: "lent", title: "Tickets", accountId: "a" });
+      const before = budgetWorkspace(database, "2025-03", "2025-04-24");
+      expect(before.cycle).toMatchObject({ startDate: "2025-03-25", endDate: "2025-04-24" });
+      expect(before).toMatchObject({ onBudgetBalance: 760, available: 60, spent: 200, income: 1000, utang: -40 });
+      const after = budgetWorkspace(database, undefined, "2025-04-25");
+      expect(after.currentMonth).toBe("2025-04");
+      expect(after).toMatchObject({ onBudgetBalance: 1060, available: 510, spent: 0, income: 300, utang: 0 });
+      expect(after.rows.find(({ categoryId }) => categoryId === "food")?.carried).toBe(550);
+      expect(after.rows.find(({ categoryId }) => categoryId === "bills")?.carried).toBe(0);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("rejects fractional stored amounts, even when bypassing domain entry points", () => {
+    const database = fixture();
+    try {
+      expect(() => database.sqlite.prepare("INSERT INTO transactions (id, account_id, date, amount) VALUES (?, ?, ?, ?)")
+        .run("bad", "a", "2025-04-24", 1.5)).toThrow(/valid_transaction_amount/);
+    } finally {
+      database.sqlite.close();
+    }
+  });
+
+  it("compares adjacent cycles using the same activity and rollover as the single-cycle view", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const months = ensureCycleMonths(database, "2025-03", "2025-05");
+      setAllocation(database, months.get("2025-03")!.id, "food", 100);
+      setAllocation(database, months.get("2025-04")!.id, "food", 60);
+      setAllocation(database, months.get("2025-05")!.id, "food", 30);
+      db.insert(transactions).values([
+        { id: "income", accountId: "a", date: "2025-03-25", amount: 400 },
+        { id: "previous", accountId: "a", date: "2025-04-24", amount: -10, categoryId: "food" },
+        { id: "selected", accountId: "a", date: "2025-04-25", amount: -20, categoryId: "food" },
+        { id: "next", accountId: "a", date: "2025-05-25", amount: -40, categoryId: "food" },
+      ]).run();
+
+      const today = "2025-04-28";
+      const budget = budgetWorkspace(database, undefined, today, { includeAdjacent: true });
+      expect(budget.cycle.nominalMonth).toBe("2025-04");
+      expect(budget.history.at(-1)?.cycle.nominalMonth).toBe("2025-04");
+      expect(budget.daily.map(({ date }) => date)).toEqual(["2025-04-25"]);
+      expect(budget.visibleCycles.map(({ cycle, available }) => [cycle.nominalMonth, available])).toEqual([
+        ["2025-03", 300], ["2025-04", 240], ["2025-05", 210],
+      ]);
+      expect(budget.visibleCycles.map(({ rows }) => rows.find(({ categoryId }) => categoryId === "food"))).toMatchObject([
+        { budgeted: 100, activity: -10, available: 90, carried: 0 },
+        { budgeted: 60, activity: -20, available: 130, carried: 90 },
+        { budgeted: 30, activity: -40, available: 120, carried: 130 },
+      ]);
+      for (const report of budget.visibleCycles) {
+        const single = budgetWorkspace(database, report.cycle.nominalMonth, today);
+        expect(single.visibleCycles).toEqual([report]);
+      }
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("retains completed cycle boundaries and carries the old category rule across their close", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const months = ensureCycleMonths(database, "2025-02", "2025-06");
+      setAllocation(database, months.get("2025-02")!.id, "food", 40);
+      setAllocation(database, months.get("2025-04")!.id, "food", 25);
+      const settings = readSettings(database);
+      saveSettings(database, { ...settings, paydayDay: 1, weekendRule: "previous_friday" }, "2025-04-02");
+      const readCycle = (month: string) => db.select().from(payCycles).where(eq(payCycles.nominalMonth, month)).get();
+      expect(readCycle("2025-02")).toEqual(months.get("2025-02"));
+      expect(readCycle("2025-03")).toMatchObject({ startDate: "2025-03-25", endDate: "2025-04-02" });
+      expect(readCycle("2025-04")).toMatchObject({ id: months.get("2025-04")!.id, startDate: "2025-04-03", endDate: "2025-04-30" });
+      const rule = db.select().from(categoryRules).where(eq(categoryRules.categoryId, "food")).get()!;
+      saveCategoryRule(database, { ...rule, rolloverMode: "reset_zero" }, "2025-04-02");
+      const selectFood = (month: string) => budgetWorkspace(database, month, "2025-04-02").rows.find(({ categoryId }) => categoryId === "food");
+      expect(selectFood("2025-02")?.rolloverMode).toBe("carry_over");
+      expect(selectFood("2025-03")).toMatchObject({ rolloverMode: "reset_zero", carried: 40 });
+      expect(selectFood("2025-04")).toMatchObject({ budgeted: 25, carried: 0 });
+      expect(() => saveSettings(database, { ...settings, currencyDecimals: 2 }, "2025-04-02")).toThrow(/precision/);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("keeps cycle dates contiguous if two newly configured paydays have already passed", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const settings = readSettings(database);
+      saveSettings(database, { ...settings, paydayDay: 31, weekendRule: "next_monday" }, "2022-05-01");
+      ensureCycleMonths(database, "2022-03", "2022-06");
+      saveSettings(database, { ...settings, paydayDay: 1, weekendRule: "previous_friday" }, "2022-05-01");
+      expect(db.select().from(payCycles).where(eq(payCycles.nominalMonth, "2022-04")).get()).toMatchObject({ startDate: "2022-05-02", endDate: "2022-05-02" });
+      expect(db.select().from(payCycles).where(eq(payCycles.nominalMonth, "2022-05")).get()).toMatchObject({ startDate: "2022-05-03", endDate: "2022-05-31" });
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("rebuilds completed and current cycles in place and recalculates reports on the saved schedule", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const months = ensureCycleMonths(database, "2026-10", "2027-01");
+      const octoberId = months.get("2026-10")!.id;
+      const novemberId = months.get("2026-11")!.id;
+      setAllocation(database, novemberId, "food", 100);
+      db.insert(actualAllocations).values({ externalId: "imported", cycleId: octoberId, categoryId: "food", amount: 50 }).run();
+      db.insert(actualAllocationReferences).values({ externalId: "reference", cycleId: novemberId,
+        sourceAmount: 100, sourceCarryover: false, reason: "missing_category" }).run();
+      db.insert(transactions).values([
+        { id: "opening", accountId: "a", date: "2026-10-05", amount: 200, kind: "opening_balance" },
+        { id: "earlier", accountId: "a", date: "2026-11-09", amount: -5, categoryId: "food" },
+        { id: "moves-cycles", accountId: "a", date: "2026-11-10", amount: -25, categoryId: "food" },
+        { id: "same-cycle", accountId: "a", date: "2026-11-25", amount: -15, categoryId: "food" },
+        { id: "next-cycle", accountId: "a", date: "2026-12-10", amount: -7, categoryId: "food" },
+      ]).run();
+      const today = "2026-11-27";
+      const categoryRule = db.select().from(categoryRules).where(eq(categoryRules.categoryId, "food")).get()!;
+      saveCategoryRule(database, { ...categoryRule, rolloverMode: "reset_zero" }, today);
+      saveSettings(database, { ...readSettings(database), paydayDay: 10, weekendRule: "previous_friday" }, today);
+      expect(budgetWorkspace(database, undefined, today)).toMatchObject({ cycle: { startDate: "2026-11-25", endDate: "2026-12-09" }, spent: 15 });
+
+      const settings = readSettings(database);
+      saveSettings(database, settings, today, "all");
+      const rebuilt = budgetWorkspace(database, undefined, today);
+      expect(rebuilt).toMatchObject({ cycle: { id: novemberId, startDate: "2026-11-10", endDate: "2026-12-09" }, spent: 40, budgeted: 100 });
+      expect(db.select().from(payCycles).where(eq(payCycles.id, octoberId)).get()).toMatchObject({ startDate: "2026-10-09", endDate: "2026-11-09" });
+      expect(db.select().from(payCycles).where(eq(payCycles.nominalMonth, "2026-12")).get()).toMatchObject({ startDate: "2026-12-10", endDate: "2027-01-07" });
+      expect(db.select().from(payCycles).where(eq(payCycles.nominalMonth, "2026-09")).get()).toMatchObject({ endDate: "2026-10-08" });
+      expect(db.select().from(budgetAllocations).get()).toMatchObject({ cycleId: novemberId, amount: 100 });
+      expect(db.select().from(actualAllocations).get()).toMatchObject({ cycleId: octoberId, amount: 50 });
+      expect(db.select().from(actualAllocationReferences).get()).toMatchObject({ cycleId: novemberId });
+      expect(db.select().from(categoryRuleHistory).get()).toMatchObject({ endingBefore: "2026-11-10", rolloverMode: "carry_over" });
+      expect(db.select().from(transactions).where(eq(transactions.id, "moves-cycles")).get()).toMatchObject({ date: "2026-11-10", amount: -25 });
+
+      const savedCycles = db.select().from(payCycles).all();
+      saveSettings(database, settings, today, "all");
+      expect(db.select().from(payCycles).all()).toEqual(savedCycles);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
+
+describe("ledger writes", () => {
+  it("applies payee rules, validates balanced splits and keeps account transfers paired", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      db.insert(payees).values({ id: "market", name: "Market" }).run();
+      db.insert(payeeRules).values({ payeeId: "market", categoryId: "food" }).run();
+      const common = { accountId: "a", date: "2025-03-25", notes: "", status: "cleared" as const };
+      const entry = saveLedgerEntry(database, { ...common, amount: -25, payeeName: "market" });
+      expect(db.select().from(transactions).where(eq(transactions.id, entry)).get()?.categoryId).toBe("food");
+      const split = [{ amount: -10, categoryId: "food", notes: "" }, { amount: -20, categoryId: "bills", notes: "" }];
+      expect(() => saveLedgerEntry(database, { ...common, amount: -25, splits: split })).toThrow(/add up/);
+      const parent = saveLedgerEntry(database, { ...common, amount: -30, splits: split });
+      expect(db.select().from(transactions).where(eq(transactions.parentTransactionId, parent)).all()).toHaveLength(2);
+      const transfer = saveLedgerEntry(database, { ...common, amount: -10, transferAccountId: "b" });
+      const incoming = db.select().from(transactions).where(eq(transactions.transferTransactionId, transfer)).get()!;
+      expect(incoming).toMatchObject({ amount: 10, accountId: "b" });
+      saveLedgerEntry(database, { ...common, id: transfer, amount: -12, transferAccountId: "b", status: "reconciled" });
+      expect(db.select().from(transactions).where(eq(transactions.id, incoming.id)).get()).toMatchObject({ amount: 12, status: "cleared" });
+      expect(ledgerWorkspace(database).accounts.find(({ id }) => id === "a")?.balance).toBe(-67);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
+
+describe("utang ledger integration", () => {
+  it("atomically records repayments with an optional account and rejects overpayment before a ledger change", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const loan = createUtang(database, { contactId: "person", date: "2025-04-23", principal: 150, direction: "borrowed",
+        title: "Lunch", accountId: "b" });
+      const payment = logUtangPayment(database, { recordId: loan.id, amount: 50, date: "2025-04-24", accountId: "a" });
+      expect(db.select().from(transactions).where(eq(transactions.id, payment.transactionId!)).get()).toMatchObject({
+        amount: -50, accountId: "a", categoryId: null, kind: "utang",
+      });
+      expect(db.select().from(utangRecords).get()).toMatchObject({ remainingAmount: 100, status: "partial" });
+      expect(() => logUtangPayment(database, { recordId: loan.id, amount: 101, date: "2025-04-24", accountId: "a" })).toThrow();
+      expect(() => logUtangPayment(database, { recordId: loan.id, amount: 100, date: "2025-04-24", accountId: "missing" })).toThrow();
+      expect(db.select().from(utangPayments).all()).toHaveLength(1);
+      expect(db.select().from(transactions).all().map(({ amount }) => amount)).toEqual([150, -50]);
+      const settle = logUtangPayment(database, { recordId: loan.id, amount: 100, date: "2025-04-24" });
+      expect(settle.transactionId).toBeNull();
+      expect(db.select().from(utangRecords).get()).toMatchObject({ remainingAmount: 0, status: "settled" });
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("tracks one borrowed balance per account and credits repayments through existing ledger transfers", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const date = "2025-03-25";
+      db.insert(transactions).values([
+        { id: "loan-original", accountId: "c", date, amount: -200, kind: "opening_balance" },
+        { id: "wallet-cash", accountId: "a", date, amount: 400, kind: "opening_balance" },
+      ]).run();
+      const first = saveLedgerEntry(database, { accountId: "a", transferAccountId: "c", date, amount: -40,
+        categoryId: "food", notes: "First payment", status: "cleared" });
+      const priorLedger = db.select().from(transactions).all();
+      const spec = { accountId: "c", contactId: "person", direction: "borrowed" as const };
+      saveUtangAccount(database, spec);
+      saveUtangAccount(database, { ...spec, dueDate: "2025-04-25" });
+      expect(db.select().from(transactions).all()).toEqual(priorLedger);
+      expect(accountUtangLoans(database)).toMatchObject([{ direction: "borrowed", principalAmount: 200, remainingAmount: 160,
+        status: "partial", payments: [{ amount: 40, notes: "First payment" }] }]);
+      expect(budgetWorkspace(database, undefined, date)).toMatchObject({ spent: 0, utang: -40, onBudgetBalance: 360 });
+
+      expect(() => repayAccountUtang(database, { accountId: "c", walletId: "a", date: "2025-03-24", amount: 1, notes: "" })).toThrow(/remaining balance/);
+      expect(() => repayAccountUtang(database, { accountId: "c", walletId: "a", date, amount: 161, notes: "" })).toThrow(/remaining balance/);
+      expect(db.select().from(transactions).all()).toHaveLength(4);
+
+      const payment = repayAccountUtang(database, { accountId: "c", walletId: "a", date, amount: 100, notes: "Second payment" });
+      expect(db.select().from(transactions).where(eq(transactions.id, payment)).get()).toMatchObject({ accountId: "a", amount: -100, kind: "transfer" });
+      expect(db.select().from(transactions).where(eq(transactions.transferTransactionId, payment)).get()).toMatchObject({ accountId: "c", amount: 100 });
+      saveLedgerEntry(database, { id: first, accountId: "a", transferAccountId: "c", date, amount: -45, notes: "Adjusted", status: "cleared" });
+      expect(accountUtangLoans(database)[0]).toMatchObject({ remainingAmount: 55, status: "partial" });
+      expect(budgetWorkspace(database, undefined, date)).toMatchObject({ spent: 0, utang: -145 });
+      expect(db.select().from(utangPayments).all()).toEqual([]);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("uses the root ledger balance for money lent and leaves the ledger intact when unlinked", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const date = "2025-03-25";
+      db.insert(transactions).values([
+        { id: "advance", accountId: "c", date, amount: 100, isSplitParent: true },
+        { id: "split-one", accountId: "c", date, amount: 60, parentTransactionId: "advance" },
+        { id: "split-two", accountId: "c", date, amount: 40, parentTransactionId: "advance" },
+      ]).run();
+      saveUtangAccount(database, { accountId: "c", contactId: "person", direction: "lent" });
+      expect(accountUtangLoans(database)[0]).toMatchObject({ principalAmount: 100, remainingAmount: 100, status: "open" });
+      repayAccountUtang(database, { accountId: "c", walletId: "a", date, amount: 100, notes: "Settled" });
+      expect(accountUtangLoans(database)[0]).toMatchObject({ remainingAmount: 0, status: "settled", payments: [{ amount: 100 }] });
+      expect(ledgerWorkspace(database).accounts.find(({ id }) => id === "a")?.balance).toBe(100);
+      const entries = db.select().from(transactions).all();
+      unlinkUtangAccount(database, "c");
+      expect(accountUtangLoans(database)).toEqual([]);
+      expect(db.select().from(transactions).all()).toEqual(entries);
+    } finally {
+      sqlite.close();
+    }
+  });
+});

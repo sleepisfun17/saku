@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795758517474,
+      "tag": "0000_round_lila_cheney",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795759148123,
+      "tag": "0001_category_rule_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795762225917,
+      "tag": "0002_actual_allocation_references",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795774412358,
+      "tag": "0003_utang_account_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795776112458,
+      "tag": "0004_sidebar_account_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795787227127,
+      "tag": "0005_planned_cash_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795795076331,
+      "tag": "0006_account_reconciliations",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795797202415,
+      "tag": "0007_recurring_statements_holidays",
+      "breakpoints": true
+    }
+  ]
+}

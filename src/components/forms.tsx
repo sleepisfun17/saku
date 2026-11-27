@@ -1,0 +1,57 @@
+"use client";
+
+import { Children, cloneElement, isValidElement, startTransition, useActionState, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { applyChange, type FormState } from "@/app/actions";
+
+export function ActionForm({ operation, children, label = "Save", onSuccess, className, embedded = false }: {
+  operation: string; children: ReactNode; label?: string; onSuccess?: () => void; className?: string; embedded?: boolean;
+}) {
+  const [state, action, pending] = useActionState<FormState, FormData>(applyChange, {});
+  useEffect(() => { if (state.success) onSuccess?.(); }, [state, onSuccess]);
+  return <form className={className ?? "form-stack"} onSubmit={(event) => {
+    event.preventDefault();
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    startTransition(() => action(data));
+  }}>
+    <input type="hidden" name="operation" value={operation} />
+    {children}
+    {state.error && <p className="form-error" role="alert">{state.error}</p>}
+    {state.success && !onSuccess && !embedded && <p className="form-success" role="status">Saved</p>}
+    {!embedded && <div className="form-footer"><button className="button primary" type="submit" disabled={pending}>{pending ? "Saving…" : label}</button></div>}
+  </form>;
+}
+
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return <div className="field"><label htmlFor={id}>{label}</label>
+    {Children.map(children, (child) =>
+      isValidElement<{ type?: string; id?: string; "aria-describedby"?: string }>(child) && typeof child.type === "string"
+        && ["input", "select", "textarea"].includes(child.type) && child.props.type !== "hidden"
+        ? cloneElement(child, { id, "aria-describedby": hint ? hintId : undefined }) : child)}
+    {hint && <small id={hintId}>{hint}</small>}
+  </div>;
+}
+
+export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return <dialog ref={ref} className="dialog" aria-label={title} onCancel={onClose}
+    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="dialog-content">
+      <header><h2>{title}</h2><button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={20} /></button></header>
+      {children}
+    </div>
+  </dialog>;
+}
+
+export function FormModal({ title, trigger, children, ...button }: {
+  title: string; trigger: ReactNode; children: (close: () => void) => ReactNode;
+} & Omit<ComponentProps<"button">, "children" | "onClick">) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return <><button type="button" {...button} onClick={() => setOpen(true)}>{trigger}</button>
+    {open && <Modal title={title} onClose={close}>{children(close)}</Modal>}</>;
+}

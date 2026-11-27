@@ -1,0 +1,1544 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "e84a58fb-b1e0-444c-9751-06a2af1c2fe2",
+  "prevId": "186d43c8-ebd2-43f6-ae3a-a7b053a14385",
+  "tables": {
+    "accounts": {
+      "name": "accounts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "on_budget": {
+          "name": "on_budget",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "closed": {
+          "name": "closed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "accounts_external_id_unique": {
+          "name": "accounts_external_id_unique",
+          "columns": [
+            "external_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_account_type": {
+          "name": "valid_account_type",
+          "value": "\"accounts\".\"type\" in ('cash', 'checking', 'e_wallet', 'credit_card', 'savings', 'investment', 'other')"
+        },
+        "valid_account_flags": {
+          "name": "valid_account_flags",
+          "value": "\"accounts\".\"on_budget\" in (0, 1) and \"accounts\".\"closed\" in (0, 1)"
+        }
+      }
+    },
+    "actual_allocation_references": {
+      "name": "actual_allocation_references",
+      "columns": {
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cycle_id": {
+          "name": "cycle_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_category_id": {
+          "name": "source_category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_category_name": {
+          "name": "source_category_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_amount": {
+          "name": "source_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_carryover": {
+          "name": "source_carryover",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "actual_allocation_references_by_cycle": {
+          "name": "actual_allocation_references_by_cycle",
+          "columns": [
+            "cycle_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "actual_allocation_references_cycle_id_pay_cycles_id_fk": {
+          "name": "actual_allocation_references_cycle_id_pay_cycles_id_fk",
+          "tableFrom": "actual_allocation_references",
+          "tableTo": "pay_cycles",
+          "columnsFrom": [
+            "cycle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "actual_allocation_references_category_id_categories_id_fk": {
+          "name": "actual_allocation_references_category_id_categories_id_fk",
+          "tableFrom": "actual_allocation_references",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_actual_reference_amount": {
+          "name": "valid_actual_reference_amount",
+          "value": "typeof(\"actual_allocation_references\".\"source_amount\") = 'integer' and \"actual_allocation_references\".\"source_amount\" between -9007199254740991 and 9007199254740991"
+        },
+        "valid_actual_reference_reason": {
+          "name": "valid_actual_reference_reason",
+          "value": "(\"actual_allocation_references\".\"reason\" = 'income' and \"actual_allocation_references\".\"category_id\" is not null) or (\"actual_allocation_references\".\"reason\" = 'missing_category' and \"actual_allocation_references\".\"category_id\" is null)"
+        }
+      }
+    },
+    "actual_allocations": {
+      "name": "actual_allocations",
+      "columns": {
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cycle_id": {
+          "name": "cycle_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "actual_allocations_by_cycle": {
+          "name": "actual_allocations_by_cycle",
+          "columns": [
+            "cycle_id",
+            "category_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "actual_allocations_cycle_id_pay_cycles_id_fk": {
+          "name": "actual_allocations_cycle_id_pay_cycles_id_fk",
+          "tableFrom": "actual_allocations",
+          "tableTo": "pay_cycles",
+          "columnsFrom": [
+            "cycle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "actual_allocations_category_id_categories_id_fk": {
+          "name": "actual_allocations_category_id_categories_id_fk",
+          "tableFrom": "actual_allocations",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_actual_amount": {
+          "name": "valid_actual_amount",
+          "value": "typeof(\"actual_allocations\".\"amount\") = 'integer' and \"actual_allocations\".\"amount\" between -9007199254740991 and 9007199254740991"
+        }
+      }
+    },
+    "budget_allocations": {
+      "name": "budget_allocations",
+      "columns": {
+        "cycle_id": {
+          "name": "cycle_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "budget_allocations_cycle_id_pay_cycles_id_fk": {
+          "name": "budget_allocations_cycle_id_pay_cycles_id_fk",
+          "tableFrom": "budget_allocations",
+          "tableTo": "pay_cycles",
+          "columnsFrom": [
+            "cycle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "budget_allocations_category_id_categories_id_fk": {
+          "name": "budget_allocations_category_id_categories_id_fk",
+          "tableFrom": "budget_allocations",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "budget_allocations_cycle_id_category_id_pk": {
+          "columns": [
+            "cycle_id",
+            "category_id"
+          ],
+          "name": "budget_allocations_cycle_id_category_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_allocation_amount": {
+          "name": "valid_allocation_amount",
+          "value": "typeof(\"budget_allocations\".\"amount\") = 'integer' and \"budget_allocations\".\"amount\" between -9007199254740991 and 9007199254740991"
+        }
+      }
+    },
+    "categories": {
+      "name": "categories",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_income": {
+          "name": "is_income",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "hidden": {
+          "name": "hidden",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "categories_external_id_unique": {
+          "name": "categories_external_id_unique",
+          "columns": [
+            "external_id"
+          ],
+          "isUnique": true
+        },
+        "categories_by_group": {
+          "name": "categories_by_group",
+          "columns": [
+            "group_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "categories_group_id_category_groups_id_fk": {
+          "name": "categories_group_id_category_groups_id_fk",
+          "tableFrom": "categories",
+          "tableTo": "category_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "category_groups": {
+      "name": "category_groups",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_income": {
+          "name": "is_income",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "hidden": {
+          "name": "hidden",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "category_groups_external_id_unique": {
+          "name": "category_groups_external_id_unique",
+          "columns": [
+            "external_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "category_rule_history": {
+      "name": "category_rule_history",
+      "columns": {
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ending_before": {
+          "name": "ending_before",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rollover_mode": {
+          "name": "rollover_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sweep_target_id": {
+          "name": "sweep_target_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "funding_goal_type": {
+          "name": "funding_goal_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "funding_goal_amount": {
+          "name": "funding_goal_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "funding_target_date": {
+          "name": "funding_target_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_fixed_bill": {
+          "name": "is_fixed_bill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "due_day": {
+          "name": "due_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "category_rule_history_category_id_categories_id_fk": {
+          "name": "category_rule_history_category_id_categories_id_fk",
+          "tableFrom": "category_rule_history",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "category_rule_history_sweep_target_id_categories_id_fk": {
+          "name": "category_rule_history_sweep_target_id_categories_id_fk",
+          "tableFrom": "category_rule_history",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "sweep_target_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "category_rule_history_category_id_ending_before_pk": {
+          "columns": [
+            "category_id",
+            "ending_before"
+          ],
+          "name": "category_rule_history_category_id_ending_before_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_historical_goal_amount": {
+          "name": "valid_historical_goal_amount",
+          "value": "\"category_rule_history\".\"funding_goal_amount\" is null or (typeof(\"category_rule_history\".\"funding_goal_amount\") = 'integer' and \"category_rule_history\".\"funding_goal_amount\" between -9007199254740991 and 9007199254740991 and \"category_rule_history\".\"funding_goal_amount\" >= 0)"
+        }
+      }
+    },
+    "category_rules": {
+      "name": "category_rules",
+      "columns": {
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rollover_mode": {
+          "name": "rollover_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'carry_over'"
+        },
+        "sweep_target_id": {
+          "name": "sweep_target_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "funding_goal_type": {
+          "name": "funding_goal_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'none'"
+        },
+        "funding_goal_amount": {
+          "name": "funding_goal_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "funding_target_date": {
+          "name": "funding_target_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_fixed_bill": {
+          "name": "is_fixed_bill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "due_day": {
+          "name": "due_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "category_rules_category_id_categories_id_fk": {
+          "name": "category_rules_category_id_categories_id_fk",
+          "tableFrom": "category_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "category_rules_sweep_target_id_categories_id_fk": {
+          "name": "category_rules_sweep_target_id_categories_id_fk",
+          "tableFrom": "category_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "sweep_target_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_rollover_rule": {
+          "name": "valid_rollover_rule",
+          "value": "(\"category_rules\".\"rollover_mode\" in ('carry_over', 'reset_zero') and \"category_rules\".\"sweep_target_id\" is null) or (\"category_rules\".\"rollover_mode\" = 'sweep_to_category' and \"category_rules\".\"sweep_target_id\" is not null and \"category_rules\".\"sweep_target_id\" <> \"category_rules\".\"category_id\")"
+        },
+        "valid_goal": {
+          "name": "valid_goal",
+          "value": "(\"category_rules\".\"funding_goal_type\" = 'none' and \"category_rules\".\"funding_goal_amount\" is null and \"category_rules\".\"funding_target_date\" is null) or\n    (\"category_rules\".\"funding_goal_type\" in ('fixed_per_cycle', 'cap_max', 'target_by_date') and typeof(\"category_rules\".\"funding_goal_amount\") = 'integer' and \"category_rules\".\"funding_goal_amount\" between -9007199254740991 and 9007199254740991 and \"category_rules\".\"funding_goal_amount\" >= 0 and\n      (\"category_rules\".\"funding_goal_type\" = 'target_by_date') = (\"category_rules\".\"funding_target_date\" is not null))"
+        },
+        "valid_due_day": {
+          "name": "valid_due_day",
+          "value": "\"category_rules\".\"is_fixed_bill\" in (0, 1) and (\"category_rules\".\"due_day\" is null or (\"category_rules\".\"is_fixed_bill\" = 1 and typeof(\"category_rules\".\"due_day\") = 'integer' and \"category_rules\".\"due_day\" between 1 and 31))"
+        }
+      }
+    },
+    "contacts": {
+      "name": "contacts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "cycle_settings": {
+      "name": "cycle_settings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "payday_day": {
+          "name": "payday_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 25
+        },
+        "weekend_rule": {
+          "name": "weekend_rule",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'exact'"
+        },
+        "currency_symbol": {
+          "name": "currency_symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'¥'"
+        },
+        "currency_decimals": {
+          "name": "currency_decimals",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "time_zone": {
+          "name": "time_zone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'Asia/Tokyo'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "single_settings_row": {
+          "name": "single_settings_row",
+          "value": "\"cycle_settings\".\"id\" = 1"
+        },
+        "valid_payday": {
+          "name": "valid_payday",
+          "value": "typeof(\"cycle_settings\".\"payday_day\") = 'integer' and \"cycle_settings\".\"payday_day\" between 1 and 31"
+        },
+        "valid_weekend_rule": {
+          "name": "valid_weekend_rule",
+          "value": "\"cycle_settings\".\"weekend_rule\" in ('exact', 'previous_friday', 'next_monday')"
+        },
+        "valid_currency_decimals": {
+          "name": "valid_currency_decimals",
+          "value": "\"cycle_settings\".\"currency_decimals\" in (0, 1, 2)"
+        }
+      }
+    },
+    "pay_cycles": {
+      "name": "pay_cycles",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nominal_month": {
+          "name": "nominal_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pay_cycles_nominal_month_unique": {
+          "name": "pay_cycles_nominal_month_unique",
+          "columns": [
+            "nominal_month"
+          ],
+          "isUnique": true
+        },
+        "pay_cycles_start_date_unique": {
+          "name": "pay_cycles_start_date_unique",
+          "columns": [
+            "start_date"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_cycle_range": {
+          "name": "valid_cycle_range",
+          "value": "\"pay_cycles\".\"start_date\" <= \"pay_cycles\".\"end_date\""
+        }
+      }
+    },
+    "payee_rules": {
+      "name": "payee_rules",
+      "columns": {
+        "payee_id": {
+          "name": "payee_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "payee_rules_payee_id_payees_id_fk": {
+          "name": "payee_rules_payee_id_payees_id_fk",
+          "tableFrom": "payee_rules",
+          "tableTo": "payees",
+          "columnsFrom": [
+            "payee_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "payee_rules_category_id_categories_id_fk": {
+          "name": "payee_rules_category_id_categories_id_fk",
+          "tableFrom": "payee_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "payees": {
+      "name": "payees",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transfer_account_id": {
+          "name": "transfer_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "payees_external_id_unique": {
+          "name": "payees_external_id_unique",
+          "columns": [
+            "external_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "payees_transfer_account_id_accounts_id_fk": {
+          "name": "payees_transfer_account_id_accounts_id_fk",
+          "tableFrom": "payees",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "transfer_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "transactions": {
+      "name": "transactions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payee_id": {
+          "name": "payee_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'uncleared'"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'regular'"
+        },
+        "is_split_parent": {
+          "name": "is_split_parent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "parent_transaction_id": {
+          "name": "parent_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "transfer_transaction_id": {
+          "name": "transfer_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "transactions_external_id_unique": {
+          "name": "transactions_external_id_unique",
+          "columns": [
+            "external_id"
+          ],
+          "isUnique": true
+        },
+        "transactions_by_date": {
+          "name": "transactions_by_date",
+          "columns": [
+            "date"
+          ],
+          "isUnique": false
+        },
+        "transactions_by_account_date": {
+          "name": "transactions_by_account_date",
+          "columns": [
+            "account_id",
+            "date"
+          ],
+          "isUnique": false
+        },
+        "transactions_by_parent": {
+          "name": "transactions_by_parent",
+          "columns": [
+            "parent_transaction_id"
+          ],
+          "isUnique": false
+        },
+        "transaction_counterpart": {
+          "name": "transaction_counterpart",
+          "columns": [
+            "transfer_transaction_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "transactions_account_id_accounts_id_fk": {
+          "name": "transactions_account_id_accounts_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_payee_id_payees_id_fk": {
+          "name": "transactions_payee_id_payees_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "payees",
+          "columnsFrom": [
+            "payee_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_category_id_categories_id_fk": {
+          "name": "transactions_category_id_categories_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_parent_transaction_id_transactions_id_fk": {
+          "name": "transactions_parent_transaction_id_transactions_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "parent_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "transactions_transfer_transaction_id_transactions_id_fk": {
+          "name": "transactions_transfer_transaction_id_transactions_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transfer_transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_transaction_amount": {
+          "name": "valid_transaction_amount",
+          "value": "typeof(\"transactions\".\"amount\") = 'integer' and \"transactions\".\"amount\" between -9007199254740991 and 9007199254740991"
+        },
+        "valid_transaction_status": {
+          "name": "valid_transaction_status",
+          "value": "\"transactions\".\"status\" in ('uncleared', 'cleared', 'reconciled')"
+        },
+        "valid_transaction_kind": {
+          "name": "valid_transaction_kind",
+          "value": "\"transactions\".\"kind\" in ('regular', 'transfer', 'utang', 'opening_balance')"
+        },
+        "valid_transaction_links": {
+          "name": "valid_transaction_links",
+          "value": "(\"transactions\".\"parent_transaction_id\" is null or (\"transactions\".\"parent_transaction_id\" <> \"transactions\".\"id\" and \"transactions\".\"is_split_parent\" = 0)) and (\"transactions\".\"transfer_transaction_id\" is null or (\"transactions\".\"transfer_transaction_id\" <> \"transactions\".\"id\" and \"transactions\".\"kind\" = 'transfer'))"
+        }
+      }
+    },
+    "utang_account_links": {
+      "name": "utang_account_links",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "contact_id": {
+          "name": "contact_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "utang_account_links_account_id_accounts_id_fk": {
+          "name": "utang_account_links_account_id_accounts_id_fk",
+          "tableFrom": "utang_account_links",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "utang_account_links_contact_id_contacts_id_fk": {
+          "name": "utang_account_links_contact_id_contacts_id_fk",
+          "tableFrom": "utang_account_links",
+          "tableTo": "contacts",
+          "columnsFrom": [
+            "contact_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_utang_account_direction": {
+          "name": "valid_utang_account_direction",
+          "value": "\"utang_account_links\".\"direction\" in ('lent', 'borrowed')"
+        }
+      }
+    },
+    "utang_payments": {
+      "name": "utang_payments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "utang_payments_transaction_id_unique": {
+          "name": "utang_payments_transaction_id_unique",
+          "columns": [
+            "transaction_id"
+          ],
+          "isUnique": true
+        },
+        "payments_by_record_date": {
+          "name": "payments_by_record_date",
+          "columns": [
+            "record_id",
+            "date"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "utang_payments_record_id_utang_records_id_fk": {
+          "name": "utang_payments_record_id_utang_records_id_fk",
+          "tableFrom": "utang_payments",
+          "tableTo": "utang_records",
+          "columnsFrom": [
+            "record_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "utang_payments_transaction_id_transactions_id_fk": {
+          "name": "utang_payments_transaction_id_transactions_id_fk",
+          "tableFrom": "utang_payments",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_payment_amount": {
+          "name": "valid_payment_amount",
+          "value": "typeof(\"utang_payments\".\"amount\") = 'integer' and \"utang_payments\".\"amount\" between -9007199254740991 and 9007199254740991 and \"utang_payments\".\"amount\" > 0"
+        }
+      }
+    },
+    "utang_records": {
+      "name": "utang_records",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "contact_id": {
+          "name": "contact_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "principal_amount": {
+          "name": "principal_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "remaining_amount": {
+          "name": "remaining_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_date": {
+          "name": "created_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "utang_records_transaction_id_unique": {
+          "name": "utang_records_transaction_id_unique",
+          "columns": [
+            "transaction_id"
+          ],
+          "isUnique": true
+        },
+        "utang_by_contact": {
+          "name": "utang_by_contact",
+          "columns": [
+            "contact_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "utang_records_contact_id_contacts_id_fk": {
+          "name": "utang_records_contact_id_contacts_id_fk",
+          "tableFrom": "utang_records",
+          "tableTo": "contacts",
+          "columnsFrom": [
+            "contact_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "utang_records_transaction_id_transactions_id_fk": {
+          "name": "utang_records_transaction_id_transactions_id_fk",
+          "tableFrom": "utang_records",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "valid_utang_amounts": {
+          "name": "valid_utang_amounts",
+          "value": "typeof(\"utang_records\".\"principal_amount\") = 'integer' and \"utang_records\".\"principal_amount\" between -9007199254740991 and 9007199254740991 and typeof(\"utang_records\".\"remaining_amount\") = 'integer' and \"utang_records\".\"remaining_amount\" between -9007199254740991 and 9007199254740991 and \"utang_records\".\"principal_amount\" > 0 and \"utang_records\".\"remaining_amount\" between 0 and \"utang_records\".\"principal_amount\""
+        },
+        "valid_utang_status": {
+          "name": "valid_utang_status",
+          "value": "\"utang_records\".\"status\" = case when \"utang_records\".\"remaining_amount\" = 0 then 'settled' when \"utang_records\".\"remaining_amount\" = \"utang_records\".\"principal_amount\" then 'open' else 'partial' end"
+        },
+        "valid_utang_direction": {
+          "name": "valid_utang_direction",
+          "value": "\"utang_records\".\"direction\" in ('lent', 'borrowed')"
+        },
+        "valid_utang_due_date": {
+          "name": "valid_utang_due_date",
+          "value": "\"utang_records\".\"due_date\" is null or \"utang_records\".\"due_date\" >= \"utang_records\".\"created_date\""
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

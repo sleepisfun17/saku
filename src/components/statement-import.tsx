@@ -1,0 +1,80 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import type { previewStatement } from "@/db/bankStatement";
+import { formatMoney } from "@/domain/money";
+import { Field } from "./forms";
+
+type Preview = ReturnType<typeof previewStatement>;
+
+export function StatementImport({ accounts, initial }: { accounts: { id: string; name: string }[]; initial?: string }) {
+  const router = useRouter();
+  const [account, setAccount] = useState(initial ?? accounts[0]?.id ?? "");
+  const [file, setFile] = useState<File>();
+  const [preview, setPreview] = useState<Preview>();
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const reset = () => { setPreview(undefined); setChoices({}); setError(""); setMessage(""); };
+
+  async function submit(operation: "preview" | "commit") {
+    if (!account || !file || busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    const form = new FormData();
+    form.set("account", account);
+    form.set("statement", file);
+    form.set("operation", operation);
+    if (operation === "commit" && preview) {
+      form.set("token", preview.token);
+      form.set("choices", JSON.stringify(choices));
+    }
+    try {
+      const response = await fetch("/api/statements", { method: "POST", body: form });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (operation === "preview") { setChoices({}); setPreview(result); }
+      else {
+        setPreview(undefined);
+        setMessage(`${result.added} added, ${result.matched} matched, ${result.skipped} skipped.`);
+        router.refresh();
+      }
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "Statement import failed."); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="panel"><div className="panel-body form-stack">
+    <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void submit("preview"); }}>
+      <div className="form-grid">
+        <Field label="Account"><select value={account} disabled={busy} required onChange={(event) => { setAccount(event.target.value); reset(); }}>
+          <option value="">Choose an account</option>{accounts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select></Field>
+        <Field label="Statement file" hint="CSV, OFX or QFX, up to 2 MB."><input type="file" accept=".csv,.ofx,.qfx" required disabled={busy}
+          onChange={(event) => { setFile(event.target.files?.[0]); reset(); }} /></Field>
+      </div>
+      <div className="form-footer"><button className="button primary" disabled={!account || !file || busy}>Preview statement</button></div>
+    </form>
+    <p className="muted">CSV uses YYYY-MM-DD dates, a signed Amount column or separate Debit and Credit columns, and optional Payee, Memo and ID columns.</p>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {message && <p className="form-success" role="status">{message}</p>}
+    {preview && <>
+      <p>Review each proposed match. Matching clears an existing entry and preserves its category and notes.</p>
+      <div className="table-scroll statement-review" role="region" aria-label="Statement preview" tabIndex={0}><table className="forecast-table">
+        <thead><tr><th scope="col">Date</th><th scope="col">Payee</th><th scope="col">Amount</th><th scope="col">Import action</th></tr></thead>
+        <tbody>{preview.rows.map((row, index) => <tr key={row.key}>
+          <td><time dateTime={row.date}>{row.date}</time></td><th scope="row">{row.payee || row.memo || "Unnamed transaction"}</th>
+          <td className="number">{formatMoney(row.amount, preview.symbol, preview.decimals)}</td>
+          <td>{row.suggested === "imported" ? "Already imported" : <select aria-label={`Import action for row ${index + 1}`} disabled={busy}
+            value={choices[row.key] ?? row.suggested} onChange={(event) => setChoices((prior) => ({ ...prior, [row.key]: event.target.value }))}>
+            <option value="skip">Skip for now</option><option value="new">Add as new</option>
+            {row.candidates.map(({ id, label, status }) => <option value={id} key={id}>Match {label} ({status})</option>)}
+          </select>}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <div className="form-footer"><button className="button primary" type="button" disabled={busy} onClick={() => void submit("commit")}>Import statement</button></div>
+    </>}
+  </div></section>;
+}

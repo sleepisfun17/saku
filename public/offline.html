@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Saku offline</title>
+  <script>
+    let choice;
+    try { choice = localStorage.getItem("saku-theme"); } catch {}
+    document.documentElement.dataset.theme = choice === "dark" || (choice !== "light" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  </script>
+  <style>
+    body { background:#f6f6fa; color:#201e30; font:1rem system-ui,sans-serif; margin:3rem auto; max-width:30rem; padding:0 1rem; }
+    a { color:#4733af; }
+    [data-theme="dark"] body { background:#14131e; color:#f0edf8; color-scheme:dark; }
+    [data-theme="dark"] a { color:#cab9ff; }
+  </style>
+  <h1>Saku is offline</h1>
+  <p>Reconnect to your Saku server to view or edit your budget.</p>
+  <a href="/">Try again</a>
+</html>

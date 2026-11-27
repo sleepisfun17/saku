@@ -1,0 +1,122 @@
+import { eq, isNotNull, max, min } from "drizzle-orm";
+import { assertDate, cycleForDate, generateCycles, holidayRules, localDate, paydayForMonth, shiftDate, shiftMonth, type CycleSettings } from "../domain/cycleEngine";
+import { minorUnits } from "../domain/money";
+import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
+import { accountReconciliations, actualAllocations, budgetAllocations, categories, categoryRuleHistory, categoryRules, cycleSettings, payCycles,
+  plannedCashEntries, recurringCashEntries, transactions, utangRecords } from "./schema";
+
+export function currencyScaleLocked({ db }: BudgetDatabase) {
+  return [transactions, budgetAllocations, actualAllocations, utangRecords, plannedCashEntries, recurringCashEntries, accountReconciliations].some((table) => Boolean(db.select().from(table).limit(1).get()))
+    || Boolean(db.select().from(categoryRules).where(isNotNull(categoryRules.fundingGoalAmount)).limit(1).get())
+    || Boolean(db.select().from(categoryRuleHistory).where(isNotNull(categoryRuleHistory.fundingGoalAmount)).limit(1).get());
+}
+
+function rebuildCycleDates({ db }: BudgetDatabase, settings: CycleSettings, today: string) {
+  const existing = db.select().from(payCycles).orderBy(payCycles.nominalMonth).all();
+  const byMonth = new Map(existing.map((cycle) => [cycle.nominalMonth, cycle]));
+  const ledger = db.select({ first: min(transactions.date), last: max(transactions.date) }).from(transactions).get();
+  const currentMonth = cycleForDate(today, settings).nominalMonth;
+  const boundaryMonths = [currentMonth, shiftMonth(currentMonth, 1)];
+  if (existing.length) boundaryMonths.push(existing[0].nominalMonth, existing.at(-1)!.nominalMonth);
+  if (ledger?.first) boundaryMonths.push(cycleForDate(ledger.first, settings).nominalMonth);
+  if (ledger?.last) boundaryMonths.push(cycleForDate(ledger.last, settings).nominalMonth);
+  boundaryMonths.sort();
+  const plan = generateCycles(boundaryMonths[0], boundaryMonths.at(-1)!, settings)
+    .map((cycle) => ({ cycle, old: byMonth.get(cycle.nominalMonth) }));
+
+  // Vacate shifted start dates first so adjacent cycles and their rule history can exchange dates.
+  for (const { cycle, old } of plan) {
+    if (!old || old.startDate === cycle.startDate) continue;
+    const placeholder = `pending-${old.id}`;
+    db.update(payCycles).set({ startDate: placeholder, endDate: placeholder }).where(eq(payCycles.id, old.id)).run();
+    db.update(categoryRuleHistory).set({ endingBefore: placeholder }).where(eq(categoryRuleHistory.endingBefore, old.startDate)).run();
+  }
+  for (const { cycle, old } of plan) {
+    if (!old) {
+      db.insert(payCycles).values(cycle).run();
+      continue;
+    }
+    if (old.startDate === cycle.startDate && old.endDate === cycle.endDate) continue;
+    db.update(payCycles).set({ startDate: cycle.startDate, endDate: cycle.endDate }).where(eq(payCycles.id, old.id)).run();
+    if (old.startDate !== cycle.startDate) {
+      db.update(categoryRuleHistory).set({ endingBefore: cycle.startDate }).where(eq(categoryRuleHistory.endingBefore, `pending-${old.id}`)).run();
+    }
+  }
+}
+
+type SettingsInput = Omit<typeof cycleSettings.$inferSelect, "id" | "holidays" | "holidayRule"> &
+  Partial<Pick<typeof cycleSettings.$inferSelect, "holidays" | "holidayRule">>;
+
+export function saveSettings(database: BudgetDatabase, input: SettingsInput,
+  date?: string, cycleScope: "transition" | "all" = "transition") {
+  const { db, sqlite } = database;
+  const currencySymbol = input.currencySymbol.trim();
+  if (!currencySymbol || currencySymbol.length > 8) throw new RangeError("Enter a currency symbol or code up to eight characters.");
+  const today = assertDate(date ?? localDate(input.timeZone));
+  return sqlite.transaction(() => {
+    const existing = readSettings(database);
+    const holidayRule = input.holidayRule ?? existing.holidayRule;
+    if (!holidayRules.includes(holidayRule)) throw new RangeError("Choose a valid holiday rule.");
+    const holidays = [...new Set((input.holidays ?? existing.holidays).map(assertDate))].sort();
+    const values = { ...input, holidayRule, holidays, currencySymbol };
+    cycleForDate(today, values);
+    for (const holiday of holidays) {
+      const month = holiday.slice(0, 7);
+      generateCycles(shiftMonth(month, -2), shiftMonth(month, 1), values);
+    }
+    if (existing.currencyDecimals !== values.currencyDecimals && currencyScaleLocked(database)) {
+      throw new RangeError("Set currency precision before recording amounts.");
+    }
+    const update = () => db.update(cycleSettings).set({ ...values, currencySymbol }).where(eq(cycleSettings.id, 1)).run();
+    if (cycleScope === "all") {
+      rebuildCycleDates(database, values, today);
+      return void update();
+    }
+    if (existing.paydayDay === values.paydayDay && existing.weekendRule === values.weekendRule &&
+      existing.holidayRule === holidayRule && existing.holidays.join() === holidays.join()) return void update();
+    if (!db.select().from(payCycles).limit(1).get()) return void update();
+    const month = cycleForDate(today, existing).nominalMonth;
+    const byMonth = ensureCycleMonths(database, shiftMonth(month, -2), shiftMonth(month, 3));
+    const current = [...byMonth.values()].find(({ startDate, endDate }) => startDate <= today && today <= endDate)!;
+    const upcoming = [...byMonth.values()].filter(({ nominalMonth }) => nominalMonth > current.nominalMonth)
+      .sort((a, b) => a.nominalMonth.localeCompare(b.nominalMonth));
+    const scheduled: string[] = [];
+    for (const { nominalMonth } of upcoming) {
+      const payday = paydayForMonth(nominalMonth, values);
+      const previous = scheduled.at(-1) ?? today;
+      scheduled.push(payday > previous ? payday : shiftDate(previous, 1));
+    }
+    for (const { id } of upcoming) db.update(payCycles).set({ startDate: `pending-${id}`, endDate: `pending-${id}` }).where(eq(payCycles.id, id)).run();
+    db.update(payCycles).set({ endDate: shiftDate(scheduled[0], -1) }).where(eq(payCycles.id, current.id)).run();
+    upcoming.forEach((cycle, index) => {
+      const next = scheduled[index + 1] ?? paydayForMonth(shiftMonth(cycle.nominalMonth, 1), values);
+      db.update(payCycles).set({ startDate: scheduled[index], endDate: shiftDate(next, -1) }).where(eq(payCycles.id, cycle.id)).run();
+    });
+    update();
+  }).immediate();
+}
+
+export function saveCategoryRule(database: BudgetDatabase, input: typeof categoryRules.$inferSelect, date?: string) {
+  const { db, sqlite } = database;
+  return sqlite.transaction(() => {
+    const category = db.select().from(categories).where(eq(categories.id, input.categoryId)).get();
+    if (!category || category.isIncome) throw new RangeError("Choose an expense category.");
+    if (input.sweepTargetId) {
+      const target = db.select().from(categories).where(eq(categories.id, input.sweepTargetId)).get();
+      if (!target || target.isIncome || target.id === category.id) throw new RangeError("Choose another expense category to receive the sweep.");
+    }
+    if (input.fundingGoalAmount !== null) minorUnits(input.fundingGoalAmount);
+    if (input.fundingTargetDate) assertDate(input.fundingTargetDate);
+    const settings = readSettings(database);
+    const today = date ?? localDate(settings.timeZone);
+    const month = cycleForDate(today, settings).nominalMonth;
+    const known = ensureCycleMonths(database, shiftMonth(month, -1), shiftMonth(month, 1));
+    const active = [...known.values()].find(({ startDate, endDate }) => startDate <= today && today <= endDate)!;
+    const previous = db.select().from(categoryRules).where(eq(categoryRules.categoryId, input.categoryId)).get() ?? {
+      categoryId: input.categoryId, rolloverMode: "carry_over" as const, sweepTargetId: null,
+      fundingGoalType: "none" as const, fundingGoalAmount: null, fundingTargetDate: null, isFixedBill: false, dueDay: null,
+    };
+    db.insert(categoryRuleHistory).values({ ...previous, endingBefore: active.startDate }).onConflictDoNothing().run();
+    db.insert(categoryRules).values(input).onConflictDoUpdate({ target: categoryRules.categoryId, set: input }).run();
+  }).immediate();
+}
