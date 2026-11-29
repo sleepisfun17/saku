@@ -104,6 +104,56 @@ describe("cycle persistence and reporting", () => {
     }
   });
 
+  it("compares the current calendar month against the matching payday cycle and retains imported assignments", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const today = "2026-11-05";
+      saveSettings(database, { ...readSettings(database), paydayDay: 10 }, today, "all");
+      const november = ensureCycleMonths(database, "2026-10", "2026-12").get("2026-11")!;
+      db.insert(actualAllocations).values([{ externalId: "first-food", cycleId: november.id, categoryId: "food", amount: 700 },
+        { externalId: "second-food", cycleId: november.id, categoryId: "food", amount: 100 }]).run();
+      setAllocation(database, november.id, "food", 900);
+      db.insert(transactions).values([
+        { id: "prior-month", accountId: "a", date: "2026-10-31", amount: -800, categoryId: "food" },
+        { id: "early-november", accountId: "a", date: "2026-11-01", amount: -120, categoryId: "food" },
+        { id: "split", accountId: "a", date: "2026-11-10", amount: -200, isSplitParent: true },
+        { id: "split-food", accountId: "a", date: "2026-11-10", amount: -150, parentTransactionId: "split", categoryId: "food" },
+        { id: "split-bills", accountId: "a", date: "2026-11-10", amount: -50, parentTransactionId: "split", categoryId: "bills" },
+        { id: "off-budget", accountId: "c", date: "2026-11-11", amount: -50, categoryId: "food" },
+        { id: "refund", accountId: "a", date: "2026-11-30", amount: 30, categoryId: "food" },
+        { id: "last-pay-cycle-day", accountId: "a", date: "2026-12-09", amount: -80, categoryId: "food" },
+        { id: "next-pay-cycle", accountId: "a", date: "2026-12-10", amount: -170, categoryId: "food" },
+      ]).run();
+
+      const comparison = budgetWorkspace(database, undefined, today, { includeCalendar: true });
+      expect(comparison.currentMonth).toBe("2026-10");
+      expect(comparison.cycle).toMatchObject({ id: november.id, startDate: "2026-11-10", endDate: "2026-12-09" });
+      expect(comparison.calendar).toMatchObject({ nominalMonth: "2026-11", startDate: "2026-11-01", endDate: "2026-11-30" });
+      expect(comparison.calendar?.activity).toEqual(new Map([["food", -240], ["bills", -50]]));
+      expect(comparison.calendar?.imported.get("food")).toBe(800);
+      expect(comparison.rows.find(({ categoryId }) => categoryId === "food")).toMatchObject({ budgeted: 900, activity: -200 });
+      expect(budgetWorkspace(database, "2026-11", today).rows).toEqual(comparison.rows);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("includes the last calendar day when a weekend shift puts it in the next payday cycle", () => {
+    const database = fixture();
+    try {
+      const today = "2026-07-28";
+      saveSettings(database, { ...readSettings(database), paydayDay: 1, weekendRule: "previous_friday" }, today, "all");
+      database.db.insert(transactions).values({ id: "end-of-month", accountId: "a", date: "2026-07-31", amount: -80, categoryId: "food" }).run();
+      const comparison = budgetWorkspace(database, "2026-07", today, { includeCalendar: true });
+      expect(comparison.cycle.endDate).toBe("2026-07-30");
+      expect(comparison.calendar?.activity.get("food")).toBe(-80);
+      expect(comparison.rows.find(({ categoryId }) => categoryId === "food")?.activity).toBe(0);
+    } finally {
+      database.sqlite.close();
+    }
+  });
+
   it("retains completed cycle boundaries and carries the old category rule across their close", () => {
     const database = fixture();
     const { db, sqlite } = database;

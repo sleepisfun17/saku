@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ArrowDownCircle, CalendarCheck2, CalendarDays, Columns3, Layers3, Wallet } from "lucide-react";
+import { ArrowDownCircle, CalendarCheck2, CalendarDays, CalendarRange, Columns3, Layers3, Wallet } from "lucide-react";
 import { budgetDatabase } from "@/db";
 import { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory } from "@/components/budget-controls";
+import { CalendarBudget } from "@/components/calendar-budget";
 import { MultiCycleBudget } from "@/components/multi-cycle-budget";
 import { CycleNavigation, EmptyState, PageHeader } from "@/components/page";
 
@@ -12,32 +13,35 @@ const rollovers = { carry_over: "Carry over", reset_zero: "Reset", sweep_to_cate
 export default async function BudgetPage({ searchParams }: { searchParams: Promise<{ cycle?: string; view?: string }> }) {
   const { cycle: query, view } = await searchParams;
   const multi = view === "multi";
+  const monthly = view === "calendar";
   const selectedMonth = typeof query === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(query) ? query : undefined;
-  const budget = budgetWorkspace(budgetDatabase(), selectedMonth, undefined, { includeAdjacent: multi });
-  const { rows, groups, cycle, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
+  const budget = budgetWorkspace(budgetDatabase(), selectedMonth, undefined, { includeAdjacent: multi, includeCalendar: monthly });
+  const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
-  const viewLink = (includeMultiple: boolean) => {
+  const viewLink = (nextView?: "multi" | "calendar") => {
     const parameters = new URLSearchParams();
     if (selectedMonth) parameters.set("cycle", selectedMonth);
-    if (includeMultiple) parameters.set("view", "multi");
+    if (nextView) parameters.set("view", nextView);
     return parameters.size ? `/?${parameters}` : "/";
   };
   return <>
     <PageHeader title="Budget" description="Assign your money and track spending from one payday to the next."
-      actions={<div className="header-actions">{rows.length > 0 && <BudgetShortcuts cycleId={cycle.id} />}<BudgetCreation groups={groups} /></div>} />
+      actions={calendar ? undefined : <>{rows.length > 0 && <BudgetShortcuts cycleId={cycle.id} />}<BudgetCreation groups={groups} /></>} />
     <div className="budget-toolbar">
-      <CycleNavigation page="/" cycle={cycle} activeMonth={budget.currentMonth} view={multi ? "multi" : undefined} />
+      <CycleNavigation page="/" cycle={calendar ?? cycle} activeMonth={calendar ? budget.today.slice(0, 7) : budget.currentMonth}
+        view={calendar ? "calendar" : multi ? "multi" : undefined} period={calendar ? "month" : "cycle"} />
       <nav className="budget-view-switch" aria-label="Budget view">
-        <Link href={viewLink(false)} className="button" aria-current={!multi ? "page" : undefined}><CalendarDays size={16} /> Single cycle</Link>
-        <Link href={viewLink(true)} className="button" aria-current={multi ? "page" : undefined}><Columns3 size={16} /> Multi-cycle</Link>
+        <Link href={viewLink()} className="button" aria-current={!multi && !calendar ? "page" : undefined}><CalendarDays size={16} /> Single cycle</Link>
+        <Link href={viewLink("multi")} className="button" aria-current={multi ? "page" : undefined}><Columns3 size={16} /> Multi-cycle</Link>
+        <Link href={viewLink("calendar")} className="button" aria-current={calendar ? "page" : undefined}><CalendarRange size={16} /> Calendar month</Link>
       </nav>
     </div>
-    {!multi && <section className="metrics" aria-label="Cycle summary">
+    {!multi && !calendar && <section className="metrics" aria-label="Cycle summary">
       <article className="metric hero-metric"><div className="metric-icon"><Wallet size={20} /></div><p>Available to budget</p><strong className="number">{money(budget.available)}</strong><small>Unassigned on-budget funds</small></article>
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>Assigned this cycle</p><strong className="number">{money(budget.budgeted)}</strong><small>Across {rows.filter(({ budgeted }) => budgeted !== 0).length} categories</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>Net spending</p><strong className="number">{money(budget.spent)}</strong><small>Includes refunds in this cycle</small></article>
     </section>}
-    <section className="panel envelopes"><header className="panel-header"><div><h2>Envelopes</h2><p>Click an assigned amount to edit it.</p></div><Link className="button secondary" href={`/analytics?cycle=${cycle.nominalMonth}`}>Cycle report</Link></header>
+    {calendar ? <CalendarBudget budget={budget} /> : <section className="panel envelopes"><header className="panel-header"><div><h2>Envelopes</h2><p>Click an assigned amount to edit it.</p></div><Link className="button secondary" href={`/analytics?cycle=${cycle.nominalMonth}`}>Cycle report</Link></header>
       {rows.length === 0 ? <EmptyState title="Create your first budget group and category">You can also import your existing envelopes from <Link className="text-link" href="/settings/import">an Actual backup</Link>.</EmptyState> :
         multi ? <MultiCycleBudget budget={budget} /> :
         <div className="table-scroll"><table className="envelope-table">
@@ -63,6 +67,6 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
             </tbody>;
           })}
         </table></div>}
-    </section>
+    </section>}
   </>;
 }
