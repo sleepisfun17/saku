@@ -42,6 +42,21 @@ npm run deploy:start
 
 The production launcher listens on `127.0.0.1:3211` and stores the database in `data/budget.db` under the checkout. To pick a different port or database location, create `.env.saku` in the checkout with `SAKU_PORT` or `SAKU_DB_PATH`. Relative database paths resolve from the checkout. Stop the foreground server with Ctrl+C before starting it under a service manager.
 
+### Publish from `C:\DEV` to `C:\Apps` on Windows
+
+Clone Saku into `C:\DEV\saku`. In PowerShell, build from the checkout and publish the runtime to `C:\Apps\Saku`.
+
+```powershell
+Set-Location C:\DEV\saku
+npm ci
+npm run deploy:build
+./scripts/publish-windows.ps1
+```
+
+Create `C:\Apps\Saku\.env.saku` with `SAKU_PORT=7140` to use that port. Launch the published copy with `node C:\Apps\Saku\runtime\scripts\start-production.mjs`. To make that copy start at boot, stop the foreground process and run `C:\Apps\Saku\runtime\scripts\install-windows-task.ps1` from PowerShell.
+
+The published database defaults to `C:\Apps\Saku\data\budget.db`. Restore your existing budget from a Saku backup after the first launch. On updates, stop the published server, pull and rebuild in `C:\DEV\saku`, publish again, then start the published server. Publishing replaces the `runtime` folder and keeps the database and `.env.saku` in the app folder. Pass `-Destination` to the publish script if your app folder uses a different path.
+
 ### Start at boot
 
 - **Linux with systemd**. Run `bash scripts/install-linux-service.sh` as the account that owns the checkout. Run `loginctl enable-linger` for that user to start the service at boot and keep it running after logout. Use `systemctl --user status saku.service` to check it and `journalctl --user -u saku.service` for logs.
@@ -54,7 +69,7 @@ With Tailscale running on the home server, check `tailscale serve status`. If th
 
 To move an existing Saku budget, use **Settings → Budget backups** to download it from your current instance and restore it on the home server. Check the current cycle and main account balances before switching devices over to the new URL.
 
-To update the server, download a backup, stop the service, pull the new code, then run `npm ci` and `npm run deploy:build` again. Start the existing service after the build succeeds. On Linux use `systemctl --user stop saku.service` and `systemctl --user start saku.service`. On Windows use `Stop-ScheduledTask -TaskName Saku` and `Start-ScheduledTask -TaskName Saku`.
+To update the server, download a backup, stop the service, pull the new code, then run `npm ci` and `npm run deploy:build` again. If you publish to a separate folder, run the publish script before starting the existing service. On Linux use `systemctl --user stop saku.service` and `systemctl --user start saku.service`. On Windows use `Stop-ScheduledTask -TaskName Saku` and `Start-ScheduledTask -TaskName Saku`.
 
 ## Run with Docker
 

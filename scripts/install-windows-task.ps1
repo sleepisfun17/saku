@@ -6,7 +6,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $launcher = Join-Path $root 'scripts/start-production.mjs'
-if (-not (Test-Path -LiteralPath (Join-Path $root '.next/standalone/public/manifest.json'))) {
+$runtime = if (Test-Path -LiteralPath (Join-Path $root '.saku-published')) { $root } else { Join-Path $root '.next/standalone' }
+if (-not (Test-Path -LiteralPath (Join-Path $runtime 'public/manifest.json'))) {
     throw 'Run npm run deploy:build before installing the Saku task.'
 }
 
