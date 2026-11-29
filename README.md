@@ -30,6 +30,32 @@ Select one account in **Transactions** to see its running balance. Open **Reconc
 
 For an account dedicated to one debt, use **Settings → Accounts → Track as Utang** and choose the contact and direction. Utang reads the balance and repayment history from the ledger. Negative account balances represent money borrowed, and positive balances represent money lent. Log a repayment from Utang to post the transfer between the dedicated account and the wallet or bank account that handled the payment.
 
+## Run directly on a home server
+
+Use Node.js 24 LTS. From the Saku checkout on the server, install the dependencies, build the standalone server, and start it in the foreground to verify it works.
+
+```sh
+npm ci
+npm run deploy:build
+npm run deploy:start
+```
+
+The production launcher listens on `127.0.0.1:3211` and stores the database in `data/budget.db` under the checkout. To pick a different port or database location, create `.env.saku` in the checkout with `SAKU_PORT` or `SAKU_DB_PATH`. Relative database paths resolve from the checkout. Stop the foreground server with Ctrl+C before starting it under a service manager.
+
+### Start at boot
+
+- **Linux with systemd**. Run `bash scripts/install-linux-service.sh` as the account that owns the checkout. Run `loginctl enable-linger` for that user to start the service at boot and keep it running after logout. Use `systemctl --user status saku.service` to check it and `journalctl --user -u saku.service` for logs.
+- **Windows**. From PowerShell under the account that owns the checkout, run `./scripts/install-windows-task.ps1`. Use an elevated PowerShell session if Task Scheduler requires it. The task runs at startup with limited privileges under that account. Keep the checkout, Node executable, and database on a local disk accessible to the task. Check it with `Get-ScheduledTaskInfo -TaskName Saku`.
+- **Existing service manager**. Point it directly at `node /absolute/path/to/saku/scripts/start-production.mjs`. Use your installed Node executable and an account with write access to the database directory.
+
+### Connect through Tailscale
+
+With Tailscale running on the home server, check `tailscale serve status`. If the root HTTPS endpoint is available, run `tailscale serve --bg 3211`. If another app uses the root endpoint on port 443 and 8443 is free, use `tailscale serve --bg --https=8443 3211`. Use your configured `SAKU_PORT` in place of `3211` if you changed it. On your phone or desktop, connect to Tailscale and open the HTTPS URL printed by Serve. Restrict the endpoint to your account in the tailnet policy if you share the tailnet. [Tailscale Docker and local proxy guide](https://tailscale.com/docs/solutions/host-private-server-docker) · [Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
+
+To move an existing Saku budget, use **Settings → Budget backups** to download it from your current instance and restore it on the home server. Check the current cycle and main account balances before switching devices over to the new URL.
+
+To update the server, download a backup, stop the service, pull the new code, then run `npm ci` and `npm run deploy:build` again. Start the existing service after the build succeeds. On Linux use `systemctl --user stop saku.service` and `systemctl --user start saku.service`. On Windows use `Stop-ScheduledTask -TaskName Saku` and `Start-ScheduledTask -TaskName Saku`.
+
 ## Run with Docker
 
 Create `./data` first, then run `docker compose up --build -d`. Compose binds to `127.0.0.1:3211` by default and keeps the database in the `./data` mount. Set `SAKU_PORT` to choose another host port. Set `SAKU_UID` and `SAKU_GID` to your host user's IDs if the bind mount is owned by a user other than `1000:1000`.

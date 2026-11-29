@@ -7,6 +7,8 @@
     "dev": "next dev --webpack --port 3211",
     "build": "next build --webpack",
     "start": "next start --port 3211",
+    "deploy:build": "npm run build && node scripts/stage-production.mjs",
+    "deploy:start": "node scripts/start-production.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
