@@ -17,6 +17,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const selectedMonth = typeof query === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(query) ? query : undefined;
   const budget = budgetWorkspace(budgetDatabase(), selectedMonth, undefined, { includeAdjacent: multi, includeCalendar: monthly });
   const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
+  const summary = calendar ?? budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   const viewLink = (nextView?: "multi" | "calendar") => {
     const parameters = new URLSearchParams();
@@ -36,10 +37,10 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         <Link href={viewLink("calendar")} className="button" aria-current={calendar ? "page" : undefined}><CalendarRange size={16} /> Calendar month</Link>
       </nav>
     </div>
-    {!multi && !calendar && <section className="metrics" aria-label="Cycle summary">
-      <article className="metric hero-metric"><div className="metric-icon"><Wallet size={20} /></div><p>Available to budget</p><strong className="number">{money(budget.available)}</strong><small>Unassigned on-budget funds</small></article>
-      <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>Assigned this cycle</p><strong className="number">{money(budget.budgeted)}</strong><small>Across {rows.filter(({ budgeted }) => budgeted !== 0).length} categories</small></article>
-      <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>Net spending</p><strong className="number">{money(budget.spent)}</strong><small>Includes refunds in this cycle</small></article>
+    {!multi && <section className="metrics" aria-label={calendar ? "Calendar month summary" : "Cycle summary"}>
+      <article className="metric hero-metric"><div className="metric-icon"><Wallet size={20} /></div><p>Available to budget</p><strong className="number">{money(summary.available)}</strong><small>Unassigned on-budget funds</small></article>
+      <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{calendar ? "Budgeted this month" : "Assigned this cycle"}</p><strong className="number">{money(summary.budgeted)}</strong><small>Across {summary.rows.filter(({ budgeted }) => budgeted !== 0).length} categories</small></article>
+      <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>Net spending</p><strong className="number">{money(summary.spent)}</strong><small>Includes refunds in this {calendar ? "month" : "cycle"}</small></article>
     </section>}
     {calendar ? <CalendarBudget budget={budget} /> : <section className="panel envelopes"><header className="panel-header"><div><h2>Envelopes</h2><p>Click an assigned amount to edit it.</p></div><Link className="button secondary" href={`/analytics?cycle=${cycle.nominalMonth}`}>Cycle report</Link></header>
       {rows.length === 0 ? <EmptyState title="Create your first budget group and category">You can also import your existing envelopes from <Link className="text-link" href="/settings/import">an Actual backup</Link>.</EmptyState> :

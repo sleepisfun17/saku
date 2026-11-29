@@ -84,7 +84,7 @@ Set currency precision under **Settings** before entering or importing amounts. 
 
 Each source budget month maps to the Saku pay cycle for that month's scheduled payday. A weekend shift can place that payday in an adjacent month. Saku applies its own category rollover rules to those allocations. Re-imports add new source rows and preserve previously imported entries and any local edits to them.
 
-Use **Budget → Calendar month** to compare with Actual before replacing an import. The read-only view shows stored imported assignments, current Saku assignments, category activity for the exact calendar month, and the matching payday cycle’s activity and available amounts.
+Use **Budget → Calendar month** to compare with Actual before replacing an import. This read-only view calculates budgeted amounts, spending, carryover, and balances as if payday were the first day of every month. It shows the stored imported amounts and the matching payday cycle’s activity and available amounts beside the monthly values.
 
 Actual allocations tied to income or missing categories are available under **Imported allocation references** on the import page. Saku keeps their original amounts and links them to pay cycles for reference. Only expense allocations fund envelopes. If an earlier version skipped these rows, preview and import the same ZIP again to recover them.
 

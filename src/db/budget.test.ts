@@ -130,10 +130,21 @@ describe("cycle persistence and reporting", () => {
       expect(comparison.currentMonth).toBe("2026-10");
       expect(comparison.cycle).toMatchObject({ id: november.id, startDate: "2026-11-10", endDate: "2026-12-09" });
       expect(comparison.calendar).toMatchObject({ nominalMonth: "2026-11", startDate: "2026-11-01", endDate: "2026-11-30" });
-      expect(comparison.calendar?.activity).toEqual(new Map([["food", -240], ["bills", -50]]));
+      expect(comparison.calendar?.rows.find(({ categoryId }) => categoryId === "food")).toMatchObject({ budgeted: 900, carried: -800, activity: -240, available: -140 });
+      expect(comparison.calendar?.rows.find(({ categoryId }) => categoryId === "bills")?.activity).toBe(-50);
       expect(comparison.calendar?.imported.get("food")).toBe(800);
+      expect(comparison.calendar).toMatchObject({ budgeted: 900, spent: 290, available: -900 });
       expect(comparison.rows.find(({ categoryId }) => categoryId === "food")).toMatchObject({ budgeted: 900, activity: -200 });
       expect(budgetWorkspace(database, "2026-11", today).rows).toEqual(comparison.rows);
+      expect(readSettings(database).paydayDay).toBe(10);
+      expect(db.select().from(payCycles).where(eq(payCycles.id, november.id)).get()).toEqual(november);
+
+      saveSettings(database, { ...readSettings(database), paydayDay: 1 }, today, "all");
+      const firstOfMonth = budgetWorkspace(database, "2026-11", today);
+      expect(firstOfMonth).toMatchObject({ spent: comparison.calendar?.spent, available: comparison.calendar?.available });
+      for (const row of comparison.calendar!.rows) {
+        expect(firstOfMonth.rows.find(({ categoryId }) => categoryId === row.categoryId)).toMatchObject(row);
+      }
     } finally {
       sqlite.close();
     }
@@ -147,7 +158,7 @@ describe("cycle persistence and reporting", () => {
       database.db.insert(transactions).values({ id: "end-of-month", accountId: "a", date: "2026-07-31", amount: -80, categoryId: "food" }).run();
       const comparison = budgetWorkspace(database, "2026-07", today, { includeCalendar: true });
       expect(comparison.cycle.endDate).toBe("2026-07-30");
-      expect(comparison.calendar?.activity.get("food")).toBe(-80);
+      expect(comparison.calendar?.rows.find(({ categoryId }) => categoryId === "food")?.activity).toBe(-80);
       expect(comparison.rows.find(({ categoryId }) => categoryId === "food")?.activity).toBe(0);
     } finally {
       database.sqlite.close();

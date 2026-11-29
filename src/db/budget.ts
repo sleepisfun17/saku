@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { assertDate, cycleForDate, localDate, shiftDate, shiftMonth } from "../domain/cycleEngine";
+import { assertDate, cycleForDate, generateCycles, localDate, shiftMonth, type PayCycle } from "../domain/cycleEngine";
 import { availableToBudget, closeCycle, envelopeBalances, fixedBillDueDate, suggestedFunding } from "../domain/envelopeEngine";
 import { minorUnits, sumMoney } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
@@ -7,6 +7,7 @@ import { accounts, actualAllocations, budgetAllocations, categories, categoryGro
 
 type Entry = typeof transactions.$inferSelect;
 type BudgetActivity = { kind: "income" | "spending" | "utang"; categoryId?: string };
+type DailyCashFlow = { date: string; income: number; spending: number; utang: number; cashChange: number };
 
 export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string, today?: string,
   { includeAdjacent = false, historyLength = 1, includeCalendar = false } = {}) {
@@ -58,77 +59,78 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
       if (category && !category.isIncome) return { kind: "spending", categoryId: category.id };
       return { kind: entry.amount < 0 && !category ? "spending" : "income" };
     };
-    const calendar = includeCalendar ? {
-      nominalMonth: selection, startDate: `${selection}-01`, endDate: shiftDate(`${shiftMonth(selection, 1)}-01`, -1),
-      imported: new Map<string, number>(), activity: new Map<string, number>(),
-    } : null;
-    if (calendar) {
-      for (const entry of ledger) {
-        if (entry.date < calendar.startDate || entry.date > calendar.endDate || !accountById.get(entry.accountId)?.onBudget) continue;
-        const categoryId = classify(entry)?.categoryId;
-        if (categoryId) calendar.activity.set(categoryId, sumMoney([calendar.activity.get(categoryId) ?? 0, entry.amount]));
-      }
-    }
     const allocations = new Map<string, number>();
+    const imported = new Map<string, number>();
     const allocationKey = (cycleId: number, categoryId: string) => `${cycleId}/${categoryId}`;
     for (const row of db.select().from(actualAllocations).all()) {
       const key = allocationKey(row.cycleId, row.categoryId);
       const amount = sumMoney([allocations.get(key) ?? 0, row.amount]);
       allocations.set(key, amount);
-      if (calendar && row.cycleId === selected.id) calendar.imported.set(row.categoryId, amount);
+      if (includeCalendar && row.cycleId === selected.id) imported.set(row.categoryId, amount);
     }
     for (const row of db.select().from(budgetAllocations).all()) allocations.set(allocationKey(row.cycleId, row.categoryId), row.amount);
 
-    let entryIndex = 0;
-    let opening = new Map<string, number>();
-    let onBudgetBalance = 0;
-    const daily: { date: string; income: number; spending: number; utang: number; cashChange: number }[] = [];
-    const reports = allCycles.slice(0, lastVisible + 1).map((cycle, index) => {
-      const activity = new Map<string, number>();
-      const flow = new Map<string, typeof daily[number]>();
-      const selectedCycle = cycle.id === selected.id;
-      const addFlow = (entry: Entry) => {
-        const current = flow.get(entry.date) ?? { date: entry.date, income: 0, spending: 0, utang: 0, cashChange: 0 };
-        if (!entry.parentTransactionId) current.cashChange = sumMoney([current.cashChange, entry.amount]);
-        flow.set(entry.date, current);
-        return current;
-      };
+    const project = (periods: readonly PayCycle[], firstVisibleIndex: number) => {
+      let entryIndex = 0;
+      let opening = new Map<string, number>();
+      let onBudgetBalance = 0;
+      return periods.map((period, index) => {
+        const activity = new Map<string, number>();
+        const flow = new Map<string, DailyCashFlow>();
+        const storedCycle = knownCycles.get(period.nominalMonth);
 
-      while (entryIndex < ledger.length && ledger[entryIndex].date <= cycle.endDate) {
-        const entry = ledger[entryIndex++];
-        if (!accountById.get(entry.accountId)?.onBudget) continue;
-        if (!entry.parentTransactionId) onBudgetBalance = sumMoney([onBudgetBalance, entry.amount]);
-        if (entry.date < cycle.startDate) continue;
-        const point = addFlow(entry);
-        const budgetActivity = classify(entry);
-        if (!budgetActivity) continue;
-        const { kind, categoryId } = budgetActivity;
-        if (categoryId) activity.set(categoryId, sumMoney([activity.get(categoryId) ?? 0, entry.amount]));
-        point[kind] = sumMoney([point[kind], kind === "spending" ? -entry.amount : entry.amount]);
-      }
+        while (entryIndex < ledger.length && ledger[entryIndex].date <= period.endDate) {
+          const entry = ledger[entryIndex++];
+          if (!accountById.get(entry.accountId)?.onBudget) continue;
+          if (!entry.parentTransactionId) onBudgetBalance = sumMoney([onBudgetBalance, entry.amount]);
+          if (entry.date < period.startDate) continue;
+          const point = flow.get(entry.date) ?? { date: entry.date, income: 0, spending: 0, utang: 0, cashChange: 0 };
+          if (!entry.parentTransactionId) point.cashChange = sumMoney([point.cashChange, entry.amount]);
+          flow.set(entry.date, point);
+          const budgetActivity = classify(entry);
+          if (!budgetActivity) continue;
+          const { kind, categoryId } = budgetActivity;
+          if (categoryId) activity.set(categoryId, sumMoney([activity.get(categoryId) ?? 0, entry.amount]));
+          point[kind] = sumMoney([point[kind], kind === "spending" ? -entry.amount : entry.amount]);
+        }
 
-      const envelopes = envelopeBalances(expenseCategories.map((category) => {
-        const rule = ruleFor(category.id, cycle.startDate);
-        return { categoryId: category.id, budgeted: allocations.get(allocationKey(cycle.id, category.id)) ?? 0,
-          activity: activity.get(category.id) ?? 0, rolloverMode: rule?.rolloverMode ?? "carry_over", sweepTargetId: rule?.sweepTargetId };
-      }), opening);
-      opening = closeCycle(envelopes).rollover;
-      const rows = index >= firstVisible ? envelopes.map((entry, categoryIndex) => {
+        // A comparison period keeps the allocations and rule version of its matching stored cycle.
+        const envelopes = envelopeBalances(expenseCategories.map(({ id }) => {
+          const rule = ruleFor(id, storedCycle?.startDate ?? period.startDate);
+          const budgeted = storedCycle ? allocations.get(allocationKey(storedCycle.id, id)) ?? 0 : 0;
+          return { categoryId: id, budgeted, activity: activity.get(id) ?? 0,
+            rolloverMode: rule?.rolloverMode ?? "carry_over", sweepTargetId: rule?.sweepTargetId };
+        }), opening);
+        opening = closeCycle(envelopes).rollover;
+        const points = [...flow.values()];
+        return { period, envelopes: index >= firstVisibleIndex ? envelopes : [],
+          points: period.nominalMonth === selected.nominalMonth ? points : [], onBudgetBalance, available: availableToBudget(onBudgetBalance, envelopes),
+          budgeted: sumMoney(envelopes.map(({ budgeted }) => budgeted)),
+          spent: sumMoney(points.map(({ spending }) => spending)), income: sumMoney(points.map(({ income }) => income)),
+          utang: sumMoney(points.map(({ utang }) => utang)) };
+      });
+    };
+    const projections = project(allCycles.slice(0, lastVisible + 1), firstVisible);
+    const reports = projections.map(({ envelopes, period: _period, points: _points, ...totals }, index) => {
+      const cycle = allCycles[index];
+      const rows = envelopes.map((entry, categoryIndex) => {
         const rule = ruleFor(entry.categoryId, cycle.startDate);
         return { ...entry, category: expenseCategories[categoryIndex], rule,
           editableRule: rulesByCategory.get(entry.categoryId),
           dueDate: rule?.isFixedBill && rule.dueDay ? fixedBillDueDate(cycle, rule.dueDay) : null,
           suggestedFunding: suggestedFunding({ type: rule?.fundingGoalType ?? "none", amount: rule?.fundingGoalAmount,
             targetDate: rule?.fundingTargetDate }, entry.available, entry.budgeted, cycle, allCycles) };
-      }) : [];
-      if (selectedCycle) daily.push(...flow.values());
-      const points = [...flow.values()];
-      return { cycle, rows, onBudgetBalance, available: availableToBudget(onBudgetBalance, envelopes),
-        budgeted: sumMoney(envelopes.map(({ budgeted }) => budgeted)),
-        spent: sumMoney(points.map(({ spending }) => spending)), income: sumMoney(points.map(({ income }) => income)),
-        utang: sumMoney(points.map(({ utang }) => utang)) };
+      });
+      return { cycle, rows, ...totals };
     });
-    return { ...reports[selectedIndex], calendar, groups, daily, history: reports.slice(0, selectedIndex + 1),
+    let calendar = null;
+    if (includeCalendar) {
+      const firstMonth = [allCycles[0].nominalMonth, ledger[0]?.date.slice(0, 7) ?? selection].sort()[0];
+      const monthlyPeriods = generateCycles(firstMonth, selection, { paydayDay: 1, weekendRule: "exact" });
+      const { period, envelopes, available, budgeted, spent } = project(monthlyPeriods, monthlyPeriods.length - 1).at(-1)!;
+      calendar = { ...period, rows: envelopes, imported, available, budgeted, spent };
+    }
+    return { ...reports[selectedIndex], calendar, groups, daily: projections[selectedIndex].points, history: reports.slice(0, selectedIndex + 1),
       visibleCycles: reports.slice(firstVisible, lastVisible + 1), settings, currentMonth: active.nominalMonth, today: asOf };
   }).immediate();
 }
