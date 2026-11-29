@@ -14,9 +14,10 @@ import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "@/
 import { accountTypes, accounts, categories, categoryGroups, contacts, payeeRules, payees, recurrenceIntervals, transactionStatuses } from "@/db/schema";
 import { saveCategoryRule, saveSettings } from "@/db/settings";
 import { createUtang, logUtangPayment } from "@/db/utang";
-import { holidayRules, weekendRules } from "@/domain/cycleEngine";
+import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
 import { fundingGoalTypes, rolloverModes } from "@/domain/envelopeEngine";
 import { parseMoney } from "@/domain/money";
+import { loadPublicHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
 
 export type FormState = { error?: string; success?: boolean };
@@ -120,13 +121,20 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
       case "repay-utang-account":
         repayAccountUtang(database, { accountId: field("id"), walletId: field("accountId"), date: field("date"), amount: amount(field("amount")), notes: field("notes") });
         break;
-      case "settings":
+      case "settings": {
+        const existing = readSettings(database);
+        const holidayCountry = form.has("holidayCountry") ? choice("holidayCountry", holidayCountries) : existing.holidayCountry;
+        const publicHolidays = holidayCountry !== existing.holidayCountry ||
+          (holidayCountry === "JP" && (field("refreshHolidays") === "on" || !existing.publicHolidays.length))
+          ? await loadPublicHolidays(holidayCountry) : existing.publicHolidays;
         saveSettings(database, { paydayDay: Number(field("paydayDay")), weekendRule: choice("weekendRule", weekendRules),
           currencySymbol: field("currencySymbol"), currencyDecimals: Number(field("currencyDecimals")), timeZone: field("timeZone"),
+          holidayCountry, publicHolidays,
           holidayRule: form.has("holidayRule") ? choice("holidayRule", holidayRules) : undefined,
           holidays: form.has("holidays") ? field("holidays").split(/[\s,]+/).filter(Boolean) : undefined },
           undefined, field("cycleScope") === "all" ? "all" : "transition");
         break;
+      }
       case "category-rule": {
         const rolloverMode = choice("rolloverMode", rolloverModes);
         const fundingGoalType = choice("fundingGoalType", fundingGoalTypes);

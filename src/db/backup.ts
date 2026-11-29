@@ -1,4 +1,4 @@
-import { assertDate, holidayRules } from "../domain/cycleEngine";
+import { assertDate, holidayCountries, holidayRules } from "../domain/cycleEngine";
 import { readSettings, type BudgetDatabase } from ".";
 
 export const backupSizeLimit = 128 * 1024 * 1024;
@@ -32,8 +32,12 @@ function readBackup(database: BudgetDatabase, source: string) {
   return layout.map(({ name, columns }) => {
     const rows = parsed.tables![name];
     if (!Array.isArray(rows)) throw invalid();
-    const values = rows.map((row: Record<string, unknown> | null) => {
-      if (!row || typeof row !== "object" || Array.isArray(row) || Object.keys(row).length !== columns.length) throw invalid();
+    const values = rows.map((input: Record<string, unknown> | null) => {
+      if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid();
+      const row = name === "cycle_settings" && Object.keys(input).length === columns.length - 2 &&
+        !Object.hasOwn(input, "holiday_country") && !Object.hasOwn(input, "public_holidays")
+        ? { ...input, holiday_country: "manual", public_holidays: "[]" } : input;
+      if (Object.keys(row).length !== columns.length) throw invalid();
       return columns.map(({ name: key, type, notnull }) => {
         if (!Object.hasOwn(row, key)) throw invalid();
         const value = row[key];
@@ -71,7 +75,10 @@ export function restoreBudgetBackup(database: BudgetDatabase, source: string) {
     }
     if ((sqlite.pragma("foreign_key_check") as unknown[]).length) throw new RangeError("The backup contains broken account, category, or transaction links.");
     const settings = readSettings(database);
-    if (!Array.isArray(settings.holidays) || !holidayRules.includes(settings.holidayRule)) throw new RangeError("The backup contains invalid holiday settings.");
-    settings.holidays.forEach(assertDate);
+    if (!Array.isArray(settings.holidays) || !Array.isArray(settings.publicHolidays) || !holidayRules.includes(settings.holidayRule) ||
+      !holidayCountries.includes(settings.holidayCountry) || (settings.holidayCountry === "manual") !== (settings.publicHolidays.length === 0)) {
+      throw new RangeError("The backup contains invalid holiday settings.");
+    }
+    [...settings.holidays, ...settings.publicHolidays].forEach(assertDate);
   }).immediate();
 }

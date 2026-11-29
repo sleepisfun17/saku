@@ -1,6 +1,6 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
-import { holidayRules, weekendRules } from "../domain/cycleEngine";
+import { holidayCountries, holidayRules, weekendRules } from "../domain/cycleEngine";
 import { fundingGoalTypes, rolloverModes } from "../domain/envelopeEngine";
 import { utangDirections, utangStatuses } from "../domain/utangEngine";
 
@@ -15,6 +15,8 @@ export const cycleSettings = sqliteTable("cycle_settings", {
   timeZone: text("time_zone").notNull().default("Asia/Tokyo"),
   holidayRule: text("holiday_rule", { enum: holidayRules }).notNull().default("exact"),
   holidays: text("holidays", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  holidayCountry: text("holiday_country", { enum: holidayCountries }).notNull().default("manual"),
+  publicHolidays: text("public_holidays", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
 }, (t) => [
   check("single_settings_row", sql`${t.id} = 1`),
   check("valid_payday", sql`typeof(${t.paydayDay}) = 'integer' and ${t.paydayDay} between 1 and 31`),

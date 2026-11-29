@@ -6,7 +6,7 @@ import { readBankStatement } from "../domain/bankStatement";
 import { applyBudgetShortcut, budgetWorkspace, setAllocation } from "./budget";
 import { commitStatement, previewStatement } from "./bankStatement";
 import { accountForecast } from "./cashForecast";
-import { exportBudgetBackup, restoreBudgetBackup } from "./backup";
+import { exportBudgetBackup, previewBudgetBackup, restoreBudgetBackup } from "./backup";
 import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "./recurrence";
 import { accounts, categories, categoryGroups, categoryRules, payees, transactions } from "./schema";
 import { saveSettings } from "./settings";
@@ -20,6 +20,32 @@ function testDatabase(run: (database: BudgetDatabase) => void) {
 }
 
 describe("pay-cycle workflows", () => {
+  it("combines public holidays with custom closures when rebuilding cycles", () => testDatabase((database) => {
+    const today = "2026-11-27";
+    const prior = budgetWorkspace(database, "2026-12", today).cycle;
+    const settings = { ...readSettings(database), paydayDay: 25, holidayCountry: "JP" as const,
+      holidayRule: "next_business_day" as const, publicHolidays: ["2026-12-25"], holidays: ["2026-12-28"] };
+    saveSettings(database, settings, today, "all");
+    expect(budgetWorkspace(database, "2026-12", today).cycle).toMatchObject({ id: prior.id, startDate: "2026-12-29" });
+    expect(readSettings(database)).toMatchObject({ holidayCountry: "JP", publicHolidays: ["2026-12-25"], holidays: ["2026-12-28"], currencySymbol: "¥" });
+    saveSettings(database, { ...settings, holidayCountry: "manual", currencySymbol: "Rp" }, today, "all");
+    expect(budgetWorkspace(database, "2026-12", today).cycle).toMatchObject({ id: prior.id, startDate: "2026-12-25" });
+    expect(readSettings(database)).toMatchObject({ holidayCountry: "manual", publicHolidays: [], holidays: ["2026-12-28"], currencySymbol: "Rp" });
+  }));
+
+  it("restores an earlier Saku backup with manual holidays intact", () => testDatabase((database) => {
+    const today = "2026-11-27";
+    saveSettings(database, { ...readSettings(database), holidays: ["2026-12-25"], currencySymbol: "Rp" }, today, "all");
+    const legacy = JSON.parse(exportBudgetBackup(database));
+    delete legacy.tables.cycle_settings[0].holiday_country;
+    delete legacy.tables.cycle_settings[0].public_holidays;
+    saveSettings(database, { ...readSettings(database), holidayCountry: "JP", publicHolidays: ["2026-11-03"], currencySymbol: "¥" }, today, "all");
+    const backup = JSON.stringify(legacy);
+    expect(previewBudgetBackup(database, backup).accounts).toBe(1);
+    restoreBudgetBackup(database, backup);
+    expect(readSettings(database)).toMatchObject({ holidayCountry: "manual", publicHolidays: [], holidays: ["2026-12-25"], currencySymbol: "Rp" });
+  }));
+
   it("walks past adjacent holidays and weekends and preserves cycle IDs when rebasing", () => testDatabase((database) => {
     const settings = { ...readSettings(database), paydayDay: 25, holidayRule: "next_business_day" as const,
       holidays: ["2026-12-25", "2026-12-28"] };

@@ -1,8 +1,10 @@
 export const weekendRules = ["exact", "previous_friday", "next_monday"] as const;
 export type WeekendRule = (typeof weekendRules)[number];
 export const holidayRules = ["exact", "previous_business_day", "next_business_day"] as const;
+export const holidayCountries = ["manual", "JP", "ID"] as const;
+export type HolidayCountry = (typeof holidayCountries)[number];
 export type CycleSettings = { paydayDay: number; weekendRule: WeekendRule;
-  holidayRule?: (typeof holidayRules)[number]; holidays?: readonly string[] };
+  holidayRule?: (typeof holidayRules)[number]; holidays?: readonly string[]; publicHolidays?: readonly string[] };
 export type PayCycle = { nominalMonth: string; startDate: string; endDate: string };
 
 function dateAt(year: number, month: number, day: number): Date {
@@ -42,7 +44,7 @@ export function localDate(timeZone: string, instant = new Date()): string {
 }
 
 export function paydayForMonth(nominalMonth: string, settings: CycleSettings): string {
-  const { paydayDay, weekendRule, holidayRule = "exact", holidays = [] } = settings;
+  const { paydayDay, weekendRule, holidayRule = "exact", holidays = [], publicHolidays = [] } = settings;
   if (!Number.isInteger(paydayDay) || paydayDay < 1 || paydayDay > 31 || !weekendRules.includes(weekendRule)) {
     throw new RangeError("Choose a payday from 1 to 31 and a valid weekend rule.");
   }
@@ -55,10 +57,14 @@ export function paydayForMonth(nominalMonth: string, settings: CycleSettings): s
       : weekendRule === "next_monday" ? (weekday === 0 ? 1 : 2) : 0;
     payday.setUTCDate(payday.getUTCDate() + adjustment);
   }
-  if (holidayRule !== "exact" && holidays.includes(iso(payday))) {
+  const isHoliday = () => {
+    const date = iso(payday);
+    return holidays.includes(date) || publicHolidays.includes(date);
+  };
+  if (holidayRule !== "exact" && isHoliday()) {
     const step = holidayRule === "previous_business_day" ? -1 : 1;
     do { payday.setUTCDate(payday.getUTCDate() + step); }
-    while (payday.getUTCDay() === 0 || payday.getUTCDay() === 6 || holidays.includes(iso(payday)));
+    while (payday.getUTCDay() === 0 || payday.getUTCDay() === 6 || isHoliday());
   }
   return iso(payday);
 }

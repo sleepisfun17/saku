@@ -1,5 +1,5 @@
 import { eq, isNotNull, max, min } from "drizzle-orm";
-import { assertDate, cycleForDate, generateCycles, holidayRules, localDate, paydayForMonth, shiftDate, shiftMonth, type CycleSettings } from "../domain/cycleEngine";
+import { assertDate, cycleForDate, generateCycles, holidayCountries, holidayRules, localDate, paydayForMonth, shiftDate, shiftMonth, type CycleSettings } from "../domain/cycleEngine";
 import { minorUnits } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { accountReconciliations, actualAllocations, budgetAllocations, categories, categoryRuleHistory, categoryRules, cycleSettings, payCycles,
@@ -44,8 +44,9 @@ function rebuildCycleDates({ db }: BudgetDatabase, settings: CycleSettings, toda
   }
 }
 
-type SettingsInput = Omit<typeof cycleSettings.$inferSelect, "id" | "holidays" | "holidayRule"> &
-  Partial<Pick<typeof cycleSettings.$inferSelect, "holidays" | "holidayRule">>;
+type HolidaySettingsFields = "holidays" | "holidayRule" | "holidayCountry" | "publicHolidays";
+type SettingsInput = Omit<typeof cycleSettings.$inferSelect, "id" | HolidaySettingsFields> &
+  Partial<Pick<typeof cycleSettings.$inferSelect, HolidaySettingsFields>>;
 
 export function saveSettings(database: BudgetDatabase, input: SettingsInput,
   date?: string, cycleScope: "transition" | "all" = "transition") {
@@ -57,11 +58,16 @@ export function saveSettings(database: BudgetDatabase, input: SettingsInput,
     const existing = readSettings(database);
     const holidayRule = input.holidayRule ?? existing.holidayRule;
     if (!holidayRules.includes(holidayRule)) throw new RangeError("Choose a valid holiday rule.");
+    const holidayCountry = input.holidayCountry ?? existing.holidayCountry;
+    if (!holidayCountries.includes(holidayCountry)) throw new RangeError("Choose a valid holiday calendar.");
     const holidays = [...new Set((input.holidays ?? existing.holidays).map(assertDate))].sort();
-    const values = { ...input, holidayRule, holidays, currencySymbol };
+    const publicHolidays = holidayCountry === "manual" ? [] : [...new Set((input.publicHolidays ??
+      (holidayCountry === existing.holidayCountry ? existing.publicHolidays : [])).map(assertDate))].sort();
+    if (holidayCountry !== "manual" && !publicHolidays.length) throw new RangeError("Load the public holiday dates before saving this calendar.");
+    const values = { ...input, holidayRule, holidays, holidayCountry, publicHolidays, currencySymbol };
     cycleForDate(today, values);
-    for (const holiday of holidays) {
-      const month = holiday.slice(0, 7);
+    const holidayMonths = new Set([...holidays, ...publicHolidays].map((date) => date.slice(0, 7)));
+    for (const month of holidayRule === "exact" ? [] : holidayMonths) {
       generateCycles(shiftMonth(month, -2), shiftMonth(month, 1), values);
     }
     if (existing.currencyDecimals !== values.currencyDecimals && currencyScaleLocked(database)) {
@@ -73,7 +79,8 @@ export function saveSettings(database: BudgetDatabase, input: SettingsInput,
       return void update();
     }
     if (existing.paydayDay === values.paydayDay && existing.weekendRule === values.weekendRule &&
-      existing.holidayRule === holidayRule && existing.holidays.join() === holidays.join()) return void update();
+      existing.holidayRule === holidayRule && existing.holidays.join() === holidays.join() &&
+      existing.publicHolidays.join() === publicHolidays.join()) return void update();
     if (!db.select().from(payCycles).limit(1).get()) return void update();
     const month = cycleForDate(today, existing).nominalMonth;
     const byMonth = ensureCycleMonths(database, shiftMonth(month, -2), shiftMonth(month, 3));
