@@ -84,7 +84,7 @@ try {
 $wasRunning = $task -and $task.State -eq 'Running'
 if ($wasRunning -and $PublishOnly) { throw "Stop the task '$TaskName' before using -PublishOnly." }
 if ($wasRunning) {
-    Stop-ScheduledTask -TaskName $TaskName -TaskPath '\'
+    Stop-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop
     for ($attempt = 0; $attempt -lt 40; $attempt++) {
         if ((Get-SakuTask).State -ne 'Running' -and -not (Test-PortListening $effectivePort)) { break }
         Start-Sleep -Milliseconds 250
@@ -99,7 +99,7 @@ try {
         Add-Content -LiteralPath $config -Value "`nSAKU_PORT=$effectivePort" -Encoding utf8
     }
 } catch {
-    if ($wasRunning) { Start-ScheduledTask -TaskName $TaskName -TaskPath '\' }
+    if ($wasRunning) { Start-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop }
     throw
 }
 
@@ -112,11 +112,11 @@ if ($PublishOnly) {
 if ($task) {
     if ($task.Actions[0].Execute -ine $node) {
         $action = New-ScheduledTaskAction -Execute $node -Argument ('"{0}"' -f $launcher) -WorkingDirectory $runtime
-        Set-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $action | Out-Null
+        Set-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $action -ErrorAction Stop | Out-Null
     }
-    Start-ScheduledTask -TaskName $TaskName -TaskPath '\'
+    Start-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop
 } else {
-    & (Join-Path $runtime 'scripts/install-windows-task.ps1') -TaskName $TaskName -NodePath $node
+    & (Join-Path $PSScriptRoot 'install-windows-task.ps1') -TaskName $TaskName -NodePath $node -PublishedPath $target
 }
 
 for ($attempt = 0; $attempt -lt 30; $attempt++) {

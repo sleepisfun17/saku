@@ -1,11 +1,20 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [string]$TaskName = 'Saku',
-    [string]$NodePath
+    [ValidatePattern('^[^"\\/\r\n]+$')] [string]$TaskName = 'Saku',
+    [string]$NodePath,
+    [string]$PublishedPath,
+    [string]$ExpectedUserSid
 )
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+if ($PublishedPath) {
+    $PublishedPath = (Resolve-Path -LiteralPath $PublishedPath).Path
+    $root = Join-Path $PublishedPath 'runtime'
+    if (-not (Test-Path -LiteralPath (Join-Path $root '.saku-published') -PathType Leaf)) {
+        throw "Publish Saku to '$PublishedPath' before installing its startup task."
+    }
+}
 $launcher = Join-Path $root 'scripts/start-production.mjs'
 $runtime = if (Test-Path -LiteralPath (Join-Path $root '.saku-published')) { $root } else { Join-Path $root '.next/standalone' }
 if (-not (Test-Path -LiteralPath (Join-Path $runtime 'public/manifest.json'))) {
@@ -17,24 +26,51 @@ if (-not $NodePath) {
     if (-not $nodeCommand) { throw 'Node.js must be available from PowerShell, or pass the path via -NodePath.' }
     $NodePath = $nodeCommand.Source
 }
-$node = & $NodePath -p 'process.execPath'
-if ($LASTEXITCODE -ne 0 -or -not $node -or -not (Test-Path -LiteralPath $node -PathType Leaf)) {
-    throw 'Node.js must be available from PowerShell.'
+if (-not (Test-Path -LiteralPath $NodePath -PathType Leaf)) {
+    throw "Node.js executable not found at '$NodePath'."
 }
+$node = (Resolve-Path -LiteralPath $NodePath).Path
 if (-not $PSCmdlet.ShouldProcess($TaskName, 'Register and start the Saku scheduled task')) { return }
 
 if (Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction SilentlyContinue) {
     throw "A scheduled task called '$TaskName' already exists. Choose another name or restart the existing Saku task."
 }
 
-$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
-$action = New-ScheduledTaskAction -Execute $node -Argument ('"{0}"' -f $launcher) -WorkingDirectory $root
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable `
-    -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+if ($ExpectedUserSid -and $identity.User.Value -ne $ExpectedUserSid) {
+    throw 'Approve the administrator prompt using the same Windows account that launched the deployment.'
+}
+$currentPrincipal = [System.Security.Principal.WindowsPrincipal]::new($identity)
+$isAdministrator = $currentPrincipal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdministrator) {
+    if ($ExpectedUserSid) { throw 'Windows did not grant administrator rights to register the startup task.' }
+    $shell = (Get-Process -Id $PID).Path
+    $arguments = '-NoProfile -NonInteractive -File "{0}" -TaskName "{1}" -NodePath "{2}" -ExpectedUserSid "{3}"' -f `
+        $PSCommandPath, $TaskName, $node, $identity.User.Value
+    if ($PublishedPath) { $arguments += ' -PublishedPath "{0}"' -f $PublishedPath }
+    Write-Host 'Approve the Windows administrator prompt to register the Saku startup task.'
+    try {
+        $registration = Start-Process -FilePath $shell -ArgumentList $arguments -Verb RunAs `
+            -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+    } catch {
+        throw "Could not open the administrator prompt for the Saku startup task. $($_.Exception.Message)"
+    }
+    if ($registration.ExitCode -ne 0) {
+        throw 'Windows could not register or start the task. Run deployment in an Administrator PowerShell under your usual Windows account to see the Task Scheduler error.'
+    }
+} else {
+    $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType S4U -RunLevel Limited -ErrorAction Stop
+    $action = New-ScheduledTaskAction -Execute $node -Argument ('"{0}"' -f $launcher) -WorkingDirectory $root -ErrorAction Stop
+    $trigger = New-ScheduledTaskTrigger -AtStartup -ErrorAction Stop
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable `
+        -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ErrorAction Stop
 
-Register-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $action -Trigger $trigger `
-    -Principal $principal -Settings $settings -Description 'Run the Saku personal budget server at startup.' | Out-Null
-Start-ScheduledTask -TaskName $TaskName -TaskPath '\'
-Write-Output "Saku task '$TaskName' is registered for startup under $user."
+    Register-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $action -Trigger $trigger `
+        -Principal $principal -Settings $settings -Description 'Run the Saku personal budget server at startup.' -ErrorAction Stop | Out-Null
+}
+
+if (-not (Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop)) {
+    throw "Windows did not create the startup task '$TaskName'."
+}
+if ($isAdministrator) { Start-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop }
+Write-Output "Saku task '$TaskName' is registered for startup under $($identity.Name)."

@@ -79,7 +79,7 @@ try {
         Assert-PublishDirectory $previous
         Remove-Item -LiteralPath $previous -Recurse -Force
     }
-    Write-Output "Saku published to $target. Start it with node `"$runtime\scripts\start-production.mjs`"."
+    Write-Output "Saku runtime published to $target."
 } finally {
     try {
         if (Test-Path -LiteralPath $staging) {
