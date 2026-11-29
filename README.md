@@ -44,18 +44,18 @@ The production launcher listens on `127.0.0.1:3211` and stores the database in `
 
 ### Publish from `C:\DEV` to `C:\Apps` on Windows
 
-Clone Saku into `C:\DEV\saku`. In PowerShell, build from the checkout and publish the runtime to `C:\Apps\Saku`.
+Clone Saku into `C:\DEV\saku` and run the deploy script from PowerShell. On an existing checkout, pull once to get the script.
 
 ```powershell
 Set-Location C:\DEV\saku
-npm ci
-npm run deploy:build
-./scripts/publish-windows.ps1
+.\scripts\deploy-windows.ps1
 ```
 
-Create `C:\Apps\Saku\.env.saku` with `SAKU_PORT=7140` to use that port. Launch the published copy with `node C:\Apps\Saku\runtime\scripts\start-production.mjs`. To make that copy start at boot, stop the foreground process and run `C:\Apps\Saku\runtime\scripts\install-windows-task.ps1` from PowerShell.
+The script installs dependencies, builds Saku, publishes to `C:\Apps\Saku`, and sets `SAKU_PORT=7140` in the published `.env.saku` if there is no port setting yet. It registers or restarts the `Saku` startup task and checks that the app responds. Use an elevated PowerShell session if Windows requires it to register the task.
 
-The published database defaults to `C:\Apps\Saku\data\budget.db`. Restore your existing budget from a Saku backup after the first launch. On updates, stop the published server, pull and rebuild in `C:\DEV\saku`, publish again, then start the published server. Publishing replaces the `runtime` folder and keeps the database and `.env.saku` in the app folder. Pass `-Destination` to the publish script if your app folder uses a different path.
+The published database defaults to `C:\Apps\Saku\data\budget.db`. Restore your existing budget from a Saku backup after the first launch. For updates, run `.\scripts\deploy-windows.ps1 -Pull` to fast-forward your checkout before building. The script builds before stopping the Saku task and preserves the published settings and database across updates.
+
+Use `-Destination` for a different app folder or `-Port` for a different initial port. To use your own service manager, stop the existing Saku process, run the deploy script with `-PublishOnly`, then point your manager at `node C:\Apps\Saku\runtime\scripts\start-production.mjs`.
 
 ### Start at boot
 
@@ -69,7 +69,7 @@ With Tailscale running on the home server, check `tailscale serve status`. If th
 
 To move an existing Saku budget, use **Settings → Budget backups** to download it from your current instance and restore it on the home server. Check the current cycle and main account balances before switching devices over to the new URL.
 
-To update the server, download a backup, stop the service, pull the new code, then run `npm ci` and `npm run deploy:build` again. If you publish to a separate folder, run the publish script before starting the existing service. On Linux use `systemctl --user stop saku.service` and `systemctl --user start saku.service`. On Windows use `Stop-ScheduledTask -TaskName Saku` and `Start-ScheduledTask -TaskName Saku`.
+For manual updates, download a backup, stop the service, pull the new code, then run `npm ci` and `npm run deploy:build` again. If you publish to a separate folder, run the publish script before starting the existing service. On Linux use `systemctl --user stop saku.service` and `systemctl --user start saku.service`. On Windows use `Stop-ScheduledTask -TaskName Saku` and `Start-ScheduledTask -TaskName Saku`.
 
 ## Run with Docker
 
