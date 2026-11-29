@@ -1,6 +1,7 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [string]$TaskName = 'Saku'
+    [string]$TaskName = 'Saku',
+    [string]$NodePath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,9 +12,12 @@ if (-not (Test-Path -LiteralPath (Join-Path $runtime 'public/manifest.json'))) {
     throw 'Run npm run deploy:build before installing the Saku task.'
 }
 
-$nodeCommand = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $nodeCommand) { throw 'Node.js must be available from PowerShell.' }
-$node = & $nodeCommand.Source -p 'process.execPath'
+if (-not $NodePath) {
+    $nodeCommand = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $nodeCommand) { throw 'Node.js must be available from PowerShell, or pass the path via -NodePath.' }
+    $NodePath = $nodeCommand.Source
+}
+$node = & $NodePath -p 'process.execPath'
 if ($LASTEXITCODE -ne 0 -or -not $node -or -not (Test-Path -LiteralPath $node -PathType Leaf)) {
     throw 'Node.js must be available from PowerShell.'
 }

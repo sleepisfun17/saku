@@ -51,7 +51,7 @@ Set-Location C:\DEV\saku
 .\scripts\deploy-windows.ps1
 ```
 
-The script installs dependencies, builds Saku, publishes to `C:\Apps\Saku`, and sets `SAKU_PORT=7140` in the published `.env.saku` if there is no port setting yet. It registers or restarts the `Saku` startup task and checks that the app responds. Use an elevated PowerShell session if Windows requires it to register the task.
+The script finds Node.js and its bundled npm even if the standard installation folder is missing from PATH. If it cannot find them, it downloads a checksum-verified Node.js 24 LTS ZIP into `C:\Apps\Saku\toolchain`. It then installs dependencies, builds and publishes Saku, and sets `SAKU_PORT=7140` if the published `.env.saku` has no port setting yet. It registers or restarts the `Saku` startup task and checks that the app responds. Use an elevated PowerShell session if Windows requires it to register the task.
 
 The published database defaults to `C:\Apps\Saku\data\budget.db`. Restore your existing budget from a Saku backup after the first launch. For updates, run `.\scripts\deploy-windows.ps1 -Pull` to fast-forward your checkout before building. The script builds before stopping the Saku task and preserves the published settings and database across updates.
 

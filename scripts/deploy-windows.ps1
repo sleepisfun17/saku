@@ -48,6 +48,10 @@ if ($task -and $task.State -eq 'Disabled' -and -not $PublishOnly) {
     throw "Enable the task '$TaskName' before deploying, or use -PublishOnly."
 }
 
+. (Join-Path $PSScriptRoot 'windows-node.ps1')
+$toolchain = Get-SakuWindowsNode $target
+$node = $toolchain.Executable
+
 $configuredPort = $null
 if (Test-Path -LiteralPath $config) {
     $readPort = @'
@@ -59,18 +63,21 @@ if (port !== undefined) {
   console.log(Number(port));
 }
 '@
-    $configuredPort = Invoke-DeployCommand 'node' @('-e', $readPort, $config)
+    $configuredPort = Invoke-DeployCommand $node @('-e', $readPort, $config)
 }
 $effectivePort = if ($configuredPort) { [int]$configuredPort } else { $Port }
 
+$originalPath = $env:Path
 Push-Location -LiteralPath $checkout
 try {
     if ($Pull) { Invoke-DeployCommand 'git' @('pull', '--ff-only') }
     if (-not $UseExistingBuild) {
-        Invoke-DeployCommand 'npm.cmd' @('ci')
-        Invoke-DeployCommand 'npm.cmd' @('run', 'deploy:build')
+        $env:Path = (Split-Path -Parent $node) + [System.IO.Path]::PathSeparator + $originalPath
+        Invoke-DeployCommand $node @($toolchain.Npm, 'ci')
+        Invoke-DeployCommand $node @($toolchain.Npm, 'run', 'deploy:build')
     }
 } finally {
+    $env:Path = $originalPath
     Pop-Location
 }
 
@@ -98,12 +105,19 @@ try {
 
 $url = "http://127.0.0.1:$effectivePort"
 if ($PublishOnly) {
-    Write-Output "Saku published for $url. Start it with node `"$launcher`"."
+    Write-Output "Saku published for $url. Start it with & `"$node`" `"$launcher`"."
     return
 }
 
-if ($task) { Start-ScheduledTask -TaskName $TaskName -TaskPath '\' }
-else { & (Join-Path $runtime 'scripts/install-windows-task.ps1') -TaskName $TaskName }
+if ($task) {
+    if ($task.Actions[0].Execute -ine $node) {
+        $action = New-ScheduledTaskAction -Execute $node -Argument ('"{0}"' -f $launcher) -WorkingDirectory $runtime
+        Set-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $action | Out-Null
+    }
+    Start-ScheduledTask -TaskName $TaskName -TaskPath '\'
+} else {
+    & (Join-Path $runtime 'scripts/install-windows-task.ps1') -TaskName $TaskName -NodePath $node
+}
 
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
     try {
@@ -117,4 +131,4 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
     }
     Start-Sleep -Milliseconds 500
 }
-throw "Saku was published to '$target', but did not respond at $url. Check task '$TaskName' or run node `"$launcher`" to see the startup error."
+throw "Saku was published to '$target', but did not respond at $url. Check task '$TaskName' or run & `"$node`" `"$launcher`" to see the startup error."
