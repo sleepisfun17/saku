@@ -16,13 +16,15 @@ export function cycleLabel(startDate: string, endDate: string) {
   return `${dayLabel(startDate, startDate.slice(0, 4) !== endDate.slice(0, 4))} – ${dayLabel(endDate, true)}`;
 }
 
-export function CycleNavigation({ page, cycle, activeMonth, view, period = "cycle" }: {
+export function CycleNavigation({ page, cycle, activeMonth, view, period = "cycle", cycleCount }: {
   page: string; cycle: { nominalMonth: string; startDate: string; endDate: string }; activeMonth: string; view?: string; period?: "cycle" | "month";
+  cycleCount?: string;
 }) {
   const href = (month?: string) => {
     const parameters = new URLSearchParams();
     if (month) parameters.set("cycle", month);
     if (view) parameters.set("view", view);
+    if (cycleCount) parameters.set("cycles", cycleCount);
     return parameters.size ? `${page}?${parameters}` : page;
   };
   const link = (offset: number) => href(shiftMonth(cycle.nominalMonth, offset));

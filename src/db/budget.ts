@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 import { assertDate, cycleForDate, generateCycles, localDate, shiftMonth, type PayCycle } from "../domain/cycleEngine";
 import { availableToBudget, closeCycle, envelopeBalances, fixedBillDueDate, suggestedFunding } from "../domain/envelopeEngine";
 import { minorUnits, sumMoney } from "../domain/money";
@@ -9,26 +9,37 @@ type Entry = typeof transactions.$inferSelect;
 type BudgetActivity = { kind: "income" | "spending" | "utang"; categoryId?: string };
 type DailyCashFlow = { date: string; income: number; spending: number; utang: number; cashChange: number };
 
+export const defaultComparisonCount = 3;
+export const maxComparisonCount = 12;
+
 export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string, today?: string,
-  { includeAdjacent = false, historyLength = 1, includeCalendar = false } = {}) {
+  { visibleCycleCount = 1, historyLength = 1, includeCalendar = false } = {}) {
+  if (!Number.isInteger(visibleCycleCount) || visibleCycleCount < 1 || visibleCycleCount > maxComparisonCount) {
+    throw new RangeError(`Choose between 1 and ${maxComparisonCount} visible cycles.`);
+  }
+  const cyclesBefore = Math.floor(visibleCycleCount / 2);
+  const cyclesAfter = visibleCycleCount - cyclesBefore - 1;
   const { db, sqlite } = database;
   return sqlite.transaction(() => {
     const settings = readSettings(database);
     const asOf = assertDate(today ?? localDate(settings.timeZone));
-    const currentMonth = cycleForDate(asOf, settings).nominalMonth;
+    const currentMonth = db.select({ nominalMonth: payCycles.nominalMonth }).from(payCycles)
+      .where(and(lte(payCycles.startDate, asOf), gte(payCycles.endDate, asOf))).get()?.nominalMonth
+      ?? cycleForDate(asOf, settings).nominalMonth;
     const selection = nominalMonth ? assertDate(`${nominalMonth}-01`).slice(0, 7) : includeCalendar ? asOf.slice(0, 7) : currentMonth;
     const rules = db.select().from(categoryRules).all();
     const pastRules = db.select().from(categoryRuleHistory).orderBy(categoryRuleHistory.endingBefore).all();
     const goalEnd = [...rules, ...pastRules].reduce((end, rule) => rule.fundingTargetDate && rule.fundingTargetDate.slice(0, 7) > end
       ? rule.fundingTargetDate.slice(0, 7) : end, selection);
-    const knownCycles = ensureCycleMonths(database, shiftMonth([selection, currentMonth].sort()[0], -Math.max(2, historyLength - 1)),
-      shiftMonth([selection, currentMonth, goalEnd].sort().at(-1)!, 2));
+    const knownCycles = ensureCycleMonths(database,
+      shiftMonth([selection, currentMonth].sort()[0], -Math.max(2, historyLength - 1, cyclesBefore)),
+      shiftMonth([selection, currentMonth, goalEnd].sort().at(-1)!, Math.max(2, cyclesAfter)));
     const allCycles = [...knownCycles.values()].sort((a, b) => a.startDate.localeCompare(b.startDate));
     const active = allCycles.find((cycle) => cycle.startDate <= asOf && asOf <= cycle.endDate)!;
     const selected = nominalMonth || includeCalendar ? knownCycles.get(selection)! : active;
     const selectedIndex = allCycles.findIndex(({ id }) => id === selected.id);
-    const firstVisible = includeAdjacent ? Math.max(0, selectedIndex - 1) : selectedIndex;
-    const lastVisible = includeAdjacent ? Math.min(allCycles.length - 1, selectedIndex + 1) : selectedIndex;
+    const firstVisible = Math.max(0, selectedIndex - cyclesBefore);
+    const lastVisible = Math.min(allCycles.length - 1, selectedIndex + cyclesAfter);
     const groups = db.select().from(categoryGroups).orderBy(categoryGroups.sortOrder, categoryGroups.name).all();
     const allCategories = db.select().from(categories).orderBy(categories.sortOrder, categories.name).all();
     const expenseCategories = allCategories.filter((category) => !category.isIncome);
@@ -168,7 +179,7 @@ export function applyBudgetShortcut(database: BudgetDatabase, cycleId: number, m
   return sqlite.transaction(() => {
     const cycle = db.select().from(payCycles).where(eq(payCycles.id, cycleId)).get();
     if (!cycle) throw new RangeError("Choose a pay cycle.");
-    const budget = budgetWorkspace(database, cycle.nominalMonth, undefined, { includeAdjacent: true });
+    const budget = budgetWorkspace(database, cycle.nominalMonth, undefined, { visibleCycleCount: defaultComparisonCount });
     const previous = budget.visibleCycles.find(({ cycle: other }) => other.endDate < cycle.startDate);
     const previousAmounts = new Map(previous?.rows.map(({ categoryId, budgeted }) => [categoryId, budgeted]));
     const groups = new Map(budget.groups.map((group, index) => [group.id, { index, hidden: group.hidden }]));

@@ -151,6 +151,7 @@ h1, h2, h3, p { margin: 0; }
 .budget-toolbar .budget-view-switch { flex-wrap: wrap; }
 .budget-view-switch .button { min-height: 32px; border-radius: 6px; color: var(--muted); }
 .budget-view-switch .button:hover, .budget-view-switch .button[aria-current] { background: var(--lavender); color: var(--primary-dark); }
+.cycle-count { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .88rem; font-weight: 650; }
 
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 23px; }
 .metric { min-width: 0; padding: 16px 19px 17px; background: var(--surface); border-radius: 12px; border: 1px solid var(--line); }
@@ -210,8 +211,8 @@ table tr > :last-child { padding-right: 19px; }
 
 .multi-cycle-scroll { border-radius: 0 0 12px 12px; }
 .multi-cycle-scroll:focus-visible { outline-offset: -2px; }
-.multi-cycle-table { min-width: 1030px; border-collapse: separate; border-spacing: 0; font-size: .85rem; }
-.multi-category-column { width: 160px; }
+.multi-cycle-table { --multi-category-width: 160px; --multi-cycle-width: 290px; border-collapse: separate; border-spacing: 0; font-size: .85rem; }
+.multi-category-column { width: var(--multi-category-width); }
 .multi-cycle-table th, .multi-cycle-table td { padding-left: 10px; padding-right: 10px; }
 .multi-cycle-table .multi-category { position: sticky; z-index: 1; left: 0; min-width: 110px; max-width: 175px; padding-left: 15px; overflow-wrap: anywhere; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
 .multi-cycle-table thead .multi-category { z-index: 2; background: var(--table-head); }
@@ -455,8 +456,7 @@ table .editor-cell { padding: 0; }
   .organizer-account-label { grid-column: 1 / -1; }
   .settings-list li:has(.account-settings-meta) { align-items: flex-start; }
   .account-settings-meta { justify-content: flex-end; text-align: right; }
-  .multi-cycle-table { min-width: 880px; font-size: .78rem; }
-  .multi-category-column { width: 115px; }
+  .multi-cycle-table { --multi-category-width: 115px; --multi-cycle-width: 255px; font-size: .78rem; }
   .multi-cycle-table .multi-category { max-width: 130px; padding-left: 9px; }
   .multi-cycle-table th, .multi-cycle-table td { padding-left: 5px; padding-right: 5px; }
   .multi-cycle-table .multi-cycle-heading { font-size: .81rem; }

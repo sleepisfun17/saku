@@ -1,12 +1,34 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Check, Plus, Settings2 } from "lucide-react";
 import { ActionForm, Field, FormModal } from "./forms";
 import type { categoryRules } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
 
-export function CycleComparisonScroll({ selectedCycleId, children }: { selectedCycleId: number; children: ReactNode }) {
+export function MultiCycleCount({ count, options, selectedMonth }: { count: string; options: string[]; selectedMonth?: string }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [chosenCount, setChosenCount] = useOptimistic(count);
+  return <label className="cycle-count">Show
+    <select aria-label="Cycles to show" aria-busy={pending} value={chosenCount} onChange={(event) => {
+      const cycles = event.target.value;
+      const parameters = new URLSearchParams({ view: "multi", cycles });
+      if (selectedMonth) parameters.set("cycle", selectedMonth);
+      startTransition(() => {
+        setChosenCount(cycles);
+        router.replace(`/?${parameters}`, { scroll: false });
+      });
+    }}>
+      {options.map((option) => <option key={option} value={option}>{option} cycles</option>)}
+    </select>
+  </label>;
+}
+
+export function CycleComparisonScroll({ selectedCycleId, visibleCycleCount, children }: {
+  selectedCycleId: number; visibleCycleCount: number; children: ReactNode;
+}) {
   const container = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const scroller = container.current;
@@ -15,7 +37,7 @@ export function CycleComparisonScroll({ selectedCycleId, children }: { selectedC
     if (scroller && selected && frozen && scroller.scrollWidth > scroller.clientWidth) {
       scroller.scrollLeft += selected.getBoundingClientRect().left - frozen.getBoundingClientRect().right;
     }
-  }, [selectedCycleId]);
+  }, [selectedCycleId, visibleCycleCount]);
   return <div ref={container} className="table-scroll multi-cycle-scroll" role="region" aria-label="Compare pay cycles" tabIndex={0}>
     {children}
   </div>;

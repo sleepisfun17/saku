@@ -18,8 +18,8 @@ export function MultiCycleBudget({ budget }: { budget: Budget }) {
     .filter(({ category, budgeted, activity, available }) => !category.hidden || budgeted !== 0 || activity !== 0 || available !== 0)
     .map(({ categoryId }) => categoryId)));
 
-  return <CycleComparisonScroll selectedCycleId={selected.id}>
-    <table className="multi-cycle-table">
+  return <CycleComparisonScroll selectedCycleId={selected.id} visibleCycleCount={columns.length}>
+    <table className="multi-cycle-table" style={{ minWidth: `calc(var(--multi-category-width) + var(--multi-cycle-width) * ${columns.length})` }}>
       <caption className="sr-only">Envelope assignments and balances across pay cycles</caption>
       <colgroup className="multi-category-column"><col /></colgroup>
       {columns.map(({ cycle }) => <colgroup key={cycle.id} span={3} />)}

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { ensureCycleMonths, openBudgetDatabase, readSettings } from ".";
-import { budgetWorkspace, setAllocation } from "./budget";
+import { budgetWorkspace, defaultComparisonCount, setAllocation } from "./budget";
 import { accounts, actualAllocationReferences, actualAllocations, budgetAllocations, categories, categoryGroups, categoryRuleHistory, categoryRules,
   contacts, payCycles, payeeRules, payees, transactions, utangPayments, utangRecords } from "./schema";
 import { saveCategoryRule, saveSettings } from "./settings";
@@ -83,7 +83,7 @@ describe("cycle persistence and reporting", () => {
       ]).run();
 
       const today = "2025-04-28";
-      const budget = budgetWorkspace(database, undefined, today, { includeAdjacent: true });
+      const budget = budgetWorkspace(database, undefined, today, { visibleCycleCount: defaultComparisonCount });
       expect(budget.cycle.nominalMonth).toBe("2025-04");
       expect(budget.history.at(-1)?.cycle.nominalMonth).toBe("2025-04");
       expect(budget.daily.map(({ date }) => date)).toEqual(["2025-04-25"]);
@@ -103,6 +103,26 @@ describe("cycle persistence and reporting", () => {
       sqlite.close();
     }
   });
+
+  it.each([[2, "2026-10", "2026-11"], [12, "2026-05", "2027-04"]])(
+    "shows %i contiguous pay cycles around the selected cycle", (count, firstMonth, lastMonth) => {
+      const database = fixture();
+      try {
+        const today = "2026-11-30";
+        saveSettings(database, { ...readSettings(database), paydayDay: 10, weekendRule: "previous_friday" }, today, "all");
+        const single = budgetWorkspace(database, undefined, today);
+        const comparison = budgetWorkspace(database, undefined, today, { visibleCycleCount: count });
+        const visible = comparison.visibleCycles;
+        expect(visible).toHaveLength(count);
+        expect(visible[0].cycle.nominalMonth).toBe(firstMonth);
+        expect(visible.at(-1)?.cycle.nominalMonth).toBe(lastMonth);
+        expect(visible.find(({ cycle }) => cycle.id === single.cycle.id)).toEqual(single.visibleCycles[0]);
+        expect(visible.every(({ rows }) => rows.length === single.rows.length)).toBe(true);
+      } finally {
+        database.sqlite.close();
+      }
+    },
+  );
 
   it("compares the current calendar month against the matching payday cycle and retains imported assignments", () => {
     const database = fixture();

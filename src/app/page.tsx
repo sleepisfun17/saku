@@ -1,21 +1,26 @@
 import Link from "next/link";
 import { ArrowDownCircle, CalendarCheck2, CalendarDays, CalendarRange, Columns3, Layers3, Wallet } from "lucide-react";
 import { budgetDatabase } from "@/db";
-import { budgetWorkspace } from "@/db/budget";
+import { budgetWorkspace, defaultComparisonCount, maxComparisonCount } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
-import { AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory } from "@/components/budget-controls";
+import { AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory, MultiCycleCount } from "@/components/budget-controls";
 import { CalendarBudget } from "@/components/calendar-budget";
 import { MultiCycleBudget } from "@/components/multi-cycle-budget";
 import { CycleNavigation, EmptyState, PageHeader } from "@/components/page";
 
 const rollovers = { carry_over: "Carry over", reset_zero: "Reset", sweep_to_category: "Sweep" } as const;
+const comparisonCounts = Array.from({ length: maxComparisonCount - 1 }, (_, index) => String(index + 2));
 
-export default async function BudgetPage({ searchParams }: { searchParams: Promise<{ cycle?: string; view?: string }> }) {
-  const { cycle: query, view } = await searchParams;
+export default async function BudgetPage({ searchParams }: { searchParams: Promise<{ cycle?: string; view?: string; cycles?: string }> }) {
+  const { cycle: query, view, cycles } = await searchParams;
   const multi = view === "multi";
   const monthly = view === "calendar";
   const selectedMonth = typeof query === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(query) ? query : undefined;
-  const budget = budgetWorkspace(budgetDatabase(), selectedMonth, undefined, { includeAdjacent: multi, includeCalendar: monthly });
+  const cycleCount = comparisonCounts.find((count) => count === cycles);
+  const comparisonCount = cycleCount ?? String(defaultComparisonCount);
+  const budget = budgetWorkspace(budgetDatabase(), selectedMonth, undefined, {
+    visibleCycleCount: multi ? Number(comparisonCount) : 1, includeCalendar: monthly,
+  });
   const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
   const summary = calendar ?? budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
@@ -23,6 +28,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     const parameters = new URLSearchParams();
     if (selectedMonth) parameters.set("cycle", selectedMonth);
     if (nextView) parameters.set("view", nextView);
+    if (cycleCount) parameters.set("cycles", cycleCount);
     return parameters.size ? `/?${parameters}` : "/";
   };
   return <>
@@ -30,7 +36,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       actions={calendar ? undefined : <>{rows.length > 0 && <BudgetShortcuts cycleId={cycle.id} />}<BudgetCreation groups={groups} /></>} />
     <div className="budget-toolbar">
       <CycleNavigation page="/" cycle={calendar ?? cycle} activeMonth={calendar ? budget.today.slice(0, 7) : budget.currentMonth}
-        view={calendar ? "calendar" : multi ? "multi" : undefined} period={calendar ? "month" : "cycle"} />
+        view={calendar ? "calendar" : multi ? "multi" : undefined} period={calendar ? "month" : "cycle"} cycleCount={cycleCount} />
       <nav className="budget-view-switch" aria-label="Budget view">
         <Link href={viewLink()} className="button" aria-current={!multi && !calendar ? "page" : undefined}><CalendarDays size={16} /> Single cycle</Link>
         <Link href={viewLink("multi")} className="button" aria-current={multi ? "page" : undefined}><Columns3 size={16} /> Multi-cycle</Link>
@@ -42,7 +48,12 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{calendar ? "Budgeted this month" : "Assigned this cycle"}</p><strong className="number">{money(summary.budgeted)}</strong><small>Across {summary.rows.filter(({ budgeted }) => budgeted !== 0).length} categories</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>Net spending</p><strong className="number">{money(summary.spent)}</strong><small>Includes refunds in this {calendar ? "month" : "cycle"}</small></article>
     </section>}
-    {calendar ? <CalendarBudget budget={budget} /> : <section className="panel envelopes"><header className="panel-header"><div><h2>Envelopes</h2><p>Click an assigned amount to edit it.</p></div><Link className="button secondary" href={`/analytics?cycle=${cycle.nominalMonth}`}>Cycle report</Link></header>
+    {calendar ? <CalendarBudget budget={budget} /> : <section className="panel envelopes"><header className="panel-header"><div><h2>Envelopes</h2><p>Click an assigned amount to edit it.</p></div>
+      <div className="header-actions">
+        {multi && <MultiCycleCount count={comparisonCount} options={comparisonCounts} selectedMonth={selectedMonth} />}
+        <Link className="button secondary" href={`/analytics?cycle=${cycle.nominalMonth}`}>Cycle report</Link>
+      </div>
+    </header>
       {rows.length === 0 ? <EmptyState title="Create your first budget group and category">You can also import your existing envelopes from <Link className="text-link" href="/settings/import">an Actual backup</Link>.</EmptyState> :
         multi ? <MultiCycleBudget budget={budget} /> :
         <div className="table-scroll"><table className="envelope-table">
