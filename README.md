@@ -45,16 +45,20 @@ The production launcher listens on `127.0.0.1:3211` and stores the database in `
 
 ### Publish from `C:\DEV` to `C:\Apps` on Windows
 
-Clone Saku into `C:\DEV\saku` and run the deploy script from PowerShell. On an existing checkout, pull once to get the script.
+Clone Saku into `C:\DEV\saku` and double-click `scripts\deploy-windows.bat`. On an existing checkout, run `git pull --ff-only` once to get the launchers.
 
-```powershell
-Set-Location C:\DEV\saku
-.\scripts\deploy-windows.ps1
-```
+| Launcher | Action |
+| --- | --- |
+| `scripts\deploy-windows.bat` | Build and deploy the current checkout. |
+| `scripts\update-windows.bat` | Pull the latest changes, then build and deploy. |
+| `scripts\publish-windows.bat` | Publish an already-built runtime. |
+| `scripts\install-windows-task.bat` | Register the startup task for an already-built runtime. |
+
+The launchers open PowerShell 7 and keep the window open when double-clicked. They also accept the corresponding PowerShell script's arguments, such as `scripts\deploy-windows.bat -UseExistingBuild`.
 
 The script finds Node.js and its bundled npm even if the standard installation folder is missing from PATH. If it cannot find them, it downloads a checksum-verified Node.js 24 LTS ZIP into `C:\Apps\Saku\toolchain`. It then installs dependencies, builds and publishes Saku, and sets `SAKU_PORT=7140` if the published `.env.saku` has no port setting yet. On the first install, approve the Windows administrator prompt using the same account that launched the deploy. The task runs Saku with limited privileges. The script checks that the app responds before finishing. If publishing completed but startup registration failed, retry with `.\scripts\deploy-windows.ps1 -UseExistingBuild` to reuse the already-built runtime without reinstalling dependencies or rebuilding.
 
-The published database defaults to `C:\Apps\Saku\data\budget.db`. Restore your existing budget from a Saku backup after the first launch. For updates, run `.\scripts\deploy-windows.ps1 -Pull` to fast-forward your checkout before building. The script builds before stopping the Saku task and preserves the published settings and database across updates.
+The published database defaults to `C:\Apps\Saku\data\budget.db`. Restore your existing budget from a Saku backup after the first launch. For updates, use `scripts\update-windows.bat`. It builds before stopping the Saku task and preserves the published settings and database across updates.
 
 Use `-Destination` for a different app folder or `-Port` for a different initial port. To use your own service manager, stop the existing Saku process, run the deploy script with `-PublishOnly`, then point your manager at `node C:\Apps\Saku\runtime\scripts\start-production.mjs`.
 

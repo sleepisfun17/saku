@@ -12,7 +12,7 @@ for (const [source, destination] of [[".next/static", ".next/static"], ["public"
   cpSync(fileURLToPath(new URL(source, root)), fileURLToPath(new URL(destination, standalone)), { recursive: true });
 }
 mkdirSync(new URL("scripts/", standalone), { recursive: true });
-for (const name of ["start-production.mjs", "install-windows-task.ps1"]) {
+for (const name of ["start-production.mjs", "install-windows-task.ps1", "install-windows-task.bat"]) {
   const file = `scripts/${name}`;
   cpSync(fileURLToPath(new URL(file, root)), fileURLToPath(new URL(file, standalone)));
 }
