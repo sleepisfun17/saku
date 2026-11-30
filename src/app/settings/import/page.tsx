@@ -2,6 +2,7 @@ import Link from "next/link";
 import { budgetDatabase, readSettings } from "@/db";
 import { importedAllocationReferences } from "@/db/actualImport";
 import { ImportForm } from "@/components/import-form";
+import { RemoveActualImport } from "@/components/remove-actual-import";
 import { cycleLabel, PageHeader } from "@/components/page";
 import { formatMoney } from "@/domain/money";
 
@@ -28,5 +29,6 @@ export default function ImportPage() {
         </tr>)}</tbody>
       </table></div>
     </section>}
+    <RemoveActualImport />
   </>;
 }

@@ -2,10 +2,13 @@ import { eq } from "drizzle-orm";
 import Database from "better-sqlite3";
 import AdmZip from "adm-zip";
 import { describe, expect, it } from "vitest";
-import { openBudgetDatabase } from "../db";
+import { openBudgetDatabase, readSettings } from "../db";
 import { commitActualImport, importedAllocationReferences, previewActualImport } from "../db/actualImport";
-import { budgetWorkspace } from "../db/budget";
-import { accounts, actualAllocations, categoryRules, payCycles, transactions } from "../db/schema";
+import { exportBudgetBackup } from "../db/backup";
+import { budgetWorkspace, setAllocation } from "../db/budget";
+import { previewActualRemoval, removeActualImport } from "../db/removeActualImport";
+import { accounts, actualAllocations, categories, categoryGroups, categoryRules, contacts, payCycles, payeeRules, payees,
+  plannedCashEntries, statementMatches, transactions, utangAccountLinks } from "../db/schema";
 import { convertActualAmount, parseActualZip } from "./actualImporter";
 
 function backupFixture(extraSql = "", root = "") {
@@ -215,6 +218,107 @@ describe("Actual Budget ZIP import", () => {
       expect(database.db.select().from(transactions).all()).toEqual([]);
     } finally {
       database.sqlite.close();
+    }
+  });
+});
+
+describe("removing an Actual Budget import", () => {
+  it("removes source data and allows a corrected ZIP to be imported under the same external IDs", () => {
+    const database = openBudgetDatabase(":memory:");
+    const { db, sqlite } = database;
+    try {
+      commitActualImport(database, backupFixture());
+      db.insert(accounts).values({ id: "local", name: "My wallet", type: "cash" }).run();
+      db.insert(categoryGroups).values({ id: "local", name: "My envelopes" }).run();
+      db.insert(categories).values({ id: "local", name: "Local budget", groupId: "local" }).run();
+      db.insert(transactions).values({ id: "local", accountId: "local", categoryId: "local", date: "2025-02-26", amount: -7 }).run();
+      const before = exportBudgetBackup(database);
+      const settings = readSettings(database);
+      const cycles = db.select().from(payCycles).all();
+      const preview = previewActualRemoval(database);
+      expect(exportBudgetBackup(database)).toBe(before);
+      expect(preview.counts).toEqual({
+        transactions: { remove: 6, keep: 0 }, allocations: { remove: 1, keep: 0 }, references: { remove: 2, keep: 0 },
+        accounts: { remove: 2, keep: 0 }, categories: { remove: 3, keep: 0 }, groups: { remove: 2, keep: 0 },
+        payees: { remove: 3, keep: 0 }, rolloverSettings: { remove: 2, keep: 0 },
+      });
+      expect(removeActualImport(database, preview.token).counts).toEqual(preview.counts);
+      expect(db.select().from(transactions).all().map(({ id, amount }) => [id, amount])).toEqual([["local", -7]]);
+      expect(db.select().from(accounts).all().map(({ id }) => id)).toEqual(["local"]);
+      expect(db.select().from(categories).all().map(({ id }) => id)).toEqual(["local"]);
+      expect(db.select().from(payees).all()).toEqual([]);
+      expect(importedAllocationReferences(database)).toEqual([]);
+      expect(readSettings(database)).toEqual(settings);
+      expect(db.select().from(payCycles).all()).toEqual(cycles);
+      expect(Object.values(previewActualRemoval(database).counts).every(({ remove }) => remove === 0)).toBe(true);
+      expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+
+      const replacement = backupFixture("UPDATE transactions SET amount = 20000 WHERE id = 'open'; UPDATE zero_budgets SET amount = 4200 WHERE id = '202502-food';");
+      expect(commitActualImport(database, replacement).counts.transactions.new).toBe(6);
+      expect(db.select().from(transactions).where(eq(transactions.id, "actual:open")).get()?.amount).toBe(200);
+      expect(db.select().from(actualAllocations).get()?.amount).toBe(42);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("keeps Saku references, full transaction families, and local rules while clearing imported allocations", () => {
+    const database = openBudgetDatabase(":memory:");
+    const { db, sqlite } = database;
+    try {
+      const zip = backupFixture("INSERT INTO categories VALUES ('bills', 'Bills', 'needs', 0, 0, 0);");
+      commitActualImport(database, zip);
+      db.insert(transactions).values({ id: "new-split", accountId: "actual:checking", date: "2025-02-26",
+        amount: 0, categoryId: "actual:food", payeeId: "actual:store", parentTransactionId: "actual:split" }).run();
+      db.insert(statementMatches).values({ accountId: "actual:checking", sourceKey: "local-match", transactionId: "actual:out" }).run();
+      db.insert(contacts).values({ id: "friend", name: "Friend" }).run();
+      db.insert(utangAccountLinks).values({ accountId: "actual:savings", contactId: "friend", direction: "borrowed" }).run();
+      db.insert(payeeRules).values({ payeeId: "actual:store", categoryId: "actual:utilities" }).run();
+      db.update(categoryRules).set({ rolloverMode: "reset_zero" }).where(eq(categoryRules.categoryId, "actual:bills")).run();
+      db.insert(plannedCashEntries).values({ id: "plan", accountId: "actual:checking", title: "Renewal", categoryId: "actual:bills",
+        dueDate: "2025-02-28", amount: -10 }).run();
+      const cycle = db.select().from(payCycles).where(eq(payCycles.nominalMonth, "2025-02")).get()!;
+      setAllocation(database, cycle.id, "actual:food", 180);
+
+      const preview = previewActualRemoval(database);
+      expect(preview.counts.transactions).toEqual({ remove: 1, keep: 5 });
+      expect(preview.counts.accounts).toEqual({ remove: 0, keep: 2 });
+      expect(preview.counts.categories).toEqual({ remove: 1, keep: 3 });
+      expect(removeActualImport(database, preview.token).counts).toEqual(preview.counts);
+      expect(db.select().from(transactions).where(eq(transactions.id, "actual:open")).get()).toBeUndefined();
+      expect(db.select().from(transactions).where(eq(transactions.id, "actual:in")).get()?.transferTransactionId).toBe("actual:out");
+      expect(db.select().from(transactions).where(eq(transactions.id, "new-split")).get()?.parentTransactionId).toBe("actual:split");
+      expect(db.select().from(utangAccountLinks).get()?.accountId).toBe("actual:savings");
+      expect(db.select().from(statementMatches).get()?.transactionId).toBe("actual:out");
+      expect(db.select().from(plannedCashEntries).get()?.categoryId).toBe("actual:bills");
+      expect(db.select().from(categoryRules).where(eq(categoryRules.categoryId, "actual:bills")).get()?.rolloverMode).toBe("reset_zero");
+      expect(db.select().from(categories).where(eq(categories.id, "actual:food")).get()?.actualRolloverThroughCycleId).toBeNull();
+      expect(db.select().from(actualAllocations).all()).toEqual([]);
+      expect(budgetWorkspace(database, "2025-02", "2025-02-26").budgeted).toBe(180);
+      expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+      expect(commitActualImport(database, zip).counts.transactions.new).toBe(1);
+      expect(db.select().from(transactions).all()).toHaveLength(7);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("rejects stale previews and rolls back a removal that stops partway through", () => {
+    const database = openBudgetDatabase(":memory:");
+    const { db, sqlite } = database;
+    try {
+      commitActualImport(database, backupFixture());
+      const preview = previewActualRemoval(database);
+      db.update(transactions).set({ notes: "Edited since preview" }).where(eq(transactions.id, "actual:open")).run();
+      const before = exportBudgetBackup(database);
+      expect(() => removeActualImport(database, preview.token)).toThrow(/preview the removal again/i);
+      expect(exportBudgetBackup(database)).toBe(before);
+      sqlite.exec("CREATE TRIGGER protect_account BEFORE DELETE ON accounts BEGIN SELECT RAISE(ABORT, 'account locked'); END;");
+      const current = previewActualRemoval(database);
+      expect(() => removeActualImport(database, current.token)).toThrow(/account locked/);
+      expect(exportBudgetBackup(database)).toBe(before);
+    } finally {
+      sqlite.close();
     }
   });
 });
