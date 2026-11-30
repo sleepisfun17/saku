@@ -48,6 +48,7 @@ export const categories = sqliteTable("categories", {
   hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   externalId: text("external_id").unique(),
+  actualRolloverThroughCycleId: integer("actual_rollover_through_cycle_id").references(() => payCycles.id),
 }, (t) => [index("categories_by_group").on(t.groupId)]);
 
 export const categoryRules = sqliteTable("category_rules", {
@@ -96,9 +97,11 @@ export const actualAllocations = sqliteTable("actual_allocations", {
   cycleId: integer("cycle_id").notNull().references(() => payCycles.id),
   categoryId: text("category_id").notNull().references(() => categories.id),
   amount: integer("amount").notNull(),
+  sourceCarryover: integer("source_carryover", { mode: "boolean" }),
 }, (t) => [
   index("actual_allocations_by_cycle").on(t.cycleId, t.categoryId),
   check("valid_actual_amount", exactMoney(t.amount)),
+  check("valid_actual_carryover", sql`${t.sourceCarryover} in (0, 1)`),
 ]);
 
 export const actualAllocationReferences = sqliteTable("actual_allocation_references", {

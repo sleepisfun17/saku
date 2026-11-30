@@ -13,7 +13,7 @@ export function CalendarBudget({ budget }: { budget: ReturnType<typeof budgetWor
 
   return <section className="panel" aria-labelledby="calendar-comparison"><header className="panel-header"><div>
     <h2 id="calendar-comparison">Calendar comparison</h2>
-    <p>Monthly budget and balances calculated from the 1st through the last day, using your category rules.</p>
+    <p>Months run from the 1st through the last day. The comparison uses imported Actual rollover settings where available and Saku rules for other periods.</p>
     <p>The matching payday cycle runs {cycleLabel(cycle.startDate, cycle.endDate)}.</p>
   </div></header>
     {entries.length ? <div className="table-scroll" role="region" aria-label="Calendar and pay-cycle comparison" tabIndex={0}>

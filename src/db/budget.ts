@@ -48,29 +48,41 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
     const payeeById = new Map(db.select().from(payees).all().map((payee) => [payee.id, payee]));
     const ledger = db.select().from(transactions).orderBy(transactions.date, transactions.id).all();
     const entriesById = new Map(ledger.map((entry) => [entry.id, entry]));
-    const classify = (entry: Entry): BudgetActivity | null => {
+    const classify = (entry: Entry, compareActual: boolean): BudgetActivity | null => {
       if (entry.isSplitParent || entry.kind === "opening_balance") return null;
       const transferAccountId = (entry.transferTransactionId && entriesById.get(entry.transferTransactionId)?.accountId)
         || (entry.payeeId && payeeById.get(entry.payeeId)?.transferAccountId);
       if (entry.kind === "transfer" && (!transferAccountId || accountById.get(transferAccountId)?.onBudget)) return null;
-      if (entry.kind === "utang" || loanAccounts.has(entry.accountId) ||
-        (entry.kind === "transfer" && transferAccountId && loanAccounts.has(transferAccountId))) return { kind: "utang" };
       const category = entry.categoryId && categoriesById.get(entry.categoryId);
+      if (entry.kind === "utang" || loanAccounts.has(entry.accountId)) return { kind: "utang" };
+      if (entry.kind === "transfer" && transferAccountId && loanAccounts.has(transferAccountId)) {
+        // Actual attributes categorized off-budget transfers to their envelopes, even when Saku tracks the destination as a loan.
+        if (!compareActual || !entry.externalId || !category) return { kind: "utang" };
+      }
       if (category && !category.isIncome) return { kind: "spending", categoryId: category.id };
       return { kind: entry.amount < 0 && !category ? "spending" : "income" };
     };
     const allocations = new Map<string, number>();
     const imported = new Map<string, number>();
+    const sourceCarryovers = new Map<string, boolean | null>();
+    const cyclesById = new Map(allCycles.map((cycle) => [cycle.id, cycle]));
     const allocationKey = (cycleId: number, categoryId: string) => `${cycleId}/${categoryId}`;
     for (const row of db.select().from(actualAllocations).all()) {
       const key = allocationKey(row.cycleId, row.categoryId);
       const amount = sumMoney([allocations.get(key) ?? 0, row.amount]);
       allocations.set(key, amount);
+      if (includeCalendar) {
+        const previous = sourceCarryovers.get(key);
+        // A merged envelope can have multiple rows for the same month after category mapping.
+        if (previous === true || row.sourceCarryover === true) sourceCarryovers.set(key, true);
+        else if (previous === null || row.sourceCarryover === null) sourceCarryovers.set(key, null);
+        else sourceCarryovers.set(key, false);
+      }
       if (includeCalendar && row.cycleId === selected.id) imported.set(row.categoryId, amount);
     }
     for (const row of db.select().from(budgetAllocations).all()) allocations.set(allocationKey(row.cycleId, row.categoryId), row.amount);
 
-    const project = (periods: readonly PayCycle[], firstVisibleIndex: number) => {
+    const project = (periods: readonly PayCycle[], firstVisibleIndex: number, compareActual = false) => {
       let entryIndex = 0;
       let opening = new Map<string, number>();
       let onBudgetBalance = 0;
@@ -87,18 +99,27 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
           const point = flow.get(entry.date) ?? { date: entry.date, income: 0, spending: 0, utang: 0, cashChange: 0 };
           if (!entry.parentTransactionId) point.cashChange = sumMoney([point.cashChange, entry.amount]);
           flow.set(entry.date, point);
-          const budgetActivity = classify(entry);
+          const budgetActivity = classify(entry, compareActual);
           if (!budgetActivity) continue;
           const { kind, categoryId } = budgetActivity;
           if (categoryId) activity.set(categoryId, sumMoney([activity.get(categoryId) ?? 0, entry.amount]));
           point[kind] = sumMoney([point[kind], kind === "spending" ? -entry.amount : entry.amount]);
         }
 
-        // A comparison period keeps the allocations and rule version of its matching stored cycle.
-        const envelopes = envelopeBalances(expenseCategories.map(({ id }) => {
+        // A comparison period uses the allocations of its matching stored cycle.
+        const envelopes = envelopeBalances(expenseCategories.map(({ id, actualRolloverThroughCycleId }) => {
           const rule = ruleFor(id, storedCycle?.startDate ?? period.startDate);
-          const budgeted = storedCycle ? allocations.get(allocationKey(storedCycle.id, id)) ?? 0 : 0;
-          return { categoryId: id, budgeted, activity: activity.get(id) ?? 0,
+          const key = storedCycle && allocationKey(storedCycle.id, id);
+          const budgeted = key ? allocations.get(key) ?? 0 : 0;
+          const inputs = { categoryId: id, budgeted, activity: activity.get(id) ?? 0 };
+          if (compareActual && key && actualRolloverThroughCycleId !== null) {
+            const through = cyclesById.get(actualRolloverThroughCycleId)?.nominalMonth;
+            const carryover = sourceCarryovers.get(key);
+            if (through && period.nominalMonth <= through && carryover !== null) {
+              return { ...inputs, rolloverMode: "carry_over" as const, carryOverspending: carryover ?? false };
+            }
+          }
+          return { ...inputs,
             rolloverMode: rule?.rolloverMode ?? "carry_over", sweepTargetId: rule?.sweepTargetId };
         }), opening);
         opening = closeCycle(envelopes).rollover;
@@ -127,7 +148,7 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
     if (includeCalendar) {
       const firstMonth = [allCycles[0].nominalMonth, ledger[0]?.date.slice(0, 7) ?? selection].sort()[0];
       const monthlyPeriods = generateCycles(firstMonth, selection, { paydayDay: 1, weekendRule: "exact" });
-      const { period, envelopes, available, budgeted, spent } = project(monthlyPeriods, monthlyPeriods.length - 1).at(-1)!;
+      const { period, envelopes, available, budgeted, spent } = project(monthlyPeriods, monthlyPeriods.length - 1, true).at(-1)!;
       calendar = { ...period, rows: envelopes, imported, available, budgeted, spent };
     }
     return { ...reports[selectedIndex], calendar, groups, daily: projections[selectedIndex].points, history: reports.slice(0, selectedIndex + 1),

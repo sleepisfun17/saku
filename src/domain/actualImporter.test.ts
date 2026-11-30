@@ -70,7 +70,7 @@ describe("Actual Budget ZIP import", () => {
     expect(parsed.transactions.find(({ id }) => id === "in")).toMatchObject({ transferTransactionId: "out", kind: "transfer" });
     expect(parsed.transactions.find(({ id }) => id === "open")).toMatchObject({ kind: "opening_balance" });
     expect(parsed.allocations).toEqual([
-      { kind: "envelope", externalId: "202502-food", nominalMonth: "2025-02", categoryId: "food", amount: 12550 },
+      { kind: "envelope", externalId: "202502-food", nominalMonth: "2025-02", categoryId: "food", amount: 12550, sourceCarryover: false },
       { kind: "missing_category", externalId: "202502-old", nominalMonth: "2025-02", categoryId: null,
         sourceCategoryId: "missing", sourceCategoryName: "Old category", sourceAmount: 10099, sourceCarryover: false },
       { kind: "income", externalId: "202502-salary", nominalMonth: "2025-02", categoryId: "salary",
@@ -156,6 +156,53 @@ describe("Actual Budget ZIP import", () => {
       });
     } finally {
       database.sqlite.close();
+    }
+  });
+
+  it("restores monthly overspending settings on re-import and retains Saku payday rollover rules", () => {
+    const database = openBudgetDatabase(":memory:");
+    const { db, sqlite } = database;
+    const source = `
+      DELETE FROM zero_budgets;
+      DELETE FROM transactions;
+      INSERT INTO transactions (id, acct, amount, date, category) VALUES
+        ('income', 'checking', 1000000, 20250126, 'salary'),
+        ('jan-food', 'checking', -5000, 20250126, 'food'),
+        ('jan-utilities', 'checking', -12000, 20250126, 'utilities'),
+        ('feb-food', 'checking', -14000, 20250226, 'food'),
+        ('feb-utilities', 'checking', -6000, 20250226, 'utilities'),
+        ('mar-income', 'checking', 0, 20250326, 'salary');
+      INSERT INTO zero_budgets VALUES ('jan-food', 202501, 'food', 15000, NULL),
+        ('feb-food', 202502, 'food', 0, 1), ('feb-utilities', 202502, 'utilities', 0, 0);
+    `;
+    const report = (month: string) => budgetWorkspace(database, month, "2025-03-31", { includeCalendar: true });
+    const envelope = (month: string, category: string) => report(month).calendar?.rows.find(({ categoryId }) => categoryId === `actual:${category}`);
+    try {
+      const oldZip = backupFixture(`${source} ALTER TABLE zero_budgets DROP COLUMN carryover;`);
+      const newZip = backupFixture(source);
+      expect(commitActualImport(database, oldZip).rolloverUpdates).toBe(0);
+      expect(report("2025-03").calendar?.available).toBe(9850);
+      db.update(transactions).set({ notes: "Reviewed in Saku" }).where(eq(transactions.id, "actual:jan-food")).run();
+      const ledger = db.select().from(transactions).all();
+      const preview = previewActualImport(database, newZip);
+      expect(Object.values(preview.counts).every(({ new: count }) => count === 0)).toBe(true);
+      expect(preview.rolloverUpdates).toBe(5);
+      expect(commitActualImport(database, newZip).rolloverUpdates).toBe(5);
+      expect(commitActualImport(database, newZip).rolloverUpdates).toBe(0);
+      expect(db.select().from(transactions).all()).toEqual(ledger);
+      expect(db.select().from(actualAllocations).all().map(({ sourceCarryover }) => sourceCarryover)).toEqual([false, true, false]);
+
+      expect(envelope("2025-02", "food")).toMatchObject({ carried: 100, available: -40 });
+      expect(envelope("2025-02", "utilities")).toMatchObject({ carried: 0, available: -60 });
+      expect(envelope("2025-03", "food")).toMatchObject({ carried: -40, available: -40 });
+      expect(envelope("2025-03", "utilities")).toMatchObject({ carried: 0, available: 0 });
+      expect(report("2025-03").calendar?.available).toBe(9670);
+      expect(report("2025-03").available).toBe(9850);
+
+      db.insert(transactions).values({ id: "new-expense", accountId: "actual:checking", categoryId: "actual:food", amount: -25, date: "2025-04-26" }).run();
+      expect(envelope("2025-05", "food")).toMatchObject({ carried: -25, available: -25 });
+    } finally {
+      sqlite.close();
     }
   });
 

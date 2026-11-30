@@ -1,21 +1,37 @@
-import { desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { parseActualZip, type ActualBackup } from "../domain/actualImporter";
 import { cycleForDate, shiftMonth } from "../domain/cycleEngine";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { accounts, actualAllocationReferences, actualAllocations, categories, categoryGroups, categoryRules, payCycles, payees, transactions } from "./schema";
 
 function inventory({ db }: BudgetDatabase) {
+  const envelopeAllocations = db.select({ externalId: actualAllocations.externalId, sourceCarryover: actualAllocations.sourceCarryover })
+    .from(actualAllocations).all();
   return {
     accounts: db.select({ id: accounts.id, externalId: accounts.externalId }).from(accounts).where(isNotNull(accounts.externalId)).all(),
     categoryGroups: db.select({ id: categoryGroups.id, externalId: categoryGroups.externalId }).from(categoryGroups).where(isNotNull(categoryGroups.externalId)).all(),
-    categories: db.select({ id: categories.id, externalId: categories.externalId }).from(categories).where(isNotNull(categories.externalId)).all(),
+    categories: db.select({ id: categories.id, externalId: categories.externalId, rolloverThrough: payCycles.nominalMonth })
+      .from(categories).leftJoin(payCycles, eq(categories.actualRolloverThroughCycleId, payCycles.id))
+      .where(isNotNull(categories.externalId)).all(),
     payees: db.select({ id: payees.id, externalId: payees.externalId }).from(payees).where(isNotNull(payees.externalId)).all(),
     transactions: db.select({ id: transactions.id, externalId: transactions.externalId }).from(transactions).where(isNotNull(transactions.externalId)).all(),
     allocations: [
-      ...db.select({ externalId: actualAllocations.externalId }).from(actualAllocations).all(),
+      ...envelopeAllocations,
       ...db.select({ externalId: actualAllocationReferences.externalId }).from(actualAllocationReferences).all(),
     ],
+    envelopeAllocations,
   };
+}
+
+function rolloverChanges(backup: ActualBackup, existing: ReturnType<typeof inventory>) {
+  const through = backup.rolloverThrough;
+  const knownThrough = new Map(existing.categories.map(({ externalId, rolloverThrough }) => [externalId, rolloverThrough]));
+  const extendCoverage = through ? backup.categories.filter(({ id, isIncome }) => !isIncome && (knownThrough.get(id) ?? "") < through) : [];
+  const unknownFlags = new Set(existing.envelopeAllocations.filter(({ sourceCarryover }) => sourceCarryover === null)
+    .map(({ externalId }) => externalId));
+  const backfill = backup.allocations.filter((row) => row.kind === "envelope")
+    .filter(({ externalId, sourceCarryover }) => sourceCarryover !== null && unknownFlags.has(externalId));
+  return { through, extendCoverage, backfill, count: extendCoverage.length + backfill.length };
 }
 
 function counts(backup: ActualBackup, existing: ReturnType<typeof inventory>) {
@@ -41,6 +57,7 @@ export function previewActualImport(database: BudgetDatabase, input: Buffer) {
   return {
     name: backup.name, counts: counts(backup, existing), currencyDecimals, currencySymbol,
     roundedAmounts: backup.roundedAmounts, allocationReferences, unbalancedSplits: backup.unbalancedSplits,
+    rolloverUpdates: rolloverChanges(backup, existing).count,
   };
 }
 
@@ -80,6 +97,7 @@ export function commitActualImport(database: BudgetDatabase, input: Buffer, prev
     const importedCategories = importedIds(existing.categories);
     const importedPayees = importedIds(existing.payees);
     const importedTransactions = importedIds(existing.transactions);
+    const rollover = rolloverChanges(backup, existing);
 
     for (const row of backup.accounts.filter((row) => !importedAccounts.has(row))) {
       db.insert(accounts).values({ ...row, id: importedAccounts.get(row.id) }).run();
@@ -123,15 +141,22 @@ export function commitActualImport(database: BudgetDatabase, input: Buffer, prev
     const months = [
       ...newAllocations.map(({ nominalMonth }) => nominalMonth),
       ...newTransactions.map(({ date }) => cycleForDate(date, settings).nominalMonth),
+      ...(rollover.through && rollover.extendCoverage.length ? [rollover.through] : []),
     ].sort();
     if (months.length) {
       const byMonth = ensureCycleMonths(database, months[0], shiftMonth(months.at(-1)!, 1));
+      if (rollover.through) {
+        for (const { id } of rollover.extendCoverage) {
+          db.update(categories).set({ actualRolloverThroughCycleId: byMonth.get(rollover.through)!.id })
+            .where(eq(categories.id, importedCategories.get(id))).run();
+        }
+      }
       for (const row of newAllocations) {
         const cycle = byMonth.get(row.nominalMonth);
         if (!cycle) throw new Error(`Missing pay cycle for imported month ${row.nominalMonth}.`);
         if (row.kind === "envelope") {
           db.insert(actualAllocations).values({ externalId: row.externalId, cycleId: cycle.id,
-            categoryId: importedCategories.get(row.categoryId), amount: row.amount }).run();
+            categoryId: importedCategories.get(row.categoryId), amount: row.amount, sourceCarryover: row.sourceCarryover }).run();
         } else {
           db.insert(actualAllocationReferences).values({
             externalId: row.externalId, cycleId: cycle.id, categoryId: importedCategories.reference(row.categoryId),
@@ -141,7 +166,11 @@ export function commitActualImport(database: BudgetDatabase, input: Buffer, prev
         }
       }
     }
+    for (const { externalId, sourceCarryover } of rollover.backfill) {
+      db.update(actualAllocations).set({ sourceCarryover })
+        .where(and(eq(actualAllocations.externalId, externalId), isNull(actualAllocations.sourceCarryover))).run();
+    }
     return { name: backup.name, counts: counts(backup, existing), roundedAmounts: backup.roundedAmounts,
-      unbalancedSplits: backup.unbalancedSplits };
+      unbalancedSplits: backup.unbalancedSplits, rolloverUpdates: rollover.count };
   }).immediate();
 }

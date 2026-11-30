@@ -60,6 +60,9 @@ export function ImportForm() {
           <tbody>{(Object.keys(labels) as (keyof typeof labels)[]).map((key) => <tr key={key}><th scope="row">{labels[key]}</th>
             <td className="number">{preview.counts[key].total}</td><td className="number">{(result?.counts ?? preview.counts)[key].new}</td></tr>)}</tbody></table>
         <p className="muted">Allocations move to the pay cycle for each source month’s scheduled payday.</p>
+        {(result?.rolloverUpdates ?? preview.rolloverUpdates) > 0 && <p className="muted">
+          {result ? "Actual rollover settings were restored for the Calendar comparison." : "This import will restore Actual rollover settings for the Calendar comparison."}
+        </p>}
         {preview.roundedAmounts > 0 && <p className="import-warning">{preview.roundedAmounts} amounts require rounding to {preview.currencyDecimals} decimal places.</p>}
         {allocationReferences && (allocationReferences.income > 0 || allocationReferences.missingCategory > 0) &&
           <div className="muted">
@@ -68,7 +71,7 @@ export function ImportForm() {
           </div>}
         {preview.unbalancedSplits > 0 && <p className="import-warning">The backup contains {preview.unbalancedSplits} unbalanced split entries. Review them in the ledger after import.</p>}
         {result ? <p className="form-success" role="status"><CheckCircle2 size={18} /> Import complete</p> : <div className="form-footer">
-          <button className="button primary" type="button" disabled={Boolean(busy) || Object.values(preview.counts).every(({ new: count }) => count === 0)}
+          <button className="button primary" type="button" disabled={Boolean(busy) || (preview.rolloverUpdates === 0 && Object.values(preview.counts).every(({ new: count }) => count === 0))}
             onClick={() => void upload("commit")}>{busy === "commit" ? "Importing…" : "Import backup"}</button>
         </div>}
       </div>

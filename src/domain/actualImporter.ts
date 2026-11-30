@@ -123,7 +123,7 @@ function convertSplits(entries: Transaction[], originalAmounts: ReadonlyMap<stri
 
 type AllocationKey = { externalId: string; nominalMonth: string };
 type ActualAllocation = AllocationKey & (
-  { kind: "envelope"; categoryId: string; amount: number }
+  { kind: "envelope"; categoryId: string; amount: number; sourceCarryover: boolean | null }
   | { kind: "income" | "missing_category"; categoryId: string | null; sourceAmount: number; sourceCarryover: boolean;
     sourceCategoryId: string | null; sourceCategoryName: string | null }
 );
@@ -136,6 +136,7 @@ export interface ActualBackup {
   payees: Payee[];
   transactions: Transaction[];
   allocations: ActualAllocation[];
+  rolloverThrough: string | null;
   roundedAmounts: number;
   unbalancedSplits: number;
 }
@@ -222,6 +223,7 @@ function readActualTables(db: Database.Database, metadata: Row, decimals: number
   }
   const unbalancedSplits = convertSplits(entries, originalAmounts, decimals);
 
+  const hasCarryover = Boolean(db.prepare("SELECT 1 FROM pragma_table_info('zero_budgets') WHERE name = 'carryover'").get());
   const allocations = loadRows(db, "zero_budgets", { required: false }).map((row): ActualAllocation => {
     const categoryId = reference(row.category, categoriesById, categoryMap);
     const nominalMonth = monthKey(row.month);
@@ -229,7 +231,8 @@ function readActualTables(db: Database.Database, metadata: Row, decimals: number
     const externalId = text(row.id) || `${nominalMonth}-${sourceCategoryId ?? "no-category"}`;
     const sourceAmount = amount(row.amount ?? 0);
     if (categoryId && !categoriesById.get(categoryId)?.isIncome) {
-      return { kind: "envelope", externalId, nominalMonth, categoryId, amount: convert(sourceAmount) };
+      return { kind: "envelope", externalId, nominalMonth, categoryId, amount: convert(sourceAmount),
+        sourceCarryover: hasCarryover ? flag(row.carryover) : null };
     }
     const sourceCategoryName = (sourceCategoryId && sourceCategoryNames.get(sourceCategoryId))
       || (categoryId && categoriesById.get(categoryId)?.name) || null;
@@ -237,9 +240,21 @@ function readActualTables(db: Database.Database, metadata: Row, decimals: number
       sourceCategoryName, sourceAmount, sourceCarryover: flag(row.carryover) };
   });
 
+  // Actual treats omitted expense rows as carryover disabled. Apply that default only within the backup's history.
+  let rolloverThrough: string | null = null;
+  if (hasCarryover) {
+    for (const { date } of entries) {
+      const month = date.slice(0, 7);
+      if (!rolloverThrough || month > rolloverThrough) rolloverThrough = month;
+    }
+    for (const { nominalMonth } of allocations) {
+      if (!rolloverThrough || nominalMonth > rolloverThrough) rolloverThrough = nominalMonth;
+    }
+  }
+
   return { name: text(metadata.budgetName) || text(metadata.name) || "Actual Budget", accounts: importedAccounts,
     categoryGroups: groups, categories: importedCategories, payees: importedPayees, transactions: entries,
-    allocations, roundedAmounts, unbalancedSplits };
+    allocations, rolloverThrough, roundedAmounts, unbalancedSplits };
 }
 
 export function parseActualZip(input: Buffer, decimals: number): ActualBackup {

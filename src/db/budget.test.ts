@@ -278,6 +278,37 @@ describe("ledger writes", () => {
 });
 
 describe("utang ledger integration", () => {
+  it("retains categorized Actual loan transfers in the calendar comparison and carries the envelope balance forward", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const date = "2025-03-25";
+      const march = ensureCycleMonths(database, "2025-03", "2025-04").get("2025-03")!;
+      setAllocation(database, march.id, "food", 200);
+      saveUtangAccount(database, { accountId: "c", contactId: "person", direction: "borrowed" });
+      db.insert(transactions).values([
+        { id: "wallet-cash", accountId: "a", date, amount: 400, kind: "opening_balance" },
+        { id: "loan-original", accountId: "c", date, amount: -200, kind: "opening_balance" },
+        { id: "destination", accountId: "c", date, amount: 40, kind: "transfer" },
+        { id: "imported", externalId: "source-transfer", accountId: "a", date, amount: -40, kind: "transfer",
+          transferTransactionId: "destination", categoryId: "food" },
+      ]).run();
+      saveLedgerEntry(database, { accountId: "a", transferAccountId: "c", date, amount: -20,
+        categoryId: "food", notes: "Payment entered in Saku", status: "cleared" });
+
+      const marchReport = budgetWorkspace(database, "2025-03", date, { includeCalendar: true });
+      expect(marchReport).toMatchObject({ spent: 0, utang: -60, onBudgetBalance: 340, available: 140 });
+      expect(marchReport.calendar).toMatchObject({ spent: 40, available: 180 });
+      expect(marchReport.calendar?.rows.find(({ categoryId }) => categoryId === "food"))
+        .toMatchObject({ activity: -40, available: 160 });
+      const aprilReport = budgetWorkspace(database, "2025-04", date, { includeCalendar: true });
+      expect(aprilReport.calendar?.rows.find(({ categoryId }) => categoryId === "food"))
+        .toMatchObject({ carried: 160, activity: 0, available: 160 });
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it("atomically records repayments with an optional account and rejects overpayment before a ledger change", () => {
     const database = fixture();
     const { db, sqlite } = database;

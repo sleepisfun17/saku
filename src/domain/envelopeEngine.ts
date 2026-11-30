@@ -12,6 +12,7 @@ export interface Envelope {
   activity: number;
   rolloverMode: RolloverMode;
   sweepTargetId?: string | null;
+  carryOverspending?: boolean;
 }
 
 export function envelopeBalances(envelopes: readonly Envelope[], opening: ReadonlyMap<string, number>) {
@@ -28,11 +29,12 @@ export function closeCycle(envelopes: readonly (Envelope & { available: number }
   const add = (id: string, amount: number) => rollover.set(id, sumMoney([rollover.get(id) ?? 0, amount]));
 
   // Sweeps are evaluated against the closing balances, so an incoming sweep remains in its target next cycle.
-  for (const { categoryId, rolloverMode, available, sweepTargetId } of envelopes) {
+  for (const { categoryId, rolloverMode, available, sweepTargetId, carryOverspending = true } of envelopes) {
     minorUnits(available);
     switch (rolloverMode) {
       case "carry_over":
-        add(categoryId, available);
+        add(categoryId, carryOverspending ? available : Math.max(available, 0));
+        if (!carryOverspending && available < 0) released.push(available);
         break;
       case "reset_zero":
         released.push(available);
