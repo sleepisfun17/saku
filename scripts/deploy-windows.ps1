@@ -75,6 +75,8 @@ try {
         $env:Path = (Split-Path -Parent $node) + [System.IO.Path]::PathSeparator + $originalPath
         Invoke-DeployCommand $node @($toolchain.Npm, 'ci')
         Invoke-DeployCommand $node @($toolchain.Npm, 'run', 'deploy:build')
+    } else {
+        Invoke-DeployCommand $node @('scripts/stage-production.mjs')
     }
 } finally {
     $env:Path = $originalPath

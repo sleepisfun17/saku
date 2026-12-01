@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": { "node": ">=22" },
+  "allowScripts": { "better-sqlite3@12.11.1": true },
   "scripts": {
     "dev": "next dev --webpack --port 3211",
     "build": "next build --webpack",

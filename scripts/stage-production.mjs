@@ -1,4 +1,6 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
@@ -7,6 +9,26 @@ const standalone = new URL(".next/standalone/", root);
 if (!existsSync(new URL("server.js", standalone))) {
   throw new Error("Build Saku before staging the production server.");
 }
+
+// The standalone trace may omit the platform-specific SQLite addon.
+const require = createRequire(import.meta.url);
+const addonName = "better_sqlite3.node";
+let addon;
+try {
+  const Database = require("better-sqlite3");
+  new Database(":memory:").close();
+  addon = Object.keys(require.cache).find((filename) => basename(filename) === addonName);
+  if (!addon) throw new Error("SQLite addon was not loaded.");
+} catch (error) {
+  throw new Error("SQLite’s native binding is unavailable. Run npm ci with Saku’s project install-script approval and the same Node.js used for deployment.", { cause: error });
+}
+
+const sqlitePackage = new URL("node_modules/better-sqlite3/", standalone);
+const addonDirectory = new URL("build/Release/", sqlitePackage);
+mkdirSync(addonDirectory, { recursive: true });
+cpSync(addon, fileURLToPath(new URL(addonName, addonDirectory)));
+const StagedDatabase = require(fileURLToPath(sqlitePackage));
+new StagedDatabase(":memory:").close();
 
 for (const [source, destination] of [[".next/static", ".next/static"], ["public", "public"], ["drizzle", "drizzle"]]) {
   cpSync(fileURLToPath(new URL(source, root)), fileURLToPath(new URL(destination, standalone)), { recursive: true });

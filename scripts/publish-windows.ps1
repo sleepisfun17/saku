@@ -8,7 +8,8 @@ $checkout = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $source = Join-Path $checkout '.next/standalone'
 $runtimeItems = @('server.js', 'package.json', '.next', 'node_modules', 'public', 'drizzle', 'scripts')
 $requiredFiles = @('server.js', '.next/static', 'public/manifest.json', 'drizzle/meta/_journal.json',
-    'scripts/start-production.mjs', 'scripts/install-windows-task.ps1')
+    'scripts/start-production.mjs', 'scripts/install-windows-task.ps1',
+    'node_modules/better-sqlite3/build/Release/better_sqlite3.node')
 foreach ($file in $requiredFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $file))) {
         throw 'Run npm run deploy:build before publishing Saku.'
