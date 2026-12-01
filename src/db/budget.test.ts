@@ -32,9 +32,10 @@ describe("cycle persistence and reporting", () => {
       setAllocation(database, march.id, "food", 600);
       setAllocation(database, march.id, "bills", 200);
       setAllocation(database, march.id, "fun", 100);
+      db.insert(payees).values({ id: "market", name: "Market" }).run();
       db.insert(transactions).values([
         { id: "salary", accountId: "a", date: "2025-03-25", amount: 1000 },
-        { id: "root", accountId: "a", date: "2025-04-24", amount: -200, isSplitParent: true },
+        { id: "root", accountId: "a", date: "2025-04-24", amount: -200, isSplitParent: true, payeeId: "market" },
         { id: "first", accountId: "a", date: "2025-04-24", amount: -150, categoryId: "food", parentTransactionId: "root" },
         { id: "second", accountId: "a", date: "2025-04-24", amount: -50, categoryId: "bills", parentTransactionId: "root" },
         { id: "incoming", accountId: "b", date: "2025-04-24", amount: 50, kind: "transfer" },
@@ -44,9 +45,14 @@ describe("cycle persistence and reporting", () => {
       ]).run();
       db.update(transactions).set({ transferTransactionId: "outgoing" }).where(eq(transactions.id, "incoming")).run();
       createUtang(database, { contactId: "person", date: "2025-04-24", principal: 40, direction: "lent", title: "Tickets", accountId: "a" });
-      const before = budgetWorkspace(database, "2025-03", "2025-04-24");
+      const before = budgetWorkspace(database, "2025-03", "2025-04-24", { includeActivity: true });
       expect(before.cycle).toMatchObject({ startDate: "2025-03-25", endDate: "2025-04-24" });
       expect(before).toMatchObject({ onBudgetBalance: 760, available: 60, spent: 200, income: 1000, utang: -40 });
+      expect(before.activityEntries).toMatchObject([
+        { id: "first", amount: -150, categoryId: "food", parentTransactionId: "root", accountName: "Bank", payeeName: "Market" },
+        { id: "second", amount: -50, categoryId: "bills", parentTransactionId: "root" },
+      ]);
+      expect(before.spendingByCategory).toEqual(new Map([["food", 150], ["bills", 50]]));
       const after = budgetWorkspace(database, undefined, "2025-04-25");
       expect(after.currentMonth).toBe("2025-04");
       expect(after).toMatchObject({ onBudgetBalance: 1060, available: 510, spent: 0, income: 300, utang: 0 });
@@ -124,6 +130,25 @@ describe("cycle persistence and reporting", () => {
     },
   );
 
+  it.each([
+    ["ending", ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]],
+    ["centered", ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]],
+    ["starting", ["2026-10", "2026-11", "2026-12", "2027-01", "2027-02"]],
+  ] as const)("places five cycles %s at a selected historical payday", (cycleAlignment, months) => {
+    const database = fixture();
+    try {
+      const today = "2026-11-30";
+      saveSettings(database, { ...readSettings(database), paydayDay: 10, weekendRule: "previous_friday" }, today, "all");
+      const comparison = budgetWorkspace(database, "2026-10", today, { visibleCycleCount: 5, cycleAlignment });
+      expect(comparison.currentMonth).toBe("2026-11");
+      expect(comparison.cycle).toMatchObject({ nominalMonth: "2026-10", startDate: "2026-10-09", endDate: "2026-11-09" });
+      expect(comparison.visibleCycles.map(({ cycle }) => cycle.nominalMonth)).toEqual(months);
+      expect(comparison.cycles.some(({ nominalMonth }) => nominalMonth === "2026-10")).toBe(true);
+    } finally {
+      database.sqlite.close();
+    }
+  });
+
   it("compares the current calendar month against the matching payday cycle and retains imported assignments", () => {
     const database = fixture();
     const { db, sqlite } = database;
@@ -146,7 +171,7 @@ describe("cycle persistence and reporting", () => {
         { id: "next-pay-cycle", accountId: "a", date: "2026-12-10", amount: -170, categoryId: "food" },
       ]).run();
 
-      const comparison = budgetWorkspace(database, undefined, today, { includeCalendar: true });
+      const comparison = budgetWorkspace(database, undefined, today, { includeCalendar: true, includeActivity: true });
       expect(comparison.currentMonth).toBe("2026-10");
       expect(comparison.cycle).toMatchObject({ id: november.id, startDate: "2026-11-10", endDate: "2026-12-09" });
       expect(comparison.calendar).toMatchObject({ nominalMonth: "2026-11", startDate: "2026-11-01", endDate: "2026-11-30" });
@@ -155,6 +180,13 @@ describe("cycle persistence and reporting", () => {
       expect(comparison.calendar?.imported.get("food")).toBe(800);
       expect(comparison.calendar).toMatchObject({ budgeted: 900, spent: 290, available: -900 });
       expect(comparison.rows.find(({ categoryId }) => categoryId === "food")).toMatchObject({ budgeted: 900, activity: -200 });
+      expect(comparison.activityEntries.map(({ id, amount }) => [id, amount])).toEqual([
+        ["early-november", -120], ["split-bills", -50], ["split-food", -150], ["refund", 30],
+      ]);
+      const cycleDetails = budgetWorkspace(database, "2026-11", today, { includeActivity: true });
+      expect(cycleDetails.activityEntries.map(({ id, amount }) => [id, amount])).toEqual([
+        ["split-bills", -50], ["split-food", -150], ["refund", 30], ["last-pay-cycle-day", -80],
+      ]);
       expect(budgetWorkspace(database, "2026-11", today).rows).toEqual(comparison.rows);
       expect(readSettings(database).paydayDay).toBe(10);
       expect(db.select().from(payCycles).where(eq(payCycles.id, november.id)).get()).toEqual(november);
@@ -182,6 +214,48 @@ describe("cycle persistence and reporting", () => {
       expect(comparison.rows.find(({ categoryId }) => categoryId === "food")?.activity).toBe(0);
     } finally {
       database.sqlite.close();
+    }
+  });
+
+  it("compares consecutive calendar months with the same activity, carryover and imported amounts as their individual views", () => {
+    const database = fixture();
+    const { db, sqlite } = database;
+    try {
+      const today = "2026-11-05";
+      saveSettings(database, { ...readSettings(database), paydayDay: 10 }, today, "all");
+      const months = ensureCycleMonths(database, "2026-09", "2026-12");
+      db.insert(actualAllocations).values([
+        { externalId: "sep-food", cycleId: months.get("2026-09")!.id, categoryId: "food", amount: 100 },
+        { externalId: "oct-food", cycleId: months.get("2026-10")!.id, categoryId: "food", amount: 80 },
+        { externalId: "nov-food", cycleId: months.get("2026-11")!.id, categoryId: "food", amount: 250 },
+      ]).run();
+      setAllocation(database, months.get("2026-11")!.id, "food", 200);
+      db.insert(transactions).values([
+        { id: "pay", accountId: "a", date: "2026-09-10", amount: 1000 },
+        { id: "sep", accountId: "a", date: "2026-09-30", amount: -20, categoryId: "food" },
+        { id: "oct-early", accountId: "a", date: "2026-10-03", amount: -30, categoryId: "food" },
+        { id: "oct-late", accountId: "a", date: "2026-10-31", amount: -120, categoryId: "food" },
+        { id: "nov", accountId: "a", date: "2026-11-02", amount: -35, categoryId: "food" },
+        { id: "refund", accountId: "a", date: "2026-11-15", amount: 10, categoryId: "food" },
+        { id: "dec", accountId: "a", date: "2026-12-01", amount: -45, categoryId: "food" },
+      ]).run();
+
+      const comparison = budgetWorkspace(database, undefined, today, { includeCalendar: true, visibleCycleCount: 3, includeActivity: true });
+      expect(comparison.currentMonth).toBe("2026-10");
+      expect(comparison.calendar?.nominalMonth).toBe("2026-11");
+      expect(comparison.visibleCalendarMonths.map(({ nominalMonth }) => nominalMonth)).toEqual(["2026-10", "2026-11", "2026-12"]);
+      expect(comparison.visibleCalendarMonths.map(({ rows }) => rows.find(({ categoryId }) => categoryId === "food"))).toMatchObject([
+        { carried: 80, budgeted: 80, activity: -150, available: 10 },
+        { carried: 10, budgeted: 200, activity: -25, available: 185 },
+        { carried: 185, budgeted: 0, activity: -45, available: 140 },
+      ]);
+      expect(comparison.visibleCalendarMonths.map(({ imported }) => imported.get("food"))).toEqual([80, 250, undefined]);
+      expect(comparison.activityEntries.map(({ id }) => id)).toEqual(["nov", "refund"]);
+      for (const month of comparison.visibleCalendarMonths) {
+        expect(budgetWorkspace(database, month.nominalMonth, today, { includeCalendar: true }).calendar).toEqual(month);
+      }
+    } finally {
+      sqlite.close();
     }
   });
 
@@ -298,7 +372,7 @@ describe("ledger writes", () => {
 });
 
 describe("utang ledger integration", () => {
-  it("retains categorized Actual loan transfers in the calendar comparison and carries the envelope balance forward", () => {
+  it("charges imported loan transfers to their envelopes in both views and reports them as Utang in payday analytics", () => {
     const database = fixture();
     const { db, sqlite } = database;
     try {
@@ -316,12 +390,19 @@ describe("utang ledger integration", () => {
       saveLedgerEntry(database, { accountId: "a", transferAccountId: "c", date, amount: -20,
         categoryId: "food", notes: "Payment entered in Saku", status: "cleared" });
 
-      const marchReport = budgetWorkspace(database, "2025-03", date, { includeCalendar: true });
-      expect(marchReport).toMatchObject({ spent: 0, utang: -60, onBudgetBalance: 340, available: 140 });
+      const marchReport = budgetWorkspace(database, "2025-03", date, { includeCalendar: true, includeActivity: true });
+      expect(marchReport).toMatchObject({ spent: 0, utang: -60, onBudgetBalance: 340, available: 180 });
+      expect(marchReport.spendingByCategory.size).toBe(0);
+      expect(marchReport.rows.find(({ categoryId }) => categoryId === "food"))
+        .toMatchObject({ activity: -40, available: 160 });
       expect(marchReport.calendar).toMatchObject({ spent: 40, available: 180 });
       expect(marchReport.calendar?.rows.find(({ categoryId }) => categoryId === "food"))
         .toMatchObject({ activity: -40, available: 160 });
+      expect(marchReport.activityEntries).toMatchObject([{ id: "imported", amount: -40, payeeName: "Transfer · Savings" }]);
+      expect(budgetWorkspace(database, "2025-03", date, { includeActivity: true }).activityEntries).toEqual(marchReport.activityEntries);
       const aprilReport = budgetWorkspace(database, "2025-04", date, { includeCalendar: true });
+      expect(aprilReport.rows.find(({ categoryId }) => categoryId === "food"))
+        .toMatchObject({ carried: 160, activity: 0, available: 160 });
       expect(aprilReport.calendar?.rows.find(({ categoryId }) => categoryId === "food"))
         .toMatchObject({ carried: 160, activity: 0, available: 160 });
     } finally {

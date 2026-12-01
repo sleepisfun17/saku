@@ -21,8 +21,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   for (let date = cycle.startDate; date <= cycle.endDate; date = shiftDate(date, 1)) {
     data.push(daily.get(date) ?? { date, income: 0, spending: 0, utang: 0, cashChange: 0 });
   }
-  const spending = budget.rows.filter(({ activity }) => activity < 0).sort((a, b) => a.activity - b.activity);
-  const highestSpending = -(spending[0]?.activity ?? 0);
+  const spending = budget.rows.map(({ category }) => ({ category, amount: budget.spendingByCategory.get(category.id) ?? 0 }))
+    .filter(({ amount }) => amount > 0).sort((a, b) => b.amount - a.amount);
+  const highestSpending = spending[0]?.amount ?? 0;
   const history = budget.history.slice(-Number(periods));
   return <>
     <PageHeader title="Analytics" description="See where money came from and where it went in this pay cycle." />
@@ -36,15 +37,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       {budget.daily.length > 0 ? <CashChart {...{ data, symbol, decimals }} /> : <EmptyState title="No cash activity in this cycle" />}</section>
     <section className="panel report-panel"><header className="panel-header"><div><h2>Spending by category</h2><p>Expenses less category refunds.</p></div></header>
       {spending.length === 0 ? <EmptyState title="No net category spending in this cycle" /> : <ul className="category-report">
-        {spending.map(({ category, activity }) => {
-          const amount = -activity;
-          return <li key={category.id}><span>{category.name}</span><strong className="number">{money(amount)}</strong>
+        {spending.map(({ category, amount }) => <li key={category.id}><span>{category.name}</span><strong className="number">{money(amount)}</strong>
             <span className="category-meter" role="meter" aria-label={`${category.name} spending relative to the highest category`}
               aria-valuemin={0} aria-valuemax={highestSpending} aria-valuenow={amount} aria-valuetext={money(amount)}>
               <span className="category-meter-fill" aria-hidden="true" style={{ inlineSize: `${(amount / highestSpending) * 100}%` }} />
             </span>
-          </li>;
-        })}
+          </li>)}
       </ul>}
     </section>
     <section className="panel report-panel"><header className="panel-header"><div><h2>Pay cycle trends</h2>

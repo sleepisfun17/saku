@@ -4,30 +4,48 @@ import { useLayoutEffect, useOptimistic, useRef, useState, useTransition, type R
 import { useRouter } from "next/navigation";
 import { Check, Plus, Settings2 } from "lucide-react";
 import { ActionForm, Field, FormModal } from "./forms";
+import type { CycleAlignment } from "@/db/budget";
 import type { categoryRules } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
 
-export function MultiCycleCount({ count, options, selectedMonth }: { count: string; options: string[]; selectedMonth?: string }) {
+type ComparisonOption<T extends string = string> = { value: T; label: string };
+
+export function MultiCycleControls({ view, count, countOptions, selectedMonth, currentSelection, range, rangeOptions, cycleOptions }: {
+  view: "multi" | "multi-calendar";
+  count: string; countOptions: string[]; selectedMonth?: string; currentSelection: string; range: CycleAlignment;
+  rangeOptions: ComparisonOption<CycleAlignment>[]; cycleOptions: ComparisonOption[];
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [chosenCount, setChosenCount] = useOptimistic(count);
-  return <label className="cycle-count">Show
-    <select aria-label="Cycles to show" aria-busy={pending} value={chosenCount} onChange={(event) => {
-      const cycles = event.target.value;
-      const parameters = new URLSearchParams({ view: "multi", cycles });
-      if (selectedMonth) parameters.set("cycle", selectedMonth);
-      startTransition(() => {
-        setChosenCount(cycles);
-        router.replace(`/?${parameters}`, { scroll: false });
-      });
-    }}>
-      {options.map((option) => <option key={option} value={option}>{option} cycles</option>)}
-    </select>
-  </label>;
+  const [selection, setSelection] = useOptimistic({ count, range, month: selectedMonth });
+  const calendar = view === "multi-calendar";
+  const unit = calendar ? "month" : "cycle";
+  const change = (patch: Partial<typeof selection>) => {
+    const next = { ...selection, ...patch };
+    const parameters = new URLSearchParams({ view, cycles: next.count, range: next.range });
+    if (next.month) parameters.set("cycle", next.month);
+    startTransition(() => {
+      setSelection(next);
+      router.replace(`/?${parameters}`, { scroll: false });
+    });
+  };
+  return <div className="cycle-comparison-controls" role="group" aria-label={calendar ? "Multi-month controls" : "Multi-cycle controls"} aria-busy={pending}>
+    <label className="cycle-count">{calendar ? "Month" : "Cycle"}<select value={selection.month ?? currentSelection}
+      onChange={(event) => change({ month: event.target.value })}>
+      {cycleOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+    </select></label>
+    <label className="cycle-count">Show<select aria-label={calendar ? "Months to show" : "Cycles to show"} value={selection.count}
+      onChange={(event) => change({ count: event.target.value })}>
+      {countOptions.map((option) => <option key={option} value={option}>{option} {unit}s</option>)}
+    </select></label>
+    <label className="cycle-count">Range<select value={selection.range} onChange={(event) => change({ range: event.target.value as CycleAlignment })}>
+      {rangeOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+    </select></label>
+  </div>;
 }
 
-export function CycleComparisonScroll({ selectedCycleId, visibleCycleCount, children }: {
-  selectedCycleId: number; visibleCycleCount: number; children: ReactNode;
+export function CycleComparisonScroll({ selectedPeriod, firstVisiblePeriod, visiblePeriodCount, calendar, children }: {
+  selectedPeriod: string; firstVisiblePeriod: string; visiblePeriodCount: number; calendar: boolean; children: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -37,8 +55,8 @@ export function CycleComparisonScroll({ selectedCycleId, visibleCycleCount, chil
     if (scroller && selected && frozen && scroller.scrollWidth > scroller.clientWidth) {
       scroller.scrollLeft += selected.getBoundingClientRect().left - frozen.getBoundingClientRect().right;
     }
-  }, [selectedCycleId, visibleCycleCount]);
-  return <div ref={container} className="table-scroll multi-cycle-scroll" role="region" aria-label="Compare pay cycles" tabIndex={0}>
+  }, [selectedPeriod, firstVisiblePeriod, visiblePeriodCount, calendar]);
+  return <div ref={container} className="table-scroll multi-cycle-scroll" role="region" aria-label={calendar ? "Compare calendar months" : "Compare pay cycles"} tabIndex={0}>
     {children}
   </div>;
 }
@@ -64,7 +82,8 @@ export function AllocationCell({ cycleId, categoryId, name, amount, symbol, deci
   cycleId: number; categoryId: string; name: string; amount: number; symbol: string; decimals: number;
 }) {
   const [editing, setEditing] = useState(false);
-  if (!editing) return <button type="button" className="amount-edit number" aria-label={`Edit ${name} allocation ${formatMoney(amount, symbol, decimals)}`}
+  if (!editing) return <button type="button" className="amount-edit number" title={formatMoney(amount, symbol, decimals)}
+    aria-label={`Edit ${name} allocation ${formatMoney(amount, symbol, decimals)}`}
     onClick={() => setEditing(true)}>{formatMoney(amount, symbol, decimals)}</button>;
   return <ActionForm operation="allocate" embedded className="allocation-form" onSuccess={() => setEditing(false)}>
     <input type="hidden" name="cycleId" value={cycleId} />

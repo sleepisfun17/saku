@@ -1,8 +1,9 @@
 import type { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
+import { BudgetActivityLink } from "./budget-activity-link";
 import { cycleLabel, EmptyState } from "./page";
 
-export function CalendarBudget({ budget }: { budget: ReturnType<typeof budgetWorkspace> }) {
+export function CalendarBudget({ budget, budgetHref }: { budget: ReturnType<typeof budgetWorkspace>; budgetHref: string }) {
   const { calendar, cycle, groups, rows, settings: { currencySymbol, currencyDecimals } } = budget;
   if (!calendar) return null;
   const money = (value: number) => formatMoney(value, currencySymbol, currencyDecimals);
@@ -28,9 +29,11 @@ export function CalendarBudget({ budget }: { budget: ReturnType<typeof budgetWor
             {groupEntries.map(({ category, imported, month, activity, available }) => <tr key={category.id}>
               <th scope="row">{category.name}</th><td className="number muted">{imported === undefined ? "—" : money(imported)}</td>
               <td className={`number ${imported !== undefined && imported !== month.budgeted ? "calendar-assignment-changed" : ""}`}>{money(month.budgeted)}</td>
-              <td className="number">{money(month.activity)}</td>
+              <td className="number"><BudgetActivityLink period={calendar} calendar categoryId={category.id} label={category.name}
+                value={money(month.activity)} budgetHref={budgetHref} /></td>
               <td className={`number ${month.available < 0 ? "color-negative" : ""}`}>{money(month.available)}</td>
-              <td className="number">{money(activity)}</td>
+              <td className="number"><BudgetActivityLink period={cycle} categoryId={category.id} label={category.name}
+                value={money(activity)} budgetHref={budgetHref} /></td>
               <td className={`number ${available < 0 ? "color-negative" : ""}`}>{money(available)}</td>
             </tr>)}
           </tbody>;
@@ -38,9 +41,11 @@ export function CalendarBudget({ budget }: { budget: ReturnType<typeof budgetWor
         <tfoot><tr><th scope="row">Total</th>
           <td className="number muted">{calendar.imported.size ? money(sumMoney(entries.map(({ imported }) => imported ?? 0))) : "—"}</td>
           <td className="number">{money(sumMoney(entries.map(({ month }) => month.budgeted)))}</td>
-          <td className="number">{money(sumMoney(entries.map(({ month }) => month.activity)))}</td>
+          <td className="number"><BudgetActivityLink period={calendar} calendar label="All categories"
+            value={money(sumMoney(entries.map(({ month }) => month.activity)))} budgetHref={budgetHref} /></td>
           <td className="number">{money(sumMoney(entries.map(({ month }) => month.available)))}</td>
-          <td className="number">{money(sumMoney(entries.map(({ activity }) => activity)))}</td>
+          <td className="number"><BudgetActivityLink period={cycle} label="All categories"
+            value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} /></td>
           <td className="number">{money(sumMoney(entries.map(({ available }) => available)))}</td>
         </tr></tfoot>
       </table>

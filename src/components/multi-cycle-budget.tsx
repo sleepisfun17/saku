@@ -2,65 +2,82 @@ import { Fragment } from "react";
 import type { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { AllocationCell, CycleComparisonScroll } from "./budget-controls";
-import { cycleLabel } from "./page";
+import { BudgetActivityLink } from "./budget-activity-link";
+import { cycleLabel, monthLabel } from "./page";
 
 type Budget = ReturnType<typeof budgetWorkspace>;
 
-export function MultiCycleBudget({ budget }: { budget: Budget }) {
-  const { rows, groups, cycle: selected, visibleCycles, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
+export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { budget: Budget; budgetHref: string; calendar?: boolean }) {
+  const { rows, groups, cycle: selected, visibleCycles, visibleCalendarMonths,
+    settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
-  const columns = visibleCycles.map((report) => ({
-    ...report,
-    label: cycleLabel(report.cycle.startDate, report.cycle.endDate),
-    byCategory: new Map(report.rows.map((row) => [row.categoryId, row])),
+  const columns = (calendar ? visibleCalendarMonths.map(({ nominalMonth, rows, available, imported, startDate, endDate }) => ({
+    period: { nominalMonth, startDate, endDate }, label: monthLabel(nominalMonth), rows, available, imported, cycleId: undefined,
+  })) : visibleCycles.map(({ cycle, rows, available }) => ({
+    period: cycle, label: cycleLabel(cycle.startDate, cycle.endDate), rows, available, imported: undefined, cycleId: cycle.id,
+  }))).map(({ rows, ...column }) => ({ ...column, byCategory: new Map(rows.map((row) => [row.categoryId, row])) }));
+  const visibleRows = rows.filter(({ category, categoryId }) => !category.hidden || columns.some(({ byCategory, imported }) => {
+    const { activity, budgeted, available } = byCategory.get(categoryId)!;
+    return imported?.has(categoryId) || activity !== 0 || budgeted !== 0 || available !== 0;
   }));
-  const visible = new Set(columns.flatMap(({ rows }) => rows
-    .filter(({ category, budgeted, activity, available }) => !category.hidden || budgeted !== 0 || activity !== 0 || available !== 0)
-    .map(({ categoryId }) => categoryId)));
+  const currentPeriod = calendar ? budget.today.slice(0, 7) : budget.currentMonth;
+  const budgetedLabel = calendar ? "Budgeted" : "Assigned";
+  const balanceLabel = calendar ? "Balance" : "Available";
 
-  return <CycleComparisonScroll selectedCycleId={selected.id} visibleCycleCount={columns.length}>
-    <table className="multi-cycle-table" style={{ minWidth: `calc(var(--multi-category-width) + var(--multi-cycle-width) * ${columns.length})` }}>
-      <caption className="sr-only">Envelope assignments and balances across pay cycles</caption>
-      <colgroup className="multi-category-column"><col /></colgroup>
-      {columns.map(({ cycle }) => <colgroup key={cycle.id} span={3} />)}
+  return <CycleComparisonScroll selectedPeriod={selected.nominalMonth} firstVisiblePeriod={columns[0].period.nominalMonth}
+    visiblePeriodCount={columns.length} calendar={calendar}>
+    <table className="multi-cycle-table" style={{ width: `max(100%, calc(var(--multi-category-width) + var(--multi-cycle-width) * ${columns.length}))` }}>
+      <caption className="sr-only">Envelope assignments and balances across {calendar ? "calendar months" : "pay cycles"}</caption>
+      <colgroup><col className="multi-category-column" /></colgroup>
+      {columns.map(({ period }) => <colgroup key={period.nominalMonth} span={3} />)}
       <thead>
         <tr>
           <th className="multi-category" scope="col" rowSpan={2}>Category</th>
-          {columns.map(({ cycle, label, available }) => <th key={cycle.id} scope="colgroup" colSpan={3}
-            className={`multi-cycle-heading ${cycle.id === selected.id ? "selected" : ""}`}>
-            <div><span>{label}</span>{cycle.nominalMonth === budget.currentMonth && <span className="multi-current">Current</span>}</div>
-            <small>Available to budget <strong className={`number ${available < 0 ? "allocation-negative" : ""}`}>{money(available)}</strong></small>
+          {columns.map(({ period, label, available }) => <th key={period.nominalMonth} scope="colgroup" colSpan={3}
+            className={`multi-cycle-heading ${period.nominalMonth === selected.nominalMonth ? "selected" : ""}`}>
+            <div><span>{label}</span>{period.nominalMonth === currentPeriod && <span className="multi-current">Current</span>}</div>
+            <small>Available to budget <strong title={money(available)} className={`number ${available < 0 ? "allocation-negative" : ""}`}>{money(available)}</strong></small>
           </th>)}
         </tr>
-        <tr>{columns.map(({ cycle, label }) => <Fragment key={cycle.id}>
-          <th scope="col" className="multi-first" aria-label={`Assigned, ${label}`}>Assigned</th>
+        <tr>{columns.map(({ period, label }) => <Fragment key={period.nominalMonth}>
+          <th scope="col" className="multi-first" aria-label={`${budgetedLabel}, ${label}`}>{budgetedLabel}</th>
           <th scope="col" aria-label={`Activity, ${label}`}>Activity</th>
-          <th scope="col" aria-label={`Available, ${label}`}>Available</th>
+          <th scope="col" aria-label={`${balanceLabel}, ${label}`}>{balanceLabel}</th>
         </Fragment>)}</tr>
       </thead>
       {groups.filter(({ isIncome }) => !isIncome).map((group) => {
-        const entries = rows.filter(({ category, categoryId }) => category.groupId === group.id && visible.has(categoryId));
+        const entries = visibleRows.filter(({ category }) => category.groupId === group.id);
         if (!entries.length) return null;
         return <tbody key={group.id}>
           <tr className="group-row"><th className="multi-category" scope="rowgroup">{group.name}</th>
-            {columns.map(({ cycle, byCategory }) => {
+            {columns.map(({ period, byCategory }) => {
               const amounts = entries.map(({ categoryId }) => byCategory.get(categoryId)!);
-              return <Fragment key={cycle.id}>
-                <td className="multi-first number">{money(sumMoney(amounts.map(({ budgeted }) => budgeted)))}</td>
-                <td className="number">{money(sumMoney(amounts.map(({ activity }) => activity)))}</td>
-                <td className="number">{money(sumMoney(amounts.map(({ available }) => available)))}</td>
+              const budgeted = money(sumMoney(amounts.map(({ budgeted }) => budgeted)));
+              const balance = money(sumMoney(amounts.map(({ available }) => available)));
+              return <Fragment key={period.nominalMonth}>
+                <td className="multi-first number" title={budgeted}>{budgeted}</td>
+                <td className="number"><BudgetActivityLink period={period} calendar={calendar} groupId={group.id} label={group.name}
+                  value={money(sumMoney(amounts.map(({ activity }) => activity)))} budgetHref={budgetHref} /></td>
+                <td className="number" title={balance}>{balance}</td>
               </Fragment>;
             })}
           </tr>
           {entries.map(({ categoryId, category }) => <tr key={categoryId}>
             <th className="multi-category" scope="row">{category.name}</th>
-            {columns.map(({ cycle, label, byCategory }) => {
+            {columns.map(({ period, cycleId, label, byCategory, imported }) => {
               const { activity, available, budgeted } = byCategory.get(categoryId)!;
-              return <Fragment key={cycle.id}>
-                <td className="multi-first"><AllocationCell cycleId={cycle.id} categoryId={categoryId}
-                  name={`${category.name}, ${label}`} amount={budgeted} {...{ symbol, decimals }} /></td>
-                <td className={`number ${activity === 0 ? "muted" : ""}`}>{money(activity)}</td>
-                <td><span className={`balance number ${available < 0 ? "negative" : available > 0 ? "positive" : ""}`}>{money(available)}</span></td>
+              const source = imported?.get(categoryId);
+              const changed = source !== undefined && source !== budgeted;
+              return <Fragment key={period.nominalMonth}>
+                <td className={`multi-first${changed ? " calendar-assignment-changed" : ""}`}>
+                  {cycleId === undefined ? <span className="multi-amount number"
+                    title={changed ? `${money(budgeted)} · Imported budgeted ${money(source)}` : money(budgeted)}>{money(budgeted)}</span> :
+                    <AllocationCell cycleId={cycleId} categoryId={categoryId}
+                      name={`${category.name}, ${label}`} amount={budgeted} {...{ symbol, decimals }} />}
+                </td>
+                <td className="number"><BudgetActivityLink period={period} calendar={calendar} categoryId={categoryId} label={category.name}
+                  value={money(activity)} budgetHref={budgetHref} /></td>
+                <td><span title={money(available)} className={`balance number ${available < 0 ? "negative" : available > 0 ? "positive" : ""}`}>{money(available)}</span></td>
               </Fragment>;
             })}
           </tr>)}

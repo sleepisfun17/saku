@@ -41,7 +41,7 @@ export function Sidebar({ accountLayout, symbol, decimals }: {
     </div>
     <nav className="main-nav" aria-label="Workspace">
       {navigation.map(({ label, href, icon: Icon }) => {
-        const current = href === "/" ? path === href : path === href || path.startsWith(`${href}/`);
+        const current = path === href || path.startsWith(href === "/" ? "/budget/" : `${href}/`);
         return <Link key={href} href={href} aria-current={current ? "page" : undefined} className={current ? "active" : ""}>
           <Icon size={18} strokeWidth={1.8} /><span>{label}</span>{current && <ChevronRight className="nav-current" size={15} />}
         </Link>;
