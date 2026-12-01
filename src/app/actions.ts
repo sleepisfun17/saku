@@ -20,7 +20,7 @@ import { parseMoney } from "@/domain/money";
 import { loadPublicHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
 
-export type FormState = { error?: string; success?: boolean };
+export type FormState = { error?: string; success?: boolean; message?: string };
 
 export async function applyChange(_state: FormState, form: FormData): Promise<FormState> {
   const database = budgetDatabase();
@@ -48,6 +48,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
     return id;
   };
 
+  let message: string | undefined;
   try {
     switch (field("operation")) {
       case "allocate":
@@ -124,9 +125,18 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
       case "settings": {
         const existing = readSettings(database);
         const holidayCountry = form.has("holidayCountry") ? choice("holidayCountry", holidayCountries) : existing.holidayCountry;
-        const publicHolidays = holidayCountry !== existing.holidayCountry ||
-          (holidayCountry === "JP" && (field("refreshHolidays") === "on" || !existing.publicHolidays.length))
-          ? await loadPublicHolidays(holidayCountry) : existing.publicHolidays;
+        let publicHolidays = existing.publicHolidays;
+        if (holidayCountry !== existing.holidayCountry ||
+          (holidayCountry === "JP" && (field("refreshHolidays") === "on" || !publicHolidays.length))) {
+          const calendar = await loadPublicHolidays(holidayCountry, {
+            cachedJapanDates: existing.holidayCountry === "JP" ? publicHolidays : [],
+          });
+          publicHolidays = calendar.dates;
+          if (calendar.usedOfflineJapanCalendar) {
+            const lastYear = publicHolidays.at(-1)!.slice(0, 4);
+            message = `Saved using offline Japan holiday dates through ${lastYear}. The Cabinet Office feed was unavailable.`;
+          }
+        }
         saveSettings(database, { paydayDay: Number(field("paydayDay")), weekendRule: choice("weekendRule", weekendRules),
           currencySymbol: field("currencySymbol"), currencyDecimals: Number(field("currencyDecimals")), timeZone: field("timeZone"),
           holidayCountry, publicHolidays,
@@ -202,5 +212,5 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
     return { error: "The change could not be saved. Please try again." };
   }
   revalidatePath("/", "layout");
-  return { success: true };
+  return message ? { success: true, message } : { success: true };
 }

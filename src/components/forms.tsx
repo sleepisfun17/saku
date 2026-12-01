@@ -18,7 +18,7 @@ export function ActionForm({ operation, children, label = "Save", onSuccess, cla
     <input type="hidden" name="operation" value={operation} />
     {children}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
-    {state.success && !onSuccess && !embedded && <p className="form-success" role="status">Saved</p>}
+    {state.success && !onSuccess && !embedded && <p className="form-success" role="status">{state.message ?? "Saved"}</p>}
     {!embedded && <div className="form-footer"><button className="button primary" type="submit" disabled={pending}>{pending ? "Saving…" : label}</button></div>}
   </form>;
 }

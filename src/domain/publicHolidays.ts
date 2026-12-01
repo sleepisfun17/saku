@@ -1,4 +1,5 @@
 import { assertDate, type HolidayCountry } from "./cycleEngine";
+import { includedJapanHolidays } from "./japanHolidays";
 
 const cabinetOfficeCsv = "https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv";
 
@@ -23,14 +24,19 @@ export function parseJapanHolidayCsv(bytes: Uint8Array): string[] {
   }))].sort();
 }
 
-export async function loadPublicHolidays(country: HolidayCountry, request: typeof fetch = fetch): Promise<string[]> {
-  if (country === "manual") return [];
-  if (country === "ID") return Object.entries(indonesia).flatMap(([year, dates]) => dates.split(" ").map((date) => `${year}-${date}`));
+export async function loadPublicHolidays(country: HolidayCountry, { request = fetch, cachedJapanDates = [] }: {
+  request?: typeof fetch; cachedJapanDates?: readonly string[];
+} = {}): Promise<{ dates: string[]; usedOfflineJapanCalendar?: boolean }> {
+  if (country === "manual") return { dates: [] };
+  if (country === "ID") return { dates: Object.entries(indonesia).flatMap(([year, dates]) => dates.split(" ").map((date) => `${year}-${date}`)) };
   try {
     const response = await request(cabinetOfficeCsv, { cache: "no-store", signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("Calendar unavailable");
-    return parseJapanHolidayCsv(new Uint8Array(await response.arrayBuffer()));
+    return { dates: parseJapanHolidayCsv(new Uint8Array(await response.arrayBuffer())) };
   } catch {
-    throw new RangeError("Could not load Japan’s holiday calendar from the Cabinet Office. Check your server’s internet connection and try again.");
+    // Use the saved Cabinet Office dates for years already loaded. The snapshot fills in missing years.
+    const cachedYears = new Set(cachedJapanDates.map((date) => date.slice(0, 4)));
+    const dates = [...cachedJapanDates, ...includedJapanHolidays.filter((date) => !cachedYears.has(date.slice(0, 4)))].sort();
+    return { dates, usedOfflineJapanCalendar: true };
   }
 }
