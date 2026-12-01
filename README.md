@@ -1,98 +1,69 @@
 # Saku
 
-Saku is a self-hosted, single-user envelope budget with payday cycles, an account ledger, and personal lending and borrowing. It stores its data in `./data/budget.db`.
+Saku is a self-hosted personal envelope budget built around payday. Plan from one paycheck to the next, reconcile your accounts against bank statements, see what you can spend before upcoming bills, and track money you lend or borrow (utang).
 
-## Run locally
+- [Deploy on Windows, Linux, or Docker](docs/deployment.md)
+- [Move from Actual Budget, verify an import, or restore a backup](docs/migration-and-backups.md)
 
-Use Node.js 24 LTS.
+## Quick start
 
-```sh
-npm ci
-npm run dev
-```
-
-Open [Saku on localhost](http://localhost:3211). A new database starts empty. Run `npm run db:seed` against an empty database if you want sample accounts, budgets, and loans. Set `SAKU_DB_PATH` to use a different database file.
-
-The default payday is the 25th with no weekend shift, using the Asia/Tokyo time zone and whole yen. Change these under **Settings**. By default, changing payday adjusts the current cycle's end and future boundaries. Choose **All cycles, including past cycles** to rebuild all dates with the saved schedule. Reports then use the new date ranges and existing allocations stay attached to their pay cycles. Currency precision is locked once you record a monetary amount.
-
-Use **Appearance** beside the Saku logo to switch between System, Light and Dark.
-
-Use **Forecast** to compare a bank balance with today’s recorded and cleared balances. Future-dated ledger entries and scheduled cash activity project the selected account through the end of its current pay cycle. **Safe to spend before payday** uses the lowest projected cash balance. The what-if field shows the effect of extra spending and flags the first projected shortfall.
-
-Select one account in **Transactions** to see its running balance. Open **Reconcile** to enter a statement date and balance, match transactions, and save the check when the difference reaches zero.
-
-- **Forecast → Recurring schedule** supports weekly, monthly, and every-payday payments or income. Each occurrence affects your forecast until you record it or skip it. Pause a schedule to remove its unresolved occurrences from the projection.
-- **Transactions → Import statement** previews CSV, OFX and QFX files for one account at a time. CSV dates use `YYYY-MM-DD` with signed `Amount` or separate `Debit` and `Credit` columns. Optional `Payee`, `Memo` and `ID` columns help match and deduplicate entries. Review suggested matches before importing, and use the same file format for overlapping statements.
-- **Budget → Budget shortcuts** funds goals in envelope order up to Available to budget, or copies positive assignments from the previous cycle into unassigned envelopes.
-- **Settings → Budget backups** downloads a Saku JSON snapshot and can restore it on a compatible Saku version. Restoring replaces the current budget after preview and typed confirmation.
-- **Analytics → Pay cycle trends** compares the latest 3, 6 or 12 pay cycles through the selected cycle, using their actual dates.
-- **Settings → Pay cycles and currency** can shift a holiday payday to the previous or next business day. Japan loads the Cabinet Office’s public calendar and uses saved dates and the included 1955–2027 calendar if the feed is unavailable. Refresh Japan’s dates from Settings when new years are published. Indonesia includes 2026–2027 national holidays. Add employer or bank closures separately, including any Indonesian cuti bersama your employer observes. Saku applies the weekend rule first. Choose **All cycles, including past cycles** to apply the holiday calendar to past cycle boundaries. [Japan Cabinet Office](https://data.e-gov.go.jp/data/dataset/cao_20190522_0002/resource/d9ad35a5-6c9c-4127-bdbe-aa138fdffe42) · [Indonesia 2026](https://jdih.kemnaker.go.id/asset/data_puu/2025kb002.pdf) · [Indonesia 2027](https://data-jdih.menpan.go.id/dokumen/2026skb002.pdf)
-- Choose a JPY, IDR, USD, or EUR currency preset independently of the holiday calendar. The preset sets the symbol and decimal places for a new budget. Changing the symbol changes how the existing amounts are displayed. Currency precision stays locked once you enter amounts.
-
-For an account dedicated to one debt, use **Settings → Accounts → Track as Utang** and choose the contact and direction. Utang reads the balance and repayment history from the ledger. Negative account balances represent money borrowed, and positive balances represent money lent. Log a repayment from Utang to post the transfer between the dedicated account and the wallet or bank account that handled the payment.
-
-## Run directly on a home server
-
-Use Node.js 24 LTS. From the Saku checkout on the server, install the dependencies, build the standalone server, and start it in the foreground to verify it works.
+Install Node.js 24 LTS and Git, then start a local instance.
 
 ```sh
+git clone https://github.com/sleepisfun17/saku.git
+cd saku
 npm ci
-npm run deploy:build
-npm run deploy:start
+npm run dev -- --hostname 127.0.0.1
 ```
 
-The production launcher listens on `127.0.0.1:3211` and stores the database in `data/budget.db` under the checkout. To pick a different port or database location, create `.env.saku` in the checkout with `SAKU_PORT` or `SAKU_DB_PATH`. Relative database paths resolve from the checkout. Stop the foreground server with Ctrl+C before starting it under a service manager.
+Open [Saku on localhost:3211](http://localhost:3211). Saku starts with an empty SQLite database at `./data/budget.db`. To explore with sample data, run `npm run db:seed` against an empty database before entering or importing your own data. Set the `SAKU_DB_PATH` environment variable to give a test instance its own SQLite file.
 
-### Publish from `C:\DEV` to `C:\Apps` on Windows
+1. Open **Settings → Pay cycles and currency** to choose your payday, time zone, holiday calendar, and currency. The default is the 25th, Asia/Tokyo, whole yen, and no weekend shift. Set decimal precision before entering or importing money.
+2. Add accounts and opening balances, then create categories for your spending and savings. If you already use Actual Budget, start with the [migration guide](docs/migration-and-backups.md).
+3. Open **Budget** and assign money to your envelopes. Use **Forecast** to see how bills and other future entries affect a particular account before payday.
 
-Clone Saku into `C:\DEV\saku` and double-click `scripts\deploy-windows.bat`. On an existing checkout, run `git pull --ff-only` once to get the launchers.
+## Budget by payday
 
-| Launcher | Action |
+Each pay cycle starts on the effective payday and ends the day before the next one. A configured day beyond the end of a month clamps to its last day. Saku applies the weekend rule first, then any holiday adjustment. Japan and Indonesia have national holiday calendars. You can add employer or bank closures in Settings and select the currency independently. [Japan holiday source](https://data.e-gov.go.jp/data/dataset/cao_20190522_0002/resource/d9ad35a5-6c9c-4127-bdbe-aa138fdffe42) · [Indonesia 2026 holiday source](https://jdih.kemnaker.go.id/asset/data_puu/2025kb002.pdf) · [Indonesia 2027 holiday source](https://data-jdih.menpan.go.id/dokumen/2026skb002.pdf)
+
+Refresh Japan’s calendar from Settings when the Cabinet Office publishes new dates. Saku uses saved and bundled dates when the feed is unavailable. Add employer-specific closures such as Indonesian *cuti bersama* in Settings if they affect your payday.
+
+| Budget view | Use it to |
 | --- | --- |
-| `scripts\deploy-windows.bat` | Build and deploy the current checkout. |
-| `scripts\update-windows.bat` | Pull the latest changes, then build and deploy. |
-| `scripts\publish-windows.bat` | Publish an already-built runtime. |
-| `scripts\install-windows-task.bat` | Register the startup task for an already-built runtime. |
+| **Single cycle** | Assign funds and review category activity and balances for one pay cycle. |
+| **Multi-cycle** | Compare and edit assignments across 2–12 pay cycles. Choose the anchor cycle and whether the range starts, ends, or centers there. |
+| **Calendar month** | Compare a read-only calendar-month budget and its original Actual allocations with the corresponding pay cycle. |
+| **Multi-month** | Compare 2–12 calendar months and choose the anchor month and its position in the range. |
 
-The launchers open PowerShell 7 and keep the window open when double-clicked. They also accept the corresponding PowerShell script's arguments, such as `scripts\deploy-windows.bat -UseExistingBuild`.
+Select an **Activity** amount to open the transactions behind it. **Available to budget** is the on-budget account balance at the end of the selected period minus the closing envelope balances. Cycle and calendar views can show different values because they cover different dates. [Steps to reconcile an import](docs/migration-and-backups.md#verify-the-import)
 
-The script finds Node.js and its bundled npm even if the standard installation folder is missing from PATH. If it cannot find them, it downloads a checksum-verified Node.js 24 LTS ZIP into `C:\Apps\Saku\toolchain`. It then installs dependencies, builds and publishes Saku, and sets `SAKU_PORT=7140` if the published `.env.saku` has no port setting yet. On the first install, approve the Windows administrator prompt using the same account that launched the deploy. The task runs Saku with limited privileges. The script checks that the app responds before finishing. If publishing completed but startup registration failed, retry with `.\scripts\deploy-windows.ps1 -UseExistingBuild` to reuse the already-built runtime without reinstalling dependencies or rebuilding.
+Choose how each envelope handles leftovers at payday. Carry its balance forward, reset it to zero, or sweep a positive remainder into another category. Set funding goals or recurring bill due days per category. **Budget shortcuts** can fund goals from available money or copy positive assignments into unassigned envelopes from the previous cycle.
 
-The published database defaults to `C:\Apps\Saku\data\budget.db`. Restore your existing budget from a Saku backup after the first launch. For updates, use `scripts\update-windows.bat`. It builds before stopping the Saku task and preserves the published settings and database across updates.
+When changing your payday, Saku normally updates the current cycle’s end and future dates. Choose **All cycles, including past cycles** to rebuild the history too. Existing assignments stay attached to their pay cycles, and activity is recalculated using the new dates.
 
-Use `-Destination` for a different app folder or `-Port` for a different initial port. To use your own service manager, stop the existing Saku process, run the deploy script with `-PublishOnly`, then point your manager at `node C:\Apps\Saku\runtime\scripts\start-production.mjs`.
+## Manage accounts, cash flow, and debts
 
-### Start at boot
+| Workspace | What you can do |
+| --- | --- |
+| **Transactions** | Record inflows, expenses, transfers, and splits. Import CSV, OFX, or QFX statements, set payee rules, and reconcile an account against a statement date and balance. |
+| **Forecast** | Compare today’s recorded and cleared balances with the bank, then see the projected end-of-cycle balance and the lowest cash balance before payday. Future-dated transactions and scheduled entries count toward the projection. Use the what-if field to see when extra spending would cause a shortfall. |
+| **Recurring schedule** | Plan payments or income weekly, monthly, or each payday. An occurrence affects the forecast until you record or skip it. |
+| **Utang** | Track what each person owes you, what you owe, and partial or full repayments. Link a wallet transaction when money changes hands. For accounts dedicated to one debt, use **Settings → Accounts → Track as Utang** to derive the debt and repayment history from the ledger. |
+| **Analytics** | Review income, spending by category, and cash-flow trends across recent pay cycles. |
 
-- **Linux with systemd**. Run `bash scripts/install-linux-service.sh` as the account that owns the checkout. Run `loginctl enable-linger` for that user to start the service at boot and keep it running after logout. Use `systemctl --user status saku.service` to check it and `journalctl --user -u saku.service` for logs.
-- **Windows**. From PowerShell under the account that owns the checkout, run `./scripts/install-windows-task.ps1`. Use an elevated PowerShell session if Task Scheduler requires it. The task runs at startup with limited privileges under that account. Keep the checkout, Node executable, and database on a local disk accessible to the task. Check it with `Get-ScheduledTaskInfo -TaskName Saku`.
-- **Existing service manager**. Point it directly at `node /absolute/path/to/saku/scripts/start-production.mjs`. Use your installed Node executable and an account with write access to the database directory.
+Import statements one account at a time. CSV expects `YYYY-MM-DD` dates and a signed `Amount` column or separate `Debit` and `Credit` columns. Optional `Payee`, `Memo`, and `ID` columns help match entries and avoid duplicates. Review matches in the preview before importing.
 
-### Connect through Tailscale
+Use **Organize accounts** to group and reorder the account sidebar. The appearance control beside the Saku logo switches between System, Light, and Dark.
 
-With Tailscale running on the home server, check `tailscale serve status`. If the root HTTPS endpoint is available, run `tailscale serve --bg 3211`. If another app uses the root endpoint on port 443 and 8443 is free, use `tailscale serve --bg --https=8443 3211`. Use your configured `SAKU_PORT` in place of `3211` if you changed it. On your phone or desktop, connect to Tailscale and open the HTTPS URL printed by Serve. Restrict the endpoint to your account in the tailnet policy if you share the tailnet. [Tailscale Docker and local proxy guide](https://tailscale.com/docs/solutions/host-private-server-docker) · [Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
+## Self-hosting and backups
 
-To move an existing Saku budget, use **Settings → Budget backups** to download it from your current instance and restore it on the home server. Check the current cycle and main account balances before switching devices over to the new URL.
+Run Saku directly on Windows or Linux, or use Docker Compose. Saku is single-user and has no built-in sign-in. For access from another device, use a private, authenticated HTTPS endpoint such as Tailscale Serve. [Deployment guide](docs/deployment.md)
 
-For manual updates, download a backup, stop the service, pull the new code, then run `npm ci` and `npm run deploy:build` again. If you publish to a separate folder, run the publish script before starting the existing service. On Linux use `systemctl --user stop saku.service` and `systemctl --user start saku.service`. On Windows use `Stop-ScheduledTask -TaskName Saku` and `Start-ScheduledTask -TaskName Saku`.
+To install the production app on a phone or desktop, open it over HTTPS or localhost and use your browser’s install option. The installed app needs a connection to your Saku server.
 
-## Run with Docker
+Use **Settings → Budget backups → Download Saku backup** to save a portable snapshot. The same page can restore a snapshot when you move Saku or need to recover a budget. [Backup and restore guide](docs/migration-and-backups.md#back-up-or-move-saku)
 
-Create `./data` first, then run `docker compose up --build -d`. Compose binds to `127.0.0.1:3211` by default and keeps the database in the `./data` mount. Set `SAKU_PORT` to choose another host port. Set `SAKU_UID` and `SAKU_GID` to your host user's IDs if the bind mount is owned by a user other than `1000:1000`.
-
-For access from other devices, put Saku behind a private, authenticated HTTPS reverse proxy and preserve the request host. Saku assumes the person with network access is the budget owner. An HTTPS deployment or localhost supports browser installation. The standalone app requires a connection to the Saku server to read or change budget data.
-
-## Import an Actual Budget backup
-
-Set currency precision under **Settings** before entering or importing amounts. Then go to **Settings → Import Actual backup**, choose the exported ZIP, preview the affected rows, and commit the import. Actual amounts are stored in hundredths. Saku keeps them exact at two decimal places and rounds half away from zero when reducing precision. It distributes split rounding differences where possible while preserving linked transfer amounts. The preview reports unbalanced splits already present in the backup.
-
-Each source budget month maps to the Saku pay cycle for that month's scheduled payday. A weekend shift can place that payday in an adjacent month. Saku applies its own category rollover rules to those allocations. Re-imports add new source rows and preserve previously imported entries and any local edits to them.
-
-Use **Budget → Calendar month** to compare with Actual before replacing an import. This read-only view calculates budgeted amounts, spending, carryover, and balances as if payday were the first day of every month. It shows the stored imported amounts and the matching payday cycle’s activity and available amounts beside the monthly values.
-
-Actual allocations tied to income or missing categories are available under **Imported allocation references** on the import page. Saku keeps their original amounts and links them to pay cycles for reference. Only expense allocations fund envelopes. If an earlier version skipped these rows, preview and import the same ZIP again to recover them.
-
-## Development checks
+## Development
 
 ```sh
 npm test
@@ -100,4 +71,11 @@ npm run typecheck
 npm run build
 ```
 
-Generate new migrations with `npm run db:generate`. The app applies committed migrations when it opens the SQLite database.
+Saku uses Next.js App Router, TypeScript, and Tailwind CSS. Drizzle and `better-sqlite3` handle storage, TanStack Table powers the ledger, and Recharts renders analytics.
+
+- [`src/app`](src/app) contains pages and API routes.
+- [`src/domain`](src/domain) contains the payday, envelope, money, and import logic.
+- [`src/db`](src/db) contains the schema and database workflows. Run `npm run db:generate` after schema changes. Saku applies the [committed migrations](drizzle) when it opens the database.
+- [`scripts`](scripts) contains deployment and service launchers. Use `npm run deploy:build` to stage the standalone production runtime.
+
+Store money as integer minor units and anchor budgeting logic to payday cycles. Run Vitest and TypeScript checks after changing domain logic or the schema. [Project rules](AGENTS.md)
