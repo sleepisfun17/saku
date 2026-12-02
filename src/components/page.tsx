@@ -21,9 +21,9 @@ export function monthLabel(nominalMonth: string) {
     .format(new Date(`${nominalMonth}-01T00:00:00Z`));
 }
 
-export function CycleNavigation({ page, cycle, activeMonth, view, period = "cycle", cycleCount, cycleRange }: {
+export function CycleNavigation({ page, cycle, activeMonth, view, period = "cycle", cycleCount, cycleRange, navigation }: {
   page: string; cycle: { nominalMonth: string; startDate: string; endDate: string }; activeMonth: string; view?: string; period?: "cycle" | "month";
-  cycleCount?: string; cycleRange?: string;
+  cycleCount?: string; cycleRange?: string; navigation: { first: string; last: string };
 }) {
   const href = (month?: string) => {
     const parameters = new URLSearchParams();
@@ -33,13 +33,18 @@ export function CycleNavigation({ page, cycle, activeMonth, view, period = "cycl
     if (cycleRange) parameters.set("range", cycleRange);
     return parameters.size ? `${page}?${parameters}` : page;
   };
-  const link = (offset: number) => href(shiftMonth(cycle.nominalMonth, offset));
+  const neighbor = (offset: number, label: string, icon: ReactNode) => {
+    const month = shiftMonth(cycle.nominalMonth, offset);
+    return month >= navigation.first && month <= navigation.last
+      ? <Link className="icon-button" href={href(month)} aria-label={label} title={label}>{icon}</Link>
+      : <button type="button" className="icon-button" aria-label={label} disabled>{icon}</button>;
+  };
   const current = activeMonth === cycle.nominalMonth;
   return <div className="cycle-nav">
     <div className="cycle-controls">
-      <Link className="icon-button" href={link(-1)} aria-label={`Previous ${period}`} title={`Previous ${period}`}><ChevronLeft size={19} /></Link>
+      {neighbor(-1, `Previous ${period}`, <ChevronLeft size={19} />)}
       <span className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate)}</span>
-      <Link className="icon-button" href={link(1)} aria-label={`Next ${period}`} title={`Next ${period}`}><ChevronRight size={19} /></Link>
+      {neighbor(1, `Next ${period}`, <ChevronRight size={19} />)}
     </div>
     <Link className={`button ${current ? "subtle" : "secondary"}`} href={href()} aria-current={current ? "date" : undefined}>Current {period}</Link>
   </div>;

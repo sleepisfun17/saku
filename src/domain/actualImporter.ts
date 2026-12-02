@@ -265,16 +265,23 @@ export function parseActualZip(input: Buffer, decimals: number): ActualBackup {
   const files = (name: string) => entries.filter((entry) => !entry.isDirectory && entry.entryName.split("/").at(-1) === name);
   const [sqliteFiles, metadataFiles] = [files("db.sqlite"), files("metadata.json")];
   if (sqliteFiles.length !== 1 || metadataFiles.length !== 1) {
-    throw new Error("The ZIP must contain one db.sqlite and one metadata.json from Actual Budget.");
+    throw new RangeError("The ZIP must contain one db.sqlite and one metadata.json from Actual Budget.");
   }
   const [sqliteFile] = sqliteFiles;
   const [metadataFile] = metadataFiles;
+  if (!sqliteFile.header.size || !metadataFile.header.size) throw new RangeError("The backup ZIP contains an empty database or metadata file.");
   if (sqliteFile.header.size > 250 * 1024 * 1024 || metadataFile.header.size > 1024 * 1024) {
     throw new RangeError("The uncompressed files exceed the import size limit.");
   }
-  const metadata: unknown = JSON.parse(metadataFile.getData().toString("utf8"));
-  if (typeof metadata !== "object" || !metadata || Array.isArray(metadata)) throw new Error("Invalid Actual Budget metadata.");
-  const db = new Database(sqliteFile.getData());
+  const metadataBytes = metadataFile.getData();
+  if (metadataBytes.length !== metadataFile.header.size) throw new RangeError("The metadata file does not match its declared size.");
+  let metadata: unknown;
+  try { metadata = JSON.parse(metadataBytes.toString("utf8")); }
+  catch { throw new RangeError("Invalid Actual Budget metadata."); }
+  if (typeof metadata !== "object" || !metadata || Array.isArray(metadata)) throw new RangeError("Invalid Actual Budget metadata.");
+  const sqliteBytes = sqliteFile.getData();
+  if (sqliteBytes.length !== sqliteFile.header.size) throw new RangeError("The database file does not match its declared size.");
+  const db = new Database(sqliteBytes);
   try {
     db.pragma("query_only = ON");
     db.pragma("trusted_schema = OFF");

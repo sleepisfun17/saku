@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { assertDate, cycleForDate } from "../domain/cycleEngine";
+import { assertDate } from "../domain/cycleEngine";
 import { openUtang, repayUtang, type UtangDirection } from "../domain/utangEngine";
-import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
+import { ensureCycleDates, type BudgetDatabase } from ".";
 import { accounts, contacts, transactions, utangAccountLinks, utangPayments, utangRecords } from "./schema";
 
 type CashEntry = { accountId?: string; date: string; notes?: string };
@@ -15,8 +15,7 @@ function createCashEntry(database: BudgetDatabase, entry: CashEntry, amount: num
   if (db.select().from(utangAccountLinks).where(eq(utangAccountLinks.accountId, account.id)).get()) {
     throw new RangeError("Choose a wallet or bank account that tracks cash.");
   }
-  const month = cycleForDate(entry.date, readSettings(database)).nominalMonth;
-  ensureCycleMonths(database, month, month);
+  ensureCycleDates(database, entry.date);
   const id = randomUUID();
   db.insert(transactions).values({
     id, accountId: account.id, date: entry.date, amount, kind: "utang", notes: entry.notes,

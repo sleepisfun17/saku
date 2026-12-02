@@ -4,6 +4,7 @@ import { assertDate, cycleForDate, localDate, shiftMonth } from "../domain/cycle
 import type { ForecastEvent } from "../domain/cashForecast";
 import { minorUnits, sumMoney } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
+import { accountPickerGroups } from "./accountSidebar";
 import { saveLedgerEntry } from "./ledger";
 import { scheduledOccurrences } from "./recurrence";
 import { accounts, categories, payCycles, payees, plannedCashEntries, transactions } from "./schema";
@@ -13,10 +14,9 @@ export function accountForecast(database: BudgetDatabase, accountId?: string, da
   return sqlite.transaction(() => {
     const settings = readSettings(database);
     const today = assertDate(date ?? localDate(settings.timeZone));
-    const accountList = db.select({ id: accounts.id, name: accounts.name }).from(accounts).where(eq(accounts.closed, false))
-      .orderBy(accounts.sortOrder, accounts.name).all();
-    const account = accountList.find(({ id }) => id === accountId) ?? accountList[0];
-    if (!account) return { accountList, settings, forecast: null };
+    const accountGroups = accountPickerGroups(database);
+    const account = accountGroups.flatMap(({ accounts }) => accounts).find(({ id }) => id === accountId) ?? accountGroups[0]?.accounts[0];
+    if (!account) return { accountGroups, settings, forecast: null };
 
     let cycle = db.select().from(payCycles).where(and(lte(payCycles.startDate, today), gte(payCycles.endDate, today))).get();
     if (!cycle) {
@@ -53,7 +53,7 @@ export function accountForecast(database: BudgetDatabase, accountId?: string, da
     ];
     const categoryList = db.select({ id: categories.id, name: categories.name, isIncome: categories.isIncome }).from(categories)
       .where(eq(categories.hidden, false)).orderBy(categories.name).all();
-    return { accountList, settings, forecast: { account, cycle, today, balance, clearedBalance, events, plans, recurring, categoryList } };
+    return { accountGroups, settings, forecast: { account, cycle, today, balance, clearedBalance, events, plans, recurring, categoryList } };
   }).immediate();
 }
 

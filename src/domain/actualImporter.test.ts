@@ -2,13 +2,15 @@ import { eq } from "drizzle-orm";
 import Database from "better-sqlite3";
 import AdmZip from "adm-zip";
 import { describe, expect, it } from "vitest";
-import { openBudgetDatabase, readSettings } from "../db";
+import { ensureCycleMonths, openBudgetDatabase, readSettings } from "../db";
 import { commitActualImport, importedAllocationReferences, previewActualImport } from "../db/actualImport";
 import { exportBudgetBackup } from "../db/backup";
 import { budgetWorkspace, setAllocation } from "../db/budget";
+import { reconcileAccount } from "../db/reconciliation";
 import { previewActualRemoval, removeActualImport } from "../db/removeActualImport";
 import { accounts, actualAllocations, categories, categoryGroups, categoryRules, contacts, payCycles, payeeRules, payees,
   plannedCashEntries, statementMatches, transactions, utangAccountLinks } from "../db/schema";
+import { saveSettings } from "../db/settings";
 import { convertActualAmount, parseActualZip } from "./actualImporter";
 
 function backupFixture(extraSql = "", root = "") {
@@ -56,6 +58,30 @@ function backupFixture(extraSql = "", root = "") {
 }
 
 describe("Actual Budget ZIP import", () => {
+  it("covers a historical transaction before the first saved cycle without moving source allocations", () => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      const { db } = database;
+      const today = "2026-12-02";
+      const september = ensureCycleMonths(database, "2026-09", "2026-12").get("2026-09")!;
+      saveSettings(database, { ...readSettings(database), paydayDay: 10 }, today);
+      const backup = backupFixture(`
+        DELETE FROM transactions;
+        DELETE FROM zero_budgets;
+        INSERT INTO transactions VALUES ('backdated', 'checking', -3500, 20260915, 'store', 'food', 'historical', 0, 0, NULL, NULL, 0, 0, 0, 0);
+        INSERT INTO zero_budgets VALUES ('202609-food', 202609, 'food', 10000, 0);
+      `);
+      commitActualImport(database, backup);
+      expect(db.select().from(payCycles).where(eq(payCycles.id, september.id)).get()).toEqual(september);
+      expect(db.select().from(actualAllocations).where(eq(actualAllocations.externalId, "202609-food")).get())
+        .toMatchObject({ cycleId: september.id, amount: 100 });
+      const august = budgetWorkspace(database, "2026-08", today, { includeActivity: true });
+      expect(august).toMatchObject({ spent: 35, onBudgetBalance: -35, activityEntries: [{ id: "actual:backdated", amount: -35 }] });
+      const report = budgetWorkspace(database, "2026-09", today);
+      expect(report.rows.find(({ categoryId }) => categoryId === "actual:food")).toMatchObject({ available: 65, budgeted: 100 });
+    } finally { database.sqlite.close(); }
+  });
+
   it.each([[12345, 2, 12345], [12345, 0, 123], [12550, 0, 126], [-150, 0, -2], [-49, 0, 0], [1245, 1, 125]])(
     "converts %s cents with precision %s to %s", (amount, scale, result) => expect(convertActualAmount(amount, scale)).toBe(result),
   );
@@ -160,6 +186,22 @@ describe("Actual Budget ZIP import", () => {
     } finally {
       database.sqlite.close();
     }
+  });
+
+  it("rolls back a re-import that would change a saved reconciliation", () => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      commitActualImport(database, backupFixture());
+      reconcileAccount(database, { accountId: "actual:checking", date: "2025-02-26", balance: 99,
+        clearedIds: ["actual:open"] }, "2025-02-26");
+      const before = exportBudgetBackup(database);
+      const source = backupFixture(`
+        INSERT INTO transactions VALUES
+          ('earlier','checking',-100,20250224,'store','food','',0,0,NULL,NULL,0,1,1,0);
+      `);
+      expect(() => commitActualImport(database, source)).toThrow(/saved reconciliation/);
+      expect(exportBudgetBackup(database)).toBe(before);
+    } finally { database.sqlite.close(); }
   });
 
   it("restores monthly overspending settings on re-import and retains Saku payday rollover rules", () => {

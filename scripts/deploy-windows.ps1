@@ -96,7 +96,8 @@ if ($wasRunning) {
 
 try {
     if (Test-PortListening $effectivePort) { throw "Port $effectivePort already has a listener. Check it before publishing Saku." }
-    & (Join-Path $PSScriptRoot 'publish-windows.ps1') -Destination $target
+    $published = & (Join-Path $PSScriptRoot 'publish-windows.ps1') -Destination $target -PassThru
+    if ($published.Previous) { Write-Output "Previous runtime retained at '$($published.Previous)' pending startup verification." }
     if (-not $configuredPort) {
         Add-Content -LiteralPath $config -Value "`nSAKU_PORT=$effectivePort" -Encoding utf8
     }
@@ -125,6 +126,20 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
     try {
         $response = Invoke-WebRequest -Uri $url -TimeoutSec 2
         if ($response.StatusCode -eq 200 -and $response.Content -match '<title>[^<]*Saku') {
+            if ($published.Previous) {
+                try {
+                    $old = Get-Item -LiteralPath $published.Previous -Force
+                    $expected = Join-Path $published.Directory ".runtime-previous-$($published.Id)"
+                    $marker = Get-Content -Raw -LiteralPath (Join-Path $runtime '.saku-published')
+                    if ($marker -ceq $published.Id -and $old.PSIsContainer -and $old.FullName -ieq $expected -and
+                        $old.Parent.FullName -ieq $published.Directory -and
+                        -not $old.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+                        Remove-Item -LiteralPath $old.FullName -Recurse -Force
+                    }
+                } catch {
+                    Write-Warning "The previous runtime was retained at '$($published.Previous)'."
+                }
+            }
             Write-Output "Saku is running at $url."
             return
         }

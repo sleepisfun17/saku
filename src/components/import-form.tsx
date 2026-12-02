@@ -1,5 +1,7 @@
 "use client";
 
+import { readUploadResponse } from "./upload-response";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileUp } from "lucide-react";
@@ -31,8 +33,7 @@ export function ImportForm() {
         form.set("decimals", String(preview.currencyDecimals));
       }
       const response = await fetch("/api/import", { method: "POST", body: form });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "The backup could not be read.");
+      const data = await readUploadResponse(response, "The backup could not be read.");
       if (operation === "preview") { setPreview(data as Preview); setResult(null); }
       else { setResult(data as Result); router.refresh(); }
     } catch (failure) {

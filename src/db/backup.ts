@@ -1,5 +1,5 @@
-import { assertDate, holidayCountries, holidayRules } from "../domain/cycleEngine";
-import { readSettings, type BudgetDatabase } from ".";
+import { assertDate, holidayCountries, holidayRules, localDate, weekendRules } from "../domain/cycleEngine";
+import type { BudgetDatabase } from ".";
 
 export const backupSizeLimit = 128 * 1024 * 1024;
 const format = "saku-budget";
@@ -7,6 +7,11 @@ const version = 1;
 const identifier = (value: string) => `"${value.replaceAll('"', '""')}"`;
 type Cell = string | number | null;
 type Column = { name: string; type: string; notnull: number };
+const legacyColumns = new Map<string, Record<string, Cell>>([
+  ["cycle_settings", { holiday_country: "manual", public_holidays: "[]" }],
+  ["actual_allocations", { source_carryover: null }],
+  ["categories", { actual_rollover_through_cycle_id: null }],
+]);
 
 function schema({ sqlite }: BudgetDatabase) {
   const tables = sqlite.prepare("select name from sqlite_schema where type = 'table' and name not glob 'sqlite_*' and name <> '__drizzle_migrations' order by name")
@@ -22,6 +27,36 @@ export function exportBudgetBackup(database: BudgetDatabase) {
   })();
 }
 
+function validateSettings(row: Record<string, unknown>) {
+  if (row.id !== 1 || typeof row.payday_day !== "number" || !Number.isInteger(row.payday_day) ||
+    row.payday_day < 1 || row.payday_day > 31 || !weekendRules.some((rule) => rule === row.weekend_rule) ||
+    ![0, 1, 2].some((precision) => precision === row.currency_decimals)) {
+    throw new RangeError("The backup contains invalid pay cycle or currency settings.");
+  }
+  const invalidTimeZone = () => new RangeError("The backup contains an invalid time zone.");
+  if (typeof row.time_zone !== "string") throw invalidTimeZone();
+  try { localDate(row.time_zone); } catch { throw invalidTimeZone(); }
+
+  const invalidHolidays = () => new RangeError("The backup contains invalid holiday settings.");
+  if (typeof row.holidays !== "string" || typeof row.public_holidays !== "string" ||
+    !holidayRules.some((rule) => rule === row.holiday_rule) || !holidayCountries.some((country) => country === row.holiday_country)) {
+    throw invalidHolidays();
+  }
+  let holidays: unknown;
+  let publicHolidays: unknown;
+  try {
+    holidays = JSON.parse(row.holidays);
+    publicHolidays = JSON.parse(row.public_holidays);
+  } catch { throw invalidHolidays(); }
+  if (!Array.isArray(holidays) || !Array.isArray(publicHolidays) || (row.holiday_country === "manual") !== (publicHolidays.length === 0)) {
+    throw invalidHolidays();
+  }
+  for (const date of [...holidays, ...publicHolidays]) {
+    if (typeof date !== "string") throw invalidHolidays();
+    assertDate(date);
+  }
+}
+
 function readBackup(database: BudgetDatabase, source: string) {
   const invalid = () => new RangeError("The backup is invalid or belongs to an incompatible version of Saku.");
   let parsed: { format?: unknown; version?: unknown; tables?: Record<string, unknown> };
@@ -32,13 +67,15 @@ function readBackup(database: BudgetDatabase, source: string) {
   return layout.map(({ name, columns }) => {
     const rows = parsed.tables![name];
     if (!Array.isArray(rows)) throw invalid();
+    if (name === "cycle_settings" && rows.length !== 1) throw new RangeError("The backup must contain one budget settings row.");
+    const defaults = legacyColumns.get(name);
+    const legacyKeys = defaults ? Object.keys(defaults) : [];
     const values = rows.map((input: Record<string, unknown> | null) => {
       if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid();
-      const row = name === "cycle_settings" && Object.keys(input).length === columns.length - 2 &&
-        !Object.hasOwn(input, "holiday_country") && !Object.hasOwn(input, "public_holidays")
-        ? { ...input, holiday_country: "manual", public_holidays: "[]" } : input;
+      const row = defaults && Object.keys(input).length === columns.length - legacyKeys.length &&
+        legacyKeys.every((key) => !Object.hasOwn(input, key)) ? { ...input, ...defaults } : input;
       if (Object.keys(row).length !== columns.length) throw invalid();
-      return columns.map(({ name: key, type, notnull }) => {
+      const cells = columns.map(({ name: key, type, notnull }) => {
         if (!Object.hasOwn(row, key)) throw invalid();
         const value = row[key];
         if (value === null && !notnull) return value;
@@ -51,6 +88,8 @@ function readBackup(database: BudgetDatabase, source: string) {
         if (type === "REAL" && typeof value === "number" && Number.isFinite(value)) return value;
         throw invalid();
       });
+      if (name === "cycle_settings") validateSettings(row);
+      return cells;
     });
     return { name, columns: columns.map((column) => column.name), values };
   });
@@ -74,11 +113,5 @@ export function restoreBudgetBackup(database: BudgetDatabase, source: string) {
       for (const row of values) insert.run(...(row as Cell[]));
     }
     if ((sqlite.pragma("foreign_key_check") as unknown[]).length) throw new RangeError("The backup contains broken account, category, or transaction links.");
-    const settings = readSettings(database);
-    if (!Array.isArray(settings.holidays) || !Array.isArray(settings.publicHolidays) || !holidayRules.includes(settings.holidayRule) ||
-      !holidayCountries.includes(settings.holidayCountry) || (settings.holidayCountry === "manual") !== (settings.publicHolidays.length === 0)) {
-      throw new RangeError("The backup contains invalid holiday settings.");
-    }
-    [...settings.holidays, ...settings.publicHolidays].forEach(assertDate);
   }).immediate();
 }

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { ArrowDownCircle, CalendarCheck2, CalendarDays, CalendarRange, Columns3, Layers3, Wallet } from "lucide-react";
-import { budgetDatabase } from "@/db";
-import { budgetWorkspace, defaultComparisonCount, maxComparisonCount, type CycleAlignment } from "@/db/budget";
+import { defaultComparisonCount, maxComparisonCount, type CycleAlignment } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory, MultiCycleControls } from "@/components/budget-controls";
 import { BudgetActivityLink } from "@/components/budget-activity-link";
 import { CalendarBudget } from "@/components/calendar-budget";
 import { MultiCycleBudget } from "@/components/multi-cycle-budget";
 import { cycleLabel, CycleNavigation, EmptyState, monthLabel, PageHeader } from "@/components/page";
+import { budgetForPage, budgetMonth } from "./budget-query";
 
 const rollovers = { carry_over: "Carry over", reset_zero: "Reset", sweep_to_category: "Sweep" } as const;
 const comparisonCounts = Array.from({ length: maxComparisonCount - 1 }, (_, index) => String(index + 2));
@@ -20,12 +20,12 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const multiView = view === "multi" || view === "multi-calendar" ? view : undefined;
   const monthly = view === "calendar" || view === "multi-calendar";
   const budgetView = multiView ?? (monthly ? "calendar" : undefined);
-  const selectedMonth = typeof query === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(query) ? query : undefined;
+  const selectedMonth = budgetMonth(query);
   const cycleCount = comparisonCounts.find((count) => count === cycles);
   const comparisonCount = cycleCount ?? String(defaultComparisonCount);
   const cycleRange = comparisonRanges.find(({ value }) => value === range)?.value;
   const comparisonRange = cycleRange ?? "ending";
-  const budget = budgetWorkspace(budgetDatabase(), selectedMonth, undefined, {
+  const budget = budgetForPage(selectedMonth, {
     visibleCycleCount: multiView ? Number(comparisonCount) : 1, cycleAlignment: comparisonRange, includeCalendar: monthly,
   });
   const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
@@ -45,7 +45,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       actions={calendar ? undefined : <>{rows.length > 0 && <BudgetShortcuts cycleId={cycle.id} />}<BudgetCreation groups={groups} /></>} />
     <div className="budget-toolbar">
       <CycleNavigation page="/" cycle={calendar ?? cycle} activeMonth={calendar ? budget.today.slice(0, 7) : budget.currentMonth}
-        view={budgetView} period={monthly ? "month" : "cycle"} {...{ cycleCount, cycleRange }} />
+        view={budgetView} period={monthly ? "month" : "cycle"} navigation={budget.navigation} {...{ cycleCount, cycleRange }} />
       <nav className="budget-view-switch" aria-label="Budget view">
         <Link href={viewLink()} className="button" aria-current={!budgetView ? "page" : undefined}><CalendarDays size={16} /> Single cycle</Link>
         <Link href={viewLink("multi")} className="button" aria-current={budgetView === "multi" ? "page" : undefined}><Columns3 size={16} /> Multi-cycle</Link>

@@ -1,5 +1,7 @@
 "use client";
 
+import { readUploadResponse } from "./upload-response";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { previewActualRemoval } from "@/db/removeActualImport";
@@ -35,8 +37,7 @@ export function RemoveActualImport() {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ operation, token: preview?.token, confirmation }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "The removal could not be completed.");
+      const data = await readUploadResponse(response, "The removal could not be completed.");
       if (operation === "preview") setPreview(data as Preview);
       else {
         setPreview(undefined);

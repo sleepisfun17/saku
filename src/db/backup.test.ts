@@ -1,0 +1,77 @@
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { describe, expect, it } from "vitest";
+import { openBudgetDatabase, readSettings } from ".";
+import { exportBudgetBackup, previewBudgetBackup, restoreBudgetBackup } from "./backup";
+import * as schema from "./schema";
+
+function backupAtMigration(revision: number) {
+  const sqlite = new Database(":memory:");
+  try {
+    sqlite.pragma("foreign_keys = ON");
+    for (const { sql } of readMigrationFiles({ migrationsFolder: "drizzle" }).slice(0, revision + 1)) {
+      for (const statement of sql) sqlite.exec(statement);
+    }
+    sqlite.exec(`
+      insert into cycle_settings (id, time_zone, holidays) values (1, 'Asia/Tokyo', '["2026-12-25"]');
+      insert into pay_cycles (id, nominal_month, start_date, end_date) values (7, '2026-11', '2026-11-25', '2026-12-24');
+      insert into category_groups (id, name) values ('home', 'Home');
+      insert into categories (id, group_id, name) values ('food', 'home', 'Food');
+      insert into actual_allocations (external_id, cycle_id, category_id, amount) values ('a', 7, 'food', 4500);
+    `);
+    if (revision >= 8) {
+      sqlite.exec(`update cycle_settings set holiday_country = 'JP', public_holidays = '["2026-11-23"]'`);
+    }
+    if (revision >= 9) {
+      sqlite.exec("update categories set actual_rollover_through_cycle_id = 7; update actual_allocations set source_carryover = 1;");
+    }
+    return exportBudgetBackup({ sqlite, db: drizzle(sqlite, { schema }) });
+  } finally { sqlite.close(); }
+}
+
+describe("Saku v1 backup settings and historical layouts", () => {
+  it.each([7, 8, 9])("previews and restores a populated backup from migration %i", (revision) => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      const source = backupAtMigration(revision);
+      expect(JSON.parse(source)).toMatchObject({ format: "saku-budget", version: 1 });
+      expect(previewBudgetBackup(database, source)).toMatchObject({ categories: 1, actual_allocations: 1 });
+      restoreBudgetBackup(database, source);
+      expect(readSettings(database)).toMatchObject({ timeZone: "Asia/Tokyo", holidays: ["2026-12-25"],
+        holidayCountry: revision >= 8 ? "JP" : "manual", publicHolidays: revision >= 8 ? ["2026-11-23"] : [] });
+      expect(database.db.select().from(schema.categories).get()).toMatchObject({ id: "food",
+        actualRolloverThroughCycleId: revision >= 9 ? 7 : null });
+      expect(database.db.select().from(schema.actualAllocations).get()).toMatchObject({ cycleId: 7,
+        categoryId: "food", amount: 4500, sourceCarryover: revision >= 9 ? true : null });
+      expect(JSON.parse(exportBudgetBackup(database)).version).toBe(1);
+    } finally { database.sqlite.close(); }
+  });
+
+  it.each([
+    ["invalid time zone", { time_zone: "Unknown/Nowhere" }, /time zone/],
+    ["invalid holiday data", { holidays: "[42]" }, /holiday settings/],
+    ["invalid payday", { payday_day: 32 }, /pay cycle/],
+  ] as const)("rejects %s in preview and before replacing data", (_, settings, message) => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      database.db.insert(schema.accounts).values({ id: "original", name: "Original", type: "cash" }).run();
+      const baseline = exportBudgetBackup(database);
+      const backup = JSON.parse(backupAtMigration(9));
+      Object.assign(backup.tables.cycle_settings[0], settings);
+      const source = JSON.stringify(backup);
+      expect(() => previewBudgetBackup(database, source)).toThrow(message);
+      expect(() => restoreBudgetBackup(database, source)).toThrow(message);
+      expect(exportBudgetBackup(database)).toBe(baseline);
+    } finally { database.sqlite.close(); }
+  });
+
+  it("rejects a missing settings row in preview", () => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      const backup = JSON.parse(exportBudgetBackup(database));
+      backup.tables.cycle_settings = [];
+      expect(() => previewBudgetBackup(database, JSON.stringify(backup))).toThrow(/one budget settings row/);
+    } finally { database.sqlite.close(); }
+  });
+});

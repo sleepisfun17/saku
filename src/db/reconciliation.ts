@@ -1,4 +1,4 @@
-import { eq, and, isNull, lte, max, or } from "drizzle-orm";
+import { eq, and, gte, isNull, lte, max, ne, or } from "drizzle-orm";
 import { assertDate, localDate } from "../domain/cycleEngine";
 import { statementBalance } from "../domain/ledgerBalance";
 import { minorUnits } from "../domain/money";
@@ -9,6 +9,23 @@ export function lastReconciledDates({ db }: BudgetDatabase) {
   const rows = db.select({ accountId: accountReconciliations.accountId, date: max(accountReconciliations.statementDate) })
     .from(accountReconciliations).groupBy(accountReconciliations.accountId).all();
   return Object.fromEntries(rows.map(({ accountId, date }) => [accountId, date]));
+}
+
+type ReconciliationEntry = Pick<typeof transactions.$inferSelect, "accountId" | "date" | "status">;
+
+export function assertReconciliationsUnaffected({ db }: BudgetDatabase, entries: readonly ReconciliationEntry[], statementBeingSaved?: string) {
+  const earliestByAccount = new Map<string, string>();
+  for (const { accountId, date, status } of entries) {
+    if (status !== "reconciled") continue;
+    const earliest = earliestByAccount.get(accountId);
+    if (!earliest || date < earliest) earliestByAccount.set(accountId, date);
+  }
+  for (const [accountId, date] of earliestByAccount) {
+    const affected = db.select({ date: accountReconciliations.statementDate }).from(accountReconciliations)
+      .where(and(eq(accountReconciliations.accountId, accountId), gte(accountReconciliations.statementDate, date),
+        statementBeingSaved === undefined ? undefined : ne(accountReconciliations.statementDate, statementBeingSaved))).get();
+    if (affected) throw new RangeError(`This change would affect the saved reconciliation through ${affected.date}.`);
+  }
 }
 
 export function reconcileAccount(database: BudgetDatabase, input: {
@@ -33,6 +50,8 @@ export function reconcileAccount(database: BudgetDatabase, input: {
       || (status === "cleared" && !unchecked.has(id) && !checked.has(id)));
     if (changed) throw new RangeError("Some transactions changed. Reopen reconciliation and check them again.");
     if (statementBalance(entries, date, checked) !== balance) throw new RangeError("The cleared total must match the statement balance.");
+    const newlyReconciled = entries.filter(({ id, status }) => checked.has(id) && status !== "reconciled");
+    assertReconciliationsUnaffected(database, newlyReconciled.map((entry) => ({ ...entry, status: "reconciled" })), date);
 
     for (const entry of entries) {
       if (entry.status === "reconciled") continue;

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { assertDate, cycleForDate } from "../domain/cycleEngine";
+import { eq, isNull } from "drizzle-orm";
+import { assertDate } from "../domain/cycleEngine";
 import { minorUnits, sumMoney } from "../domain/money";
-import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
-import { accounts, categories, payeeRules, payees, transactionStatuses, transactions } from "./schema";
+import { ensureCycleDates, type BudgetDatabase } from ".";
+import { assertReconciliationsUnaffected } from "./reconciliation";
+import { accounts, categories, payeeRules, payees, statementMatches, transactionStatuses, transactions } from "./schema";
 
 type Status = (typeof transactionStatuses)[number];
 type Split = { amount: number; categoryId: string | null; notes: string };
@@ -11,6 +12,18 @@ type EntryInput = {
   id?: string; accountId: string; date: string; amount: number; payeeName?: string; categoryId?: string | null;
   notes: string; status: Status; transferAccountId?: string; splits?: Split[];
 };
+type AccountingFields = Pick<typeof transactions.$inferSelect, "accountId" | "date" | "amount" | "status">;
+
+function assertLedgerChangeAllowed(database: BudgetDatabase, previous: (AccountingFields & { id: string }) | undefined, next: AccountingFields) {
+  const identityChanged = !previous || previous.accountId !== next.accountId || previous.date !== next.date || previous.amount !== next.amount;
+  if (previous && identityChanged && database.db.select({ id: statementMatches.transactionId }).from(statementMatches)
+    .where(eq(statementMatches.transactionId, previous.id)).get()) {
+    throw new RangeError("This transaction is matched to a bank statement. You can edit its notes or category.");
+  }
+  if (identityChanged || previous?.status !== next.status) {
+    assertReconciliationsUnaffected(database, previous ? [previous, next] : [next]);
+  }
+}
 
 function regularPayee({ db }: BudgetDatabase, name?: string) {
   const label = name?.trim();
@@ -20,6 +33,20 @@ function regularPayee({ db }: BudgetDatabase, name?: string) {
   const id = randomUUID();
   db.insert(payees).values({ id, name: label }).run();
   return id;
+}
+
+export function createLedgerAccount(database: BudgetDatabase, account: Pick<typeof accounts.$inferInsert, "name" | "type" | "onBudget">,
+  opening?: { date: string; amount: number }) {
+  const { db, sqlite } = database;
+  return sqlite.transaction(() => {
+    const id = randomUUID();
+    db.insert(accounts).values({ ...account, id }).run();
+    if (opening && minorUnits(opening.amount) !== 0) {
+      ensureCycleDates(database, opening.date);
+      db.insert(transactions).values({ ...opening, id: randomUUID(), accountId: id, kind: "opening_balance" }).run();
+    }
+    return id;
+  }).immediate();
 }
 
 export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
@@ -41,9 +68,11 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
       throw new RangeError("Choose a different open destination account.");
     }
     if (input.transferAccountId && input.splits?.length) throw new RangeError("Choose transfers or split categories for this entry.");
-    const settings = readSettings(database);
-    const cycle = cycleForDate(input.date, settings);
-    ensureCycleMonths(database, cycle.nominalMonth, cycle.nominalMonth);
+    if (previous?.kind === "opening_balance" && (target || input.splits?.length)) {
+      throw new RangeError("An opening balance must stay a single account entry.");
+    }
+    assertLedgerChangeAllowed(database, previous, input);
+    ensureCycleDates(database, input.date);
     const id = previous?.id ?? randomUUID();
     const patch = { date: input.date, notes: input.notes, status: input.status };
 
@@ -60,12 +89,17 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
     if (target) {
       if (!input.amount) throw new RangeError("Enter a nonzero transfer amount.");
       const linkedId = counterpart?.id ?? randomUUID();
-      for (const child of children) db.delete(transactions).where(eq(transactions.id, child.id)).run();
+      const originalBudgetSide = accountList.find(({ id }) => id === previous?.accountId)?.onBudget ? previous : counterpart;
+      const categoryId = input.categoryId === undefined ? originalBudgetSide?.categoryId ?? null : input.categoryId;
       const primary = { ...patch, id, accountId: account.id, amount: input.amount, kind: "transfer" as const,
-        categoryId: account.onBudget && !target.onBudget ? input.categoryId ?? null : null, payeeId: null, isSplitParent: false };
+        categoryId: account.onBudget && !target.onBudget ? categoryId : null,
+        payeeId: null, isSplitParent: false };
       const linked = { ...patch, id: linkedId, accountId: target.id, amount: -input.amount, kind: "transfer" as const,
-        categoryId: target.onBudget && !account.onBudget ? counterpart?.categoryId ?? null : null, payeeId: null, transferTransactionId: id,
+        categoryId: target.onBudget && !account.onBudget ? categoryId : null,
+        payeeId: null, transferTransactionId: id,
         status: counterpart?.status ?? input.status };
+      assertLedgerChangeAllowed(database, counterpart, linked);
+      for (const child of children) db.delete(transactions).where(eq(transactions.id, child.id)).run();
       db.insert(transactions).values(primary).onConflictDoUpdate({ target: transactions.id, set: primary }).run();
       db.insert(transactions).values(linked).onConflictDoUpdate({ target: transactions.id, set: linked }).run();
       db.update(transactions).set({ transferTransactionId: linkedId }).where(eq(transactions.id, id)).run();
@@ -92,11 +126,21 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
   }).immediate();
 }
 
-export function ledgerWorkspace({ db }: BudgetDatabase) {
+export function ledgerAccounts({ db }: BudgetDatabase, roots?: Pick<typeof transactions.$inferSelect, "accountId" | "amount">[]) {
   const accountList = db.select().from(accounts).orderBy(accounts.sortOrder, accounts.name).all();
-  const entries = db.select().from(transactions).orderBy(transactions.date, transactions.id).all();
+  const amounts = roots ?? db.select({ accountId: transactions.accountId, amount: transactions.amount }).from(transactions)
+    .where(isNull(transactions.parentTransactionId)).orderBy(transactions.date, transactions.id).all();
   const balances = new Map<string, number>();
-  for (const row of entries) if (!row.parentTransactionId) balances.set(row.accountId, sumMoney([balances.get(row.accountId) ?? 0, row.amount]));
-  return { accounts: accountList.map((account) => ({ ...account, balance: balances.get(account.id) ?? 0 })),
-    entries, payees: db.select().from(payees).orderBy(payees.name).all(), categories: db.select().from(categories).orderBy(categories.name).all() };
+  for (const { accountId, amount } of amounts) balances.set(accountId, sumMoney([balances.get(accountId) ?? 0, amount]));
+  return accountList.map((account) => ({ ...account, balance: balances.get(account.id) ?? 0 }));
+}
+
+export function ledgerPayeesAndCategories({ db }: BudgetDatabase) {
+  return { payees: db.select().from(payees).orderBy(payees.name).all(), categories: db.select().from(categories).orderBy(categories.name).all() };
+}
+
+export function ledgerWorkspace(database: BudgetDatabase) {
+  const entries = database.db.select().from(transactions).orderBy(transactions.date, transactions.id).all();
+  return { accounts: ledgerAccounts(database, entries.filter(({ parentTransactionId }) => !parentTransactionId)), entries,
+    ...ledgerPayeesAndCategories(database) };
 }

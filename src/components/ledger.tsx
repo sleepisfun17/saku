@@ -5,19 +5,21 @@ import { Fragment, useMemo, useState } from "react";
 import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, ListFilter, Plus, Search, X } from "lucide-react";
 import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
 import type { ledgerWorkspace } from "@/db/ledger";
+import type { AccountPickerGroup } from "@/db/accountSidebar";
 import { runningLedgerBalance } from "@/domain/ledgerBalance";
 import { formatMoney } from "@/domain/money";
 import { ActionForm, Field } from "./forms";
 import { dayLabel, EmptyState } from "./page";
 import { ReconcileAccount } from "./reconcile-account";
+import { AccountOptions } from "./account-options";
 
 type LedgerData = ReturnType<typeof ledgerWorkspace>;
 type Entry = LedgerData["entries"][number];
 type LedgerRow = Entry & { accountName: string; payeeName: string; categoryName: string };
 const statuses = { uncleared: "Uncleared", cleared: "Cleared", reconciled: "Reconciled" };
 
-function EntryEditor({ data, entry, accountId, today, decimals, close }: {
-  data: LedgerData; entry?: Entry; accountId?: string; today: string; decimals: number; close: () => void;
+function EntryEditor({ data, accountGroups, entry, accountId, today, decimals, close }: {
+  data: LedgerData; accountGroups: AccountPickerGroup[]; entry?: Entry; accountId?: string; today: string; decimals: number; close: () => void;
 }) {
   const children = data.entries.filter(({ parentTransactionId }) => parentTransactionId === entry?.id);
   const linked = entry?.transferTransactionId ? data.entries.find(({ id }) => id === entry.transferTransactionId) : undefined;
@@ -25,7 +27,12 @@ function EntryEditor({ data, entry, accountId, today, decimals, close }: {
   const protectedSplit = Boolean(linked?.parentTransactionId || children.some(({ kind }) => kind === "transfer"));
   const [mode, setMode] = useState(entry?.kind === "transfer" ? "transfer" : children.length ? "split" : "regular");
   const [splits, setSplits] = useState(children.length ? children.map((child, index) => ({ id: index, child })) : [{ id: 0 }, { id: 1 }] as { id: number; child?: Entry }[]);
-  const [selectedAccount, setSelectedAccount] = useState(entry?.accountId ?? accountId ?? data.accounts.find(({ closed }) => !closed)?.id ?? "");
+  const [selectedAccount, setSelectedAccount] = useState(() => {
+    if (entry) return entry.accountId;
+    const open = accountGroups.flatMap(({ accounts }) => accounts).filter(({ closed }) => !closed);
+    return open.find(({ id }) => id === accountId)?.id ?? open[0]?.id ?? "";
+  });
+  const transferCategory = data.accounts.find(({ id }) => id === entry?.accountId)?.onBudget ? entry?.categoryId : linked?.categoryId;
   const amountText = (value?: number) => value === undefined ? "" : formatMoney(value, "", decimals, false);
   const categoryOptions = data.categories.map(({ id, name }) => <option value={id} key={id}>{name}</option>);
   return <div className="entry-editor">
@@ -40,19 +47,19 @@ function EntryEditor({ data, entry, accountId, today, decimals, close }: {
         <div className="form-grid ledger-entry-fields">
           <Field label="Date"><input name="date" type="date" defaultValue={entry?.date ?? today} required /></Field>
           <Field label="Account"><select name="accountId" value={selectedAccount} required onChange={(event) => setSelectedAccount(event.target.value)}>
-            {data.accounts.filter(({ id, closed }) => !closed || entry?.accountId === id).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            <AccountOptions groups={accountGroups} include={({ id, closed }) => !closed || entry?.accountId === id} />
           </select></Field>
-          <Field label="Type"><select value={mode} onChange={(event) => setMode(event.target.value)} disabled={entry?.kind === "transfer"}>
+          <Field label="Type"><select value={mode} onChange={(event) => setMode(event.target.value)} disabled={entry?.kind === "transfer" || entry?.kind === "opening_balance"}>
             <option value="regular">Regular</option><option value="split">Split</option><option value="transfer">Transfer</option>
           </select></Field>
           <Field label="Amount" hint="Use a minus sign for money out."><input name="amount" inputMode="decimal" defaultValue={amountText(entry?.amount)} required /></Field>
         </div>
         {mode === "transfer" ? <div className="form-grid">
           <Field label="Other account"><select name="transferAccountId" defaultValue={linked?.accountId ?? storedPayee?.transferAccountId ?? ""} required>
-            <option value="">Choose an account</option>{data.accounts.filter(({ id, closed }) => id !== selectedAccount && (!closed || id === linked?.accountId))
-              .map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            <option value="">Choose an account</option>
+            <AccountOptions groups={accountGroups} include={({ id, closed }) => id !== selectedAccount && (!closed || id === linked?.accountId)} />
           </select></Field>
-          <Field label="Category for an off-budget transfer"><select name="categoryId" defaultValue={entry?.categoryId ?? ""}>
+          <Field label="Category for an off-budget transfer"><select name="categoryId" defaultValue={transferCategory ?? ""}>
             <option value="">Uncategorized</option>{categoryOptions}</select></Field>
         </div> : <div className="form-grid">
           <Field label="Payee"><input name="payeeName" list="ledger-payees" defaultValue={storedPayee?.name ?? ""} />
@@ -83,8 +90,9 @@ function EntryEditor({ data, entry, accountId, today, decimals, close }: {
   </div>;
 }
 
-export function Ledger({ data, initialAccount, today, symbol, decimals, reconciledDates }: {
-  data: LedgerData; initialAccount?: string; today: string; symbol: string; decimals: number; reconciledDates: Record<string, string | null>;
+export function Ledger({ data, accountGroups, initialAccount, today, symbol, decimals, reconciledDates }: {
+  data: LedgerData; accountGroups: AccountPickerGroup[]; initialAccount?: string; today: string; symbol: string; decimals: number;
+  reconciledDates: Record<string, string | null>;
 }) {
   const [accountId, setAccountId] = useState(initialAccount ?? "");
   const [status, setStatus] = useState("");
@@ -151,12 +159,12 @@ export function Ledger({ data, initialAccount, today, symbol, decimals, reconcil
         entries={accountRows.map((entry) => ({ ...entry, label: entry.payeeName || entry.notes || "Transaction" }))} />}
       <button type="button" className="button primary" disabled={!data.accounts.some(({ closed }) => !closed)} onClick={() => setEditing(editing === "new" ? null : "new")}><Plus size={17} /> Transaction</button>
       </div></header>
-    {editing === "new" && <EntryEditor {...{ data, today, decimals }} accountId={accountId || undefined} close={() => setEditing(null)} />}
+    {editing === "new" && <EntryEditor {...{ data, accountGroups, today, decimals }} accountId={accountId || undefined} close={() => setEditing(null)} />}
     <div className="ledger-toolbar">
       <label className="search-box"><Search size={17} /><input aria-label="Search transactions" placeholder="Search transactions" value={filter}
         onChange={(event) => { setFilter(event.target.value); setPage(0); }} /></label>
       <label className="input-with-icon"><ListFilter size={16} /><select aria-label="Filter by account" value={accountId} onChange={(event) => { setAccountId(event.target.value); setPage(0); }}>
-        <option value="">All accounts</option>{data.accounts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        <option value="">All accounts</option><AccountOptions groups={accountGroups} />
       </select></label>
       <select aria-label="Filter by status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(0); }}>
         <option value="">All statuses</option>{Object.entries(statuses).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
@@ -175,7 +183,9 @@ export function Ledger({ data, initialAccount, today, symbol, decimals, reconcil
           <td>{data.categories.find(({ id }) => id === child.categoryId)?.name ?? "Uncategorized"}</td>
           <td className="number">{formatMoney(child.amount, symbol, decimals)}</td><td colSpan={selected ? 3 : 2} />
         </tr>)}
-        {editing === row.id && <tr><td colSpan={columns.length} className="editor-cell"><EntryEditor {...{ data, today, decimals }} entry={row.original} close={() => setEditing(null)} /></td></tr>}
+        {editing === row.id && <tr><td colSpan={columns.length} className="editor-cell">
+          <EntryEditor {...{ data, accountGroups, today, decimals }} entry={row.original} close={() => setEditing(null)} />
+        </td></tr>}
       </Fragment>)}</tbody>
     </table></div>}
     {renderedRows.length > pageSize && <div className="pagination"><span>{currentPage * pageSize + 1}–{Math.min(renderedRows.length, (currentPage + 1) * pageSize)} of {renderedRows.length}</span>

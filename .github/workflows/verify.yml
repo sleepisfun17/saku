@@ -1,0 +1,43 @@
+name: Verify Saku
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      SAKU_DB_PATH: ':memory:'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run deploy:build
+      - run: node scripts/smoke-production.mjs
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: docker build -t saku-smoke .
+      - name: Smoke-test Docker image
+        run: |
+          container=$(docker run -d -p 127.0.0.1::3211 saku-smoke)
+          trap 'docker logs "$container"; docker rm -f "$container"' EXIT
+          address=$(docker port "$container" 3211/tcp)
+          node scripts/smoke-production.mjs "http://$address"

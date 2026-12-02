@@ -4,6 +4,8 @@
 
 Saku runs directly on Windows or Linux and also ships with Docker Compose. The direct production launcher listens on loopback. Saku has no built-in sign-in and gives anyone who can reach it full access to the budget. Keep its port private and use an authenticated HTTPS proxy to reach it from other devices.
 
+The `npm run dev` and `npm run start` commands also listen on `127.0.0.1` by default. To bind either command to a specific private interface, append `-- --hostname <private-address>`. Use `npm run deploy:start` for the standalone production runtime.
+
 | Setup | Default local URL | Default database |
 | --- | --- | --- |
 | Windows deploy scripts | `http://127.0.0.1:7140` | `C:\Apps\Saku\data\budget.db` |
@@ -43,6 +45,8 @@ Set-Location C:\DEV\saku
 ```
 
 The script builds before stopping the managed task. The database and `.env.saku` live outside the published runtime and persist across updates. If the checkout predates the batch launchers, run `git pull --ff-only` once to get them.
+
+The updater retains the previous runtime until the replacement passes its startup check. If startup fails, the script prints the retained runtime path. Check database compatibility before restarting an older runtime, since the replacement may already have migrated the database. Keep the pre-update backup available for recovery.
 
 ### Diagnose a Windows startup error
 

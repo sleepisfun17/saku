@@ -5,12 +5,14 @@ import { Plus } from "lucide-react";
 import { formatMoney } from "@/domain/money";
 import type { UtangDirection } from "@/domain/utangEngine";
 import { ActionForm, Field, FormModal } from "./forms";
+import type { AccountPickerGroup } from "@/db/accountSidebar";
+import { AccountOptions } from "./account-options";
 
 type Option = { id: string; name: string };
 
-function AccountField({ accounts, accountId, required = false }: { accounts: Option[]; accountId?: string; required?: boolean }) {
+function AccountField({ accountGroups, accountId, required = false }: { accountGroups: AccountPickerGroup[]; accountId?: string; required?: boolean }) {
   return <Field label={required ? "Payment account" : "Ledger account"}><select name="accountId" required={required} defaultValue={accountId ?? ""}>
-    <option value="">{required ? "Choose a wallet or bank account" : "Track as a loan only"}</option>{accounts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    <option value="">{required ? "Choose a wallet or bank account" : "Track as a loan only"}</option><AccountOptions groups={accountGroups} />
   </select></Field>;
 }
 
@@ -27,20 +29,20 @@ function DirectionField({ initial = "lent" }: { initial?: UtangDirection }) {
   return <Field label="Direction"><select name="direction" defaultValue={initial}><option value="lent">I lent money</option><option value="borrowed">I borrowed money</option></select></Field>;
 }
 
-function LoanFields({ today, accounts, contacts }: { today: string; accounts: Option[]; contacts: Option[] }) {
+function LoanFields({ today, accountGroups, contacts }: { today: string; accountGroups: AccountPickerGroup[]; contacts: Option[] }) {
   return <>
     <div className="form-grid"><DirectionField /><ContactFields contacts={contacts} /></div>
     <div className="form-grid"><Field label="Loan title"><input name="title" required /></Field>
       <Field label="Principal"><input name="amount" inputMode="decimal" required /></Field></div>
     <div className="form-grid"><Field label="Loan date"><input name="date" type="date" defaultValue={today} required /></Field>
       <Field label="Due date"><input name="dueDate" type="date" /></Field></div>
-    <AccountField accounts={accounts} />
+    <AccountField accountGroups={accountGroups} />
     <Field label="Notes"><textarea name="notes" rows={2} /></Field>
   </>;
 }
 
 export function TrackAccount({ account, contacts, linked, symbol, decimals }: {
-  account: Option & { balance: number }; contacts: Option[]; symbol: string; decimals: number;
+  account: Option & { balance: number; onBudget: boolean }; contacts: Option[]; symbol: string; decimals: number;
   linked?: { contactId: string; direction: UtangDirection; dueDate: string | null };
 }) {
   const title = linked ? "Edit Utang link" : "Track as Utang";
@@ -50,6 +52,9 @@ export function TrackAccount({ account, contacts, linked, symbol, decimals }: {
         <input type="hidden" name="accountId" value={account.id} />
         <p><strong>{account.name}</strong> <span className="number muted">{formatMoney(account.balance, symbol, decimals)}</span></p>
         <p className="muted">Use a dedicated account for one debt. Its ledger sets the amount owed and supplies repayment history.</p>
+        <p className="muted">{account.onBudget
+          ? "This account’s balance will still count toward envelope funds. To keep a debt separate, create an off-budget account and link that account."
+          : "This account’s balance stays outside envelope funds. You can still forecast it while the account is open."}</p>
         <div className="form-grid"><DirectionField initial={linked?.direction ?? (account.balance < 0 ? "borrowed" : "lent")} />
           <ContactFields contacts={contacts} initial={linked?.contactId} /></div>
         <Field label="Due date"><input name="dueDate" type="date" defaultValue={linked?.dueDate ?? ""} /></Field>
@@ -62,14 +67,15 @@ export function TrackAccount({ account, contacts, linked, symbol, decimals }: {
   </FormModal>;
 }
 
-export function NewLoan({ today, accounts, contacts }: { today: string; accounts: Option[]; contacts: Option[] }) {
+export function NewLoan({ today, accountGroups, contacts }: { today: string; accountGroups: AccountPickerGroup[]; contacts: Option[] }) {
   return <FormModal className="button primary" title="New loan" trigger={<><Plus size={17} /> New loan</>}>
-    {(close) => <ActionForm operation="loan" label="Create loan" onSuccess={close}><LoanFields {...{ today, accounts, contacts }} /></ActionForm>}
+    {(close) => <ActionForm operation="loan" label="Create loan" onSuccess={close}><LoanFields {...{ today, accountGroups, contacts }} /></ActionForm>}
   </FormModal>;
 }
 
-export function Repayment({ id, title, today, accounts, accountId, remaining, decimals, settle = false, trackedAccount = false }: {
-  id: string; title: string; today: string; accounts: Option[]; accountId?: string; remaining: number; decimals: number; settle?: boolean; trackedAccount?: boolean;
+export function Repayment({ id, title, today, accountGroups, accountId, remaining, decimals, settle = false, trackedAccount = false }: {
+  id: string; title: string; today: string; accountGroups: AccountPickerGroup[]; accountId?: string; remaining: number; decimals: number;
+  settle?: boolean; trackedAccount?: boolean;
 }) {
   const heading = settle ? "Settle loan" : "Log repayment";
   return <FormModal className={`button ${settle ? "subtle" : "secondary"}`} title={heading} trigger={heading} aria-label={`${heading} for ${title}`}>
@@ -79,7 +85,7 @@ export function Repayment({ id, title, today, accounts, accountId, remaining, de
       <div className="form-grid"><Field label="Amount"><input name="amount" inputMode="decimal" required readOnly={settle}
         defaultValue={settle ? formatMoney(remaining, "", decimals, false) : ""} /></Field>
         <Field label="Payment date"><input name="date" type="date" required defaultValue={today} /></Field></div>
-      <AccountField accounts={accounts} accountId={accountId} required={trackedAccount} />
+      <AccountField accountGroups={accountGroups} accountId={accountId} required={trackedAccount} />
       <Field label="Notes"><input name="notes" /></Field>
     </ActionForm>}
   </FormModal>;

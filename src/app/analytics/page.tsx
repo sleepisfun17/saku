@@ -1,19 +1,17 @@
 import Link from "next/link";
 import { ArrowDownCircle, ArrowUpCircle, Wallet } from "lucide-react";
-import { budgetDatabase } from "@/db";
-import { budgetWorkspace } from "@/db/budget";
 import { shiftDate } from "@/domain/cycleEngine";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { CashChart } from "@/components/cash-chart";
 import { cycleLabel, CycleNavigation, EmptyState, PageHeader } from "@/components/page";
+import { budgetForPage, budgetMonth } from "../budget-query";
 
 export const metadata = { title: "Analytics" };
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ cycle?: string; view?: string }> }) {
   const { cycle: query, view } = await searchParams;
   const periods = ["3", "6", "12"].find((value) => view === value) ?? "6";
-  const budget = budgetWorkspace(budgetDatabase(), typeof query === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(query) ? query : undefined,
-    undefined, { historyLength: Number(periods) });
+  const budget = budgetForPage(budgetMonth(query), { historyLength: Number(periods) });
   const { cycle, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   const daily = new Map(budget.daily.map((entry) => [entry.date, entry]));
@@ -27,7 +25,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const history = budget.history.slice(-Number(periods));
   return <>
     <PageHeader title="Analytics" description="See where money came from and where it went in this pay cycle." />
-    <CycleNavigation page="/analytics" cycle={cycle} activeMonth={budget.currentMonth} view={periods} />
+    <CycleNavigation page="/analytics" cycle={cycle} activeMonth={budget.currentMonth} view={periods} navigation={budget.navigation} />
     <section className="metrics" aria-label="Cycle report totals">
       <article className="metric"><div className="metric-icon mint"><ArrowUpCircle size={20} /></div><p>Income</p><strong className="number">{money(budget.income)}</strong></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>Net spending</p><strong className="number">{money(budget.spent)}</strong></article>

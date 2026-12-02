@@ -18,6 +18,12 @@ function retainedTransactionIds({ sqlite }: BudgetDatabase, ledger: Entry[]) {
 
   const retained = new Set(sqlite.prepare(`
     SELECT id FROM transactions WHERE external_id IS NULL
+    UNION SELECT entry.id FROM transactions entry
+      WHERE entry.status = 'reconciled' AND entry.parent_transaction_id IS NULL
+        AND EXISTS (
+          SELECT 1 FROM account_reconciliations statement
+          WHERE statement.account_id = entry.account_id AND statement.statement_date >= entry.date
+        )
     UNION SELECT transaction_id FROM planned_cash_entries WHERE transaction_id IS NOT NULL
     UNION SELECT transaction_id FROM recurring_cash_resolutions WHERE transaction_id IS NOT NULL
     UNION SELECT transaction_id FROM statement_matches

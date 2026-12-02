@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { BudgetDatabase } from ".";
-import { accounts, sidebarAccountGroups } from "./schema";
+import { accounts, sidebarAccountGroups, utangAccountLinks } from "./schema";
 
 type SidebarAccount = Pick<typeof accounts.$inferSelect, "id" | "name" | "closed" | "sidebarOrder" | "sidebarGroupId">;
 type Direction = "up" | "down";
 type Placement = { targetId: string | null; after: boolean };
+type PickerAccount = Pick<SidebarAccount, "id" | "name" | "closed">;
+export type AccountPickerGroup = { id: string; label: string; accounts: PickerAccount[] };
 
 export function sidebarAccountLayout<T extends SidebarAccount>({ db }: BudgetDatabase, accountList: readonly T[]) {
   const groups = db.select().from(sidebarAccountGroups).orderBy(sidebarAccountGroups.sortOrder, sidebarAccountGroups.name).all()
@@ -20,6 +22,39 @@ export function sidebarAccountLayout<T extends SidebarAccount>({ db }: BudgetDat
     (group ?? ungrouped).push(account);
   }
   return { groups, ungrouped };
+}
+
+export function accountPickerGroups(database: BudgetDatabase, { accountList, includeClosed = false }: {
+  accountList?: readonly SidebarAccount[]; includeClosed?: boolean;
+} = {}): AccountPickerGroup[] {
+  const { db } = database;
+  const list = accountList ?? db.select({
+    id: accounts.id, name: accounts.name, closed: accounts.closed,
+    sidebarOrder: accounts.sidebarOrder, sidebarGroupId: accounts.sidebarGroupId,
+  }).from(accounts).orderBy(accounts.sortOrder, accounts.name).all();
+  const layout = sidebarAccountLayout(database, list);
+  const linkedIds = new Set(db.select({ id: utangAccountLinks.accountId }).from(utangAccountLinks).all().map(({ id }) => id));
+  const groups: AccountPickerGroup[] = [];
+  const utang: PickerAccount[] = [];
+
+  const add = (id: string, label: string, entries: readonly SidebarAccount[]) => {
+    const regular: PickerAccount[] = [];
+    const isUtangGroup = label.trim().toLowerCase() === "utang";
+    for (const { id: accountId, name, closed } of entries) {
+      const destination = isUtangGroup || linkedIds.has(accountId) ? utang : regular;
+      destination.push({ id: accountId, name, closed });
+    }
+    if (regular.length) groups.push({ id, label, accounts: regular });
+  };
+
+  for (const group of layout.groups) add(`sidebar:${group.id}`, group.name, group.accounts);
+  add("ungrouped", groups.length ? "Ungrouped" : "Accounts", layout.ungrouped);
+  if (includeClosed) {
+    const closed = list.filter((account) => account.closed).map(({ id, name, closed }) => ({ id, name, closed }));
+    if (closed.length) groups.push({ id: "closed", label: "Closed accounts", accounts: closed });
+  }
+  if (utang.length) groups.push({ id: "utang", label: "Utang", accounts: utang });
+  return groups;
 }
 
 function shift<T extends { id: string }>(rows: T[], id: string, direction: Direction) {

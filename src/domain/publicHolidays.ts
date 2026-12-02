@@ -1,4 +1,4 @@
-import { assertDate, type HolidayCountry } from "./cycleEngine";
+import { assertDate, type CycleSettings, type HolidayCountry } from "./cycleEngine";
 import { includedJapanHolidays } from "./japanHolidays";
 
 const cabinetOfficeCsv = "https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv";
@@ -10,6 +10,13 @@ const indonesia = {
   2026: "01-01 01-16 02-17 03-19 03-21 03-22 04-03 04-05 05-01 05-14 05-27 05-31 06-01 06-16 08-17 08-25 12-25",
   2027: "01-01 01-05 02-06 03-08 03-10 03-11 03-26 03-28 05-01 05-06 05-17 05-20 06-01 06-06 08-15 08-17 12-25 12-26",
 };
+
+export function missingPublicHolidayYear(settings: Pick<CycleSettings, "holidayRule" | "publicHolidays"> & { holidayCountry: HolidayCountry },
+  date: string) {
+  if (settings.holidayCountry === "manual" || !settings.holidayRule || settings.holidayRule === "exact") return null;
+  const year = date.slice(0, 4);
+  return settings.publicHolidays?.some((holiday) => holiday.startsWith(`${year}-`)) ? null : year;
+}
 
 export function parseJapanHolidayCsv(bytes: Uint8Array): string[] {
   const utf8 = new TextDecoder().decode(bytes);

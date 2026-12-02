@@ -4,7 +4,7 @@ import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
-import { cycleForMonth, shiftDate, shiftMonth, type PayCycle } from "../domain/cycleEngine";
+import { assertDate, cycleForDate, cycleForMonth, shiftDate, shiftMonth, type PayCycle } from "../domain/cycleEngine";
 import * as schema from "./schema";
 
 export function openBudgetDatabase(filename = process.env.SAKU_DB_PATH ?? path.join(process.cwd(), "data", "budget.db")) {
@@ -36,29 +36,44 @@ export function readSettings({ db }: BudgetDatabase) {
   return settings;
 }
 
-export function ensureCycleMonths(database: BudgetDatabase, firstMonth: string, lastMonth: string) {
+type CycleDateRange = { firstDate: string; lastDate: string };
+type CycleRange = { firstMonth: string; lastMonth: string } & Partial<CycleDateRange>
+  | { firstMonth?: undefined; lastMonth?: undefined } & CycleDateRange;
+
+export function ensureCycleMonths(database: BudgetDatabase, firstMonth: string, lastMonth: string, dates?: CycleDateRange) {
+  return ensureCycles(database, { firstMonth, lastMonth, ...dates });
+}
+
+export function ensureCycleDates(database: BudgetDatabase, firstDate: string, lastDate = firstDate) {
+  return ensureCycles(database, { firstDate, lastDate });
+}
+
+function ensureCycles(database: BudgetDatabase, { firstMonth, lastMonth, firstDate, lastDate }: CycleRange) {
+  if (firstDate) assertDate(firstDate);
+  if (lastDate) assertDate(lastDate);
   const { db, sqlite } = database;
   return sqlite.transaction(() => {
     const settings = readSettings(database);
     const existing = db.select().from(schema.payCycles).orderBy(schema.payCycles.nominalMonth).all();
     const byMonth = new Map(existing.map((cycle) => [cycle.nominalMonth, cycle]));
-    const first = existing[0]?.nominalMonth;
-    const last = existing.at(-1)?.nominalMonth;
-    const start = first && first < firstMonth ? first : firstMonth;
-    const end = last && last > lastMonth ? last : lastMonth;
     const insert = (cycle: PayCycle) => {
       const created = db.insert(schema.payCycles).values(cycle).returning().get();
       byMonth.set(created.nominalMonth, created);
+      return created;
     };
 
-    for (let month = first ? shiftMonth(first, -1) : ""; month && month >= start; month = shiftMonth(month, -1)) {
-      const next = byMonth.get(shiftMonth(month, 1))!;
-      insert({ ...cycleForMonth(month, settings), endDate: shiftDate(next.startDate, -1) });
+    let first = existing[0] ?? insert(firstMonth === undefined ? cycleForDate(firstDate, settings) : cycleForMonth(firstMonth, settings));
+    let last = existing.at(-1) ?? first;
+    while ((firstMonth && first.nominalMonth > firstMonth) || (firstDate && first.startDate > firstDate)) {
+      const cycle = cycleForMonth(shiftMonth(first.nominalMonth, -1), settings);
+      const endDate = shiftDate(first.startDate, -1);
+      // A shifted payday can land past the saved boundary. Keep the new cycle nonempty.
+      first = insert({ ...cycle, startDate: cycle.startDate < endDate ? cycle.startDate : endDate, endDate });
     }
-    for (let month = last ? shiftMonth(last, 1) : start; month <= end; month = shiftMonth(month, 1)) {
-      const previous = byMonth.get(shiftMonth(month, -1));
-      const cycle = cycleForMonth(month, settings);
-      insert({ ...cycle, startDate: previous ? shiftDate(previous.endDate, 1) : cycle.startDate });
+    while ((lastMonth && last.nominalMonth < lastMonth) || (lastDate && last.endDate < lastDate)) {
+      const cycle = cycleForMonth(shiftMonth(last.nominalMonth, 1), settings);
+      const startDate = shiftDate(last.endDate, 1);
+      last = insert({ ...cycle, startDate, endDate: cycle.endDate > startDate ? cycle.endDate : startDate });
     }
     return byMonth;
   }).immediate();

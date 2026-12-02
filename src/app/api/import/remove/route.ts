@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { budgetDatabase } from "@/db";
 import { previewActualRemoval, removeActualImport } from "@/db/removeActualImport";
+import { boundedBody, UploadTooLarge, uploadError } from "../../upload";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Send a JSON removal request." }, { status: 415 });
   }
   try {
-    const { operation, token, confirmation } = (await request.json()) ?? {};
+    const { operation, token, confirmation } = (await boundedBody(request, 4096).json()) ?? {};
     if (operation === "preview") return Response.json(previewActualRemoval(budgetDatabase()));
     if (operation !== "remove" || typeof token !== "string" || confirmation !== "DELETE ACTUAL") {
       throw new RangeError("Preview the removal and type DELETE ACTUAL to confirm.");
@@ -23,9 +24,8 @@ export async function POST(request: Request) {
     revalidatePath("/", "layout");
     return Response.json(result);
   } catch (error) {
-    if (error instanceof RangeError || error instanceof SyntaxError) {
-      return Response.json({ error: error.message }, { status: 400 });
-    }
-    return Response.json({ error: "The Actual import could not be removed." }, { status: 500 });
+    if (error instanceof UploadTooLarge) return Response.json({ error: "The removal request is too large." }, { status: 400 });
+    if (error instanceof SyntaxError) return Response.json({ error: "Send a valid JSON removal request." }, { status: 400 });
+    return uploadError(error, "Actual import removal", "The removal request is too large.", "The Actual import could not be removed.", 500);
   }
 }

@@ -6,12 +6,14 @@ import { CashForecast } from "@/components/cash-forecast";
 import { CashPlanControl, ForecastAccountPicker, RecordCashPlan, RecurringCashControl, ResolveRecurringCash } from "@/components/forecast-controls";
 import { cycleLabel, dayLabel, EmptyState, PageHeader } from "@/components/page";
 import { formatMoney } from "@/domain/money";
+import { shiftDate } from "@/domain/cycleEngine";
+import { missingPublicHolidayYear } from "@/domain/publicHolidays";
 
 export const metadata = { title: "Forecast" };
 
 export default async function ForecastPage({ searchParams }: { searchParams: Promise<{ account?: string }> }) {
   const { account: query } = await searchParams;
-  const { accountList, forecast, settings } = accountForecast(budgetDatabase(), query);
+  const { accountGroups, forecast, settings } = accountForecast(budgetDatabase(), query);
   if (!forecast) return <>
     <PageHeader title="Forecast" />
     <section className="panel"><EmptyState title="Add an account to see a forecast">
@@ -21,15 +23,17 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
 
   const { account, today, cycle, balance, clearedBalance, events, plans, recurring, categoryList } = forecast;
   const { currencySymbol: symbol, currencyDecimals: decimals } = settings;
+  const missingHolidayYear = missingPublicHolidayYear(settings, shiftDate(cycle.endDate, 1));
   const planProps = { accountId: account.id, today, decimals, categories: categoryList };
   return <>
     <PageHeader title="Forecast" description="Check today’s balance and plan around upcoming payments." actions={<div className="header-actions">
       <RecurringCashControl {...planProps} /><CashPlanControl {...planProps} /></div>} />
     <div className="forecast-toolbar">
-      <ForecastAccountPicker accounts={accountList} selected={account.id} />
+      <ForecastAccountPicker accountGroups={accountGroups} selected={account.id} />
       <div className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate)}</div>
       <Link className="button secondary" href={`/ledger?account=${encodeURIComponent(account.id)}`}>Open ledger</Link>
     </div>
+    {missingHolidayYear && <p className="muted">Public holiday dates for {missingHolidayYear} have not been loaded. Review the holiday calendar in <Link className="text-link" href="/settings">Settings</Link>.</p>}
     <CashForecast key={account.id} {...{ today, cycle, balance, clearedBalance, events, symbol, decimals }} />
     {recurring.schedules.length > 0 && <section className="panel forecast-section"><header className="panel-header"><div><h2>Recurring payments and income</h2>
       <p>See overdue items and upcoming occurrences through the next cycle.</p></div></header>

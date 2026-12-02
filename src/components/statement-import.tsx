@@ -1,5 +1,9 @@
 "use client";
 
+import type { AccountPickerGroup } from "@/db/accountSidebar";
+import { AccountOptions } from "./account-options";
+import { readUploadResponse } from "./upload-response";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { previewStatement } from "@/db/bankStatement";
@@ -8,9 +12,9 @@ import { Field } from "./forms";
 
 type Preview = ReturnType<typeof previewStatement>;
 
-export function StatementImport({ accounts, initial }: { accounts: { id: string; name: string }[]; initial?: string }) {
+export function StatementImport({ accountGroups, initial }: { accountGroups: AccountPickerGroup[]; initial?: string }) {
   const router = useRouter();
-  const [account, setAccount] = useState(initial ?? accounts[0]?.id ?? "");
+  const [account, setAccount] = useState(initial ?? accountGroups[0]?.accounts[0]?.id ?? "");
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState<Preview>();
   const [choices, setChoices] = useState<Record<string, string>>({});
@@ -34,8 +38,7 @@ export function StatementImport({ accounts, initial }: { accounts: { id: string;
     }
     try {
       const response = await fetch("/api/statements", { method: "POST", body: form });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
+      const result = await readUploadResponse(response, "The statement could not be imported.");
       if (operation === "preview") { setChoices({}); setPreview(result); }
       else {
         setPreview(undefined);
@@ -50,7 +53,7 @@ export function StatementImport({ accounts, initial }: { accounts: { id: string;
     <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void submit("preview"); }}>
       <div className="form-grid">
         <Field label="Account"><select value={account} disabled={busy} required onChange={(event) => { setAccount(event.target.value); reset(); }}>
-          <option value="">Choose an account</option>{accounts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          <option value="">Choose an account</option><AccountOptions groups={accountGroups} />
         </select></Field>
         <Field label="Statement file" hint="CSV, OFX or QFX, up to 2 MB."><input type="file" accept=".csv,.ofx,.qfx" required disabled={busy}
           onChange={(event) => { setFile(event.target.files?.[0]); reset(); }} /></Field>
@@ -62,6 +65,7 @@ export function StatementImport({ accounts, initial }: { accounts: { id: string;
     {message && <p className="form-success" role="status">{message}</p>}
     {preview && <>
       <p>Review each proposed match. Matching clears an existing entry and preserves its category and notes.</p>
+      {preview.rows.some(({ suggested }) => suggested === "skip") && <p className="muted">Rows set to Skip for now may match an existing entry or an earlier import. Choose Add as new when a row represents a separate transaction.</p>}
       <div className="table-scroll statement-review" role="region" aria-label="Statement preview" tabIndex={0}><table className="forecast-table">
         <thead><tr><th scope="col">Date</th><th scope="col">Payee</th><th scope="col">Amount</th><th scope="col">Import action</th></tr></thead>
         <tbody>{preview.rows.map((row, index) => <tr key={row.key}>

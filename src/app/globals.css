@@ -193,6 +193,7 @@ table tr > :last-child { padding-right: 19px; }
 .calendar-budget-table tbody tr:not(.group-row) > th { padding-left: 27px; }
 .calendar-budget-table tfoot { background: var(--table-head); font-weight: 680; }
 .calendar-assignment-changed { background: var(--amber-soft); color: var(--amber); }
+.multi-imported-amount { display: block; padding-inline: 4px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
 .group-row { background: var(--group); font-weight: 700; color: var(--group-ink); }
 .group-row th, .group-row td { padding-top: 8px; padding-bottom: 8px; }
 .category-name { display: flex; align-items: center; gap: 7px; }

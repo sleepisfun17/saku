@@ -4,6 +4,8 @@ import { budgetDatabase, readSettings } from "@/db";
 import { backupSizeLimit, exportBudgetBackup, previewBudgetBackup, restoreBudgetBackup } from "@/db/backup";
 import { localDate } from "@/domain/cycleEngine";
 
+import { uploadError, uploadForm } from "../upload";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -18,11 +20,8 @@ export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");
   if (origin && origin !== `https://${host}` && origin !== `http://${host}`) return Response.json({ error: "Open the form on this Saku instance." }, { status: 403 });
-  if (Number(request.headers.get("content-length")) > backupSizeLimit + 65536) {
-    return Response.json({ error: "Choose a backup smaller than 128 MB." }, { status: 413 });
-  }
   try {
-    const form = await request.formData();
+    const form = await uploadForm(request, backupSizeLimit + 65536, ["backup","operation","digest","confirm"]);
     const file = form.get("backup");
     if (!(file instanceof File) || !file.size || file.size > backupSizeLimit) throw new RangeError("Choose a Saku backup smaller than 128 MB.");
     const source = await file.text();
@@ -36,6 +35,6 @@ export async function POST(request: Request) {
     revalidatePath("/", "layout");
     return Response.json({ restored: true });
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Restore failed." }, { status: 400 });
+    return uploadError(error, "backup processing", "Choose a backup smaller than 128 MB.", "The backup could not be processed.");
   }
 }

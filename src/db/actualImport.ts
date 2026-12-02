@@ -2,6 +2,7 @@ import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { parseActualZip, type ActualBackup } from "../domain/actualImporter";
 import { cycleForDate, shiftMonth } from "../domain/cycleEngine";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
+import { assertReconciliationsUnaffected } from "./reconciliation";
 import { accounts, actualAllocationReferences, actualAllocations, categories, categoryGroups, categoryRules, payCycles, payees, transactions } from "./schema";
 
 function inventory({ db }: BudgetDatabase) {
@@ -85,12 +86,12 @@ export function commitActualImport(database: BudgetDatabase, input: Buffer, prev
   const { db, sqlite } = database;
   const { currencyDecimals } = readSettings(database);
   if (previewDecimals !== undefined && previewDecimals !== currencyDecimals) {
-    throw new Error("Currency precision changed. Preview the backup again before importing.");
+    throw new RangeError("Currency precision changed. Preview the backup again before importing.");
   }
   const backup = parseActualZip(input, currencyDecimals);
   return sqlite.transaction(() => {
     const settings = readSettings(database);
-    if (settings.currencyDecimals !== currencyDecimals) throw new Error("Currency precision changed. Preview the backup again before importing.");
+    if (settings.currencyDecimals !== currencyDecimals) throw new RangeError("Currency precision changed. Preview the backup again before importing.");
     const existing = inventory(database);
     const importedAccounts = importedIds(existing.accounts);
     const importedGroups = importedIds(existing.categoryGroups);
@@ -116,6 +117,8 @@ export function commitActualImport(database: BudgetDatabase, input: Buffer, prev
     }
 
     const newTransactions = backup.transactions.filter((row) => !importedTransactions.has(row));
+    assertReconciliationsUnaffected(database, newTransactions.filter((row) => !row.parentTransactionId && row.status === "reconciled")
+      .map(({ accountId, date }) => ({ accountId: importedAccounts.get(accountId), date, status: "reconciled" })));
     newTransactions.sort((a, b) => Number(Boolean(a.parentTransactionId)) - Number(Boolean(b.parentTransactionId)));
     for (const row of newTransactions) {
       db.insert(transactions).values({ ...row, id: importedTransactions.get(row.id),
@@ -138,13 +141,15 @@ export function commitActualImport(database: BudgetDatabase, input: Buffer, prev
 
     const knownAllocations = new Set(existing.allocations.map(({ externalId }) => externalId));
     const newAllocations = backup.allocations.filter(({ externalId }) => !knownAllocations.has(externalId));
+    const ledgerDates = newTransactions.map(({ date }) => date).sort();
     const months = [
       ...newAllocations.map(({ nominalMonth }) => nominalMonth),
       ...newTransactions.map(({ date }) => cycleForDate(date, settings).nominalMonth),
       ...(rollover.through && rollover.extendCoverage.length ? [rollover.through] : []),
     ].sort();
     if (months.length) {
-      const byMonth = ensureCycleMonths(database, months[0], shiftMonth(months.at(-1)!, 1));
+      const ledgerRange = ledgerDates.length ? { firstDate: ledgerDates[0], lastDate: ledgerDates.at(-1)! } : undefined;
+      const byMonth = ensureCycleMonths(database, months[0], shiftMonth(months.at(-1)!, 1), ledgerRange);
       if (rollover.through) {
         for (const { id } of rollover.extendCoverage) {
           db.update(categories).set({ actualRolloverThroughCycleId: byMonth.get(rollover.through)!.id })

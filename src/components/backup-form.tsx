@@ -1,5 +1,7 @@
 "use client";
 
+import { readUploadResponse } from "./upload-response";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Field } from "./forms";
@@ -27,8 +29,7 @@ export function BackupForm() {
     }
     try {
       const response = await fetch("/api/backup", { method: "POST", body: form });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
+      const result = await readUploadResponse(response, "The backup request failed.");
       if (operation === "preview") { setPreview(result); setConfirmation(""); }
       else { setPreview(undefined); setConfirmation(""); setRestored(true); router.refresh(); }
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Restore failed."); }

@@ -8,10 +8,10 @@ import { changeSidebarAccount, removeSidebarGroup, reorderSidebarGroup, saveSide
 import { repayAccountUtang, saveUtangAccount, unlinkUtangAccount } from "@/db/accountUtang";
 import { applyBudgetShortcut, setAllocation } from "@/db/budget";
 import { recordCashPlan, removeCashPlan, saveCashPlan } from "@/db/cashForecast";
-import { saveLedgerEntry } from "@/db/ledger";
+import { createLedgerAccount, saveLedgerEntry } from "@/db/ledger";
 import { reconcileAccount } from "@/db/reconciliation";
 import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "@/db/recurrence";
-import { accountTypes, accounts, categories, categoryGroups, contacts, payeeRules, payees, recurrenceIntervals, transactionStatuses } from "@/db/schema";
+import { accountTypes, categories, categoryGroups, contacts, payeeRules, payees, recurrenceIntervals, transactionStatuses } from "@/db/schema";
 import { saveCategoryRule, saveSettings } from "@/db/settings";
 import { createUtang, logUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
@@ -64,7 +64,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         const splitNotes = form.getAll("splitNotes").map(String);
         saveLedgerEntry(database, {
           id: field("id") || undefined, accountId: field("accountId"), date: field("date"), amount: amount(field("amount")),
-          payeeName: field("payeeName"), categoryId: categoryId === "auto" ? undefined : categoryId || null,
+          payeeName: field("payeeName"), categoryId: !form.has("categoryId") || categoryId === "auto" ? undefined : categoryId || null,
           notes: field("notes"), status: choice("status", transactionStatuses), transferAccountId: field("transferAccountId") || undefined,
           splits: splitAmounts.map((value, index) => ({ amount: amount(value), categoryId: splitCategories[index] || null, notes: splitNotes[index] ?? "" })),
         });
@@ -156,10 +156,13 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
           isFixedBill, dueDay: isFixedBill && field("dueDay") ? Number(field("dueDay")) : null });
         break;
       }
-      case "account":
-        db.insert(accounts).values({ id: randomUUID(), name: required("name", "an account name"),
-          type: choice("type", accountTypes), onBudget: field("scope") === "on" }).run();
+      case "account": {
+        const opening = field("openingAmount");
+        createLedgerAccount(database, { name: required("name", "an account name"),
+          type: choice("type", accountTypes), onBudget: field("scope") === "on" },
+          opening ? { date: field("openingDate"), amount: amount(opening) } : undefined);
         break;
+      }
       case "sidebar-group-create":
         saveSidebarGroup(database, field("name"));
         break;

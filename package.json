@@ -5,9 +5,9 @@
   "engines": { "node": ">=22" },
   "allowScripts": { "better-sqlite3@12.11.1": true },
   "scripts": {
-    "dev": "next dev --webpack --port 3211",
+    "dev": "next dev --webpack --port 3211 --hostname 127.0.0.1",
     "build": "next build --webpack",
-    "start": "next start --port 3211",
+    "start": "next start --port 3211 --hostname 127.0.0.1",
     "deploy:build": "next build --webpack && node scripts/stage-production.mjs",
     "deploy:start": "node scripts/start-production.mjs",
     "test": "vitest run",

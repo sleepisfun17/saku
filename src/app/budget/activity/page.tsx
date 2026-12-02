@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { budgetDatabase } from "@/db";
-import { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { cycleLabel, EmptyState, PageHeader } from "@/components/page";
+import { budgetForPage, budgetMonth } from "../../budget-query";
 
 export const metadata = { title: "Budget activity" };
 
@@ -11,8 +10,9 @@ export default async function BudgetActivityPage({ searchParams }: {
   searchParams: Promise<{ cycle?: string; period?: string; category?: string; group?: string; back?: string }>;
 }) {
   const { cycle, period, category, group, back } = await searchParams;
-  if (typeof cycle !== "string" || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(cycle)) notFound();
-  const budget = budgetWorkspace(budgetDatabase(), cycle, undefined, { includeActivity: true, includeCalendar: period === "month" });
+  const month = budgetMonth(cycle);
+  if (!month) notFound();
+  const budget = budgetForPage(month, { includeActivity: true, includeCalendar: period === "month" });
   const range = budget.calendar ?? budget.cycle;
   const selectedCategory = budget.rows.find(({ categoryId }) => categoryId === category)?.category;
   const selectedGroup = budget.groups.find(({ id, isIncome }) => id === group && !isIncome);

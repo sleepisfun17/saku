@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadPublicHolidays, parseJapanHolidayCsv } from "./publicHolidays";
+import { loadPublicHolidays, missingPublicHolidayYear, parseJapanHolidayCsv } from "./publicHolidays";
 
 describe("public holiday calendars", () => {
   const csv = (rows: string) => new TextEncoder().encode(`国民の祝日・休日月日,国民の祝日・休日名称\r\n${rows}`);
@@ -44,5 +44,15 @@ describe("public holiday calendars", () => {
     expect(dates).not.toContain("2027-12-24");
     await expect(loadPublicHolidays("manual", { request })).resolves.toEqual({ dates: [] });
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("only flags a forecast boundary year with no loaded holidays when public holiday shifts apply", () => {
+    const settings = { holidayCountry: "ID", holidayRule: "next_business_day", publicHolidays: ["2027-12-26"] } as const;
+    expect(missingPublicHolidayYear(settings, "2027-12-31")).toBeNull();
+    expect(missingPublicHolidayYear(settings, "2028-01-01")).toBe("2028");
+    expect(missingPublicHolidayYear({ ...settings, holidayCountry: "manual" }, "2028-01-01")).toBeNull();
+    expect(missingPublicHolidayYear({ ...settings, holidayRule: "exact" }, "2028-01-01")).toBeNull();
+    expect(missingPublicHolidayYear({ ...settings, holidayCountry: "JP", publicHolidays: ["2027-01-01", "2029-01-01"] }, "2028-01-01"))
+      .toBe("2028");
   });
 });

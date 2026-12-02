@@ -6,16 +6,18 @@ import { Plus } from "lucide-react";
 import type { plannedCashEntries, recurringCashEntries } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
 import { ActionForm, Field, FormModal } from "./forms";
+import type { AccountPickerGroup } from "@/db/accountSidebar";
+import { AccountOptions } from "./account-options";
 
 type Plan = typeof plannedCashEntries.$inferSelect;
 type Schedule = typeof recurringCashEntries.$inferSelect;
 type Category = { id: string; name: string; isIncome: boolean };
 const repeatLabels = { weekly: "Weekly", monthly: "Monthly", payday: "Each payday" } as const;
 
-export function ForecastAccountPicker({ accounts, selected }: { accounts: { id: string; name: string }[]; selected: string }) {
+export function ForecastAccountPicker({ accountGroups, selected }: { accountGroups: AccountPickerGroup[]; selected: string }) {
   const router = useRouter();
   return <Field label="Account"><select value={selected} onChange={(event) => router.push(`/forecast?account=${encodeURIComponent(event.target.value)}`)}>
-    {accounts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    <AccountOptions groups={accountGroups} />
   </select></Field>;
 }
 

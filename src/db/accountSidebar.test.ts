@@ -1,11 +1,46 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { openBudgetDatabase } from ".";
-import { changeSidebarAccount, removeSidebarGroup, reorderSidebarGroup, saveSidebarGroup, sidebarAccountLayout } from "./accountSidebar";
+import { accountPickerGroups, changeSidebarAccount, removeSidebarGroup, reorderSidebarGroup, saveSidebarGroup, sidebarAccountLayout } from "./accountSidebar";
+import { accountForecast } from "./cashForecast";
 import { ledgerWorkspace } from "./ledger";
-import { accounts, transactions } from "./schema";
+import { accounts, contacts, transactions, utangAccountLinks } from "./schema";
 
 describe("account sidebar organization", () => {
+  it("uses saved group and account order in pickers and moves Utang to the end", () => {
+    const database = openBudgetDatabase(":memory:");
+    const { db } = database;
+    try {
+      const utang = saveSidebarGroup(database, "Utang");
+      const wallets = saveSidebarGroup(database, "Wallets");
+      const banks = saveSidebarGroup(database, "Banks");
+      reorderSidebarGroup(database, banks, "up");
+      db.insert(accounts).values([
+        { id: "bank", name: "Bank", type: "checking", sidebarGroupId: banks },
+        { id: "late", name: "Alpha", type: "cash", sidebarGroupId: wallets, sidebarOrder: 1 },
+        { id: "early", name: "Zulu", type: "cash", sidebarGroupId: wallets, sidebarOrder: 0 },
+        { id: "loan", name: "Linked loan", type: "other", sidebarGroupId: wallets, sidebarOrder: 2 },
+        { id: "named", name: "Unlinked loan", type: "other", sidebarGroupId: utang },
+        { id: "ungrouped", name: "Savings", type: "savings" },
+        { id: "closed", name: "Old bank", type: "checking", closed: true },
+      ]).run();
+      db.insert(contacts).values({ id: "person", name: "Person" }).run();
+      db.insert(utangAccountLinks).values({ accountId: "loan", contactId: "person", direction: "lent" }).run();
+      const labels = (groups: ReturnType<typeof accountPickerGroups>) =>
+        groups.map(({ label, accounts }) => [label, accounts.map(({ id }) => id)]);
+
+      expect(labels(accountPickerGroups(database))).toEqual([
+        ["Banks", ["bank"]], ["Wallets", ["early", "late"]], ["Ungrouped", ["ungrouped"]], ["Utang", ["named", "loan"]],
+      ]);
+      expect(labels(accountPickerGroups(database, { includeClosed: true })).slice(-2)).toEqual([
+        ["Closed accounts", ["closed"]], ["Utang", ["named", "loan"]],
+      ]);
+      expect(accountForecast(database, undefined, "2026-11-28").forecast?.account.id).toBe("bank");
+      expect(accountForecast(database, "loan", "2026-11-28").forecast?.account.id).toBe("loan");
+      expect(sidebarAccountLayout(database, db.select().from(accounts).all()).groups[0].name).toBe("Utang");
+    } finally { database.sqlite.close(); }
+  });
+
   it("orders legacy accounts, moves accounts within and between groups, and persists group order", () => {
     const database = openBudgetDatabase(":memory:");
     const { db, sqlite } = database;

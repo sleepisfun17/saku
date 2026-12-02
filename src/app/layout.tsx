@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { budgetDatabase, readSettings } from "@/db";
 import { sidebarAccountLayout } from "@/db/accountSidebar";
-import { ledgerWorkspace } from "@/db/ledger";
+import { ledgerAccounts } from "@/db/ledger";
 import { Sidebar } from "@/components/shell";
 import { initializeTheme } from "@/components/theme-preference";
 import "./globals.css";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const database = budgetDatabase();
   const { currencySymbol, currencyDecimals } = readSettings(database);
-  const { accounts } = ledgerWorkspace(database);
+  const accounts = ledgerAccounts(database);
   return <html lang="en" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: initializeTheme }} /></head><body><div className="app-shell">
     <Sidebar accountLayout={sidebarAccountLayout(database, accounts)} symbol={currencySymbol} decimals={currencyDecimals} />
     <main className="workspace" id="main-content">{children}</main>

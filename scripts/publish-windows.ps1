@@ -1,6 +1,7 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [string]$Destination = 'C:\Apps\Saku'
+    [string]$Destination = 'C:\Apps\Saku',
+    [switch]$PassThru
 )
 
 $ErrorActionPreference = 'Stop'
@@ -60,7 +61,7 @@ try {
     foreach ($file in $requiredFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $staging $file))) { throw "The staged runtime is missing '$file'." }
     }
-    [System.IO.File]::WriteAllText((Join-Path $staging '.saku-published'), 'Saku')
+    [System.IO.File]::WriteAllText((Join-Path $staging '.saku-published'), $id)
 
     if (Test-Path -LiteralPath $runtime) {
         Assert-PublishDirectory $runtime
@@ -76,11 +77,13 @@ try {
         throw
     }
 
-    if (Test-Path -LiteralPath $previous) {
-        Assert-PublishDirectory $previous
-        Remove-Item -LiteralPath $previous -Recurse -Force
+    $savedRuntime = if (Test-Path -LiteralPath $previous) { $previous }
+    if ($PassThru) {
+        [pscustomobject]@{ Id = $id; Directory = $target; Previous = $savedRuntime }
+    } else {
+        Write-Output "Saku runtime published to $target."
+        if ($savedRuntime) { Write-Output "Previous runtime retained at '$savedRuntime'." }
     }
-    Write-Output "Saku runtime published to $target."
 } finally {
     try {
         if (Test-Path -LiteralPath $staging) {

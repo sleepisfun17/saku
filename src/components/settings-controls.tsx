@@ -80,12 +80,14 @@ export function CycleSettingsFields({ settings, scaleLocked }: { settings: Setti
   </ActionForm>;
 }
 
-export function AddAccount() {
+export function AddAccount({ today }: { today: string }) {
   return <FormModal className="button primary" title="New account" trigger={<><Plus size={16} /> Account</>}>
     {(close) => <ActionForm operation="account" label="Add account" onSuccess={close}>
       <Field label="Account name"><input name="name" required /></Field>
       <Field label="Account type"><select name="type" defaultValue="checking">{Object.entries(accountTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
       <Field label="Budget scope"><select name="scope"><option value="on">On budget</option><option value="off">Off budget</option></select></Field>
+      <Field label="Opening balance (optional)" hint="Enter a negative amount for money owed."><input name="openingAmount" inputMode="decimal" /></Field>
+      <Field label="Opening balance date"><input name="openingDate" type="date" defaultValue={today} /></Field>
     </ActionForm>}
   </FormModal>;
 }

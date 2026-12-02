@@ -13,7 +13,7 @@ Install Node.js 24 LTS and Git, then start a local instance.
 git clone https://github.com/sleepisfun17/saku.git
 cd saku
 npm ci
-npm run dev -- --hostname 127.0.0.1
+npm run dev
 ```
 
 Open [Saku on localhost:3211](http://localhost:3211). Saku starts with an empty SQLite database at `./data/budget.db`. To explore with sample data, run `npm run db:seed` against an empty database before entering or importing your own data. Set the `SAKU_DB_PATH` environment variable to give a test instance its own SQLite file.
@@ -36,6 +36,8 @@ Refresh Japan’s calendar from Settings when the Cabinet Office publishes new d
 | **Multi-month** | Compare 2–12 calendar months and choose the anchor month and its position in the range. |
 
 Select an **Activity** amount to open the transactions behind it. **Available to budget** is the on-budget account balance at the end of the selected period minus the closing envelope balances. Cycle and calendar views can show different values because they cover different dates. [Steps to reconcile an import](docs/migration-and-backups.md#verify-the-import)
+
+Saved periods remain available. Navigation into blank periods is limited to a planning window around the current cycle, dated transactions, and funding goals.
 
 Choose how each envelope handles leftovers at payday. Carry its balance forward, reset it to zero, or sweep a positive remainder into another category. Set funding goals or recurring bill due days per category. **Budget shortcuts** can fund goals from available money or copy positive assignments into unassigned envelopes from the previous cycle.
 

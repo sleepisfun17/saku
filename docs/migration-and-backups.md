@@ -34,14 +34,14 @@ Use **Remove Actual import** when you need to replace source rows that a re-impo
 
 1. Download a Saku backup.
 2. Open **Settings → Import Actual backup → Remove Actual import** and choose **Preview removal**.
-3. Review **Remove** and **Keep for Saku**. Saku keeps imported records that its own data still depends on. Any edits made directly on rows marked for removal will be lost, and balances will recalculate.
+3. Review **Remove** and **Keep for Saku**. Saku keeps imported records that its own data still depends on, including transactions that contributed to saved reconciliations and their split or transfer links. Edits to rows marked for removal will be lost, and balances will recalculate.
 4. Type `DELETE ACTUAL` and choose **Remove Actual data**.
 5. Preview and import the fresh Actual ZIP. Repeat the comparison for the same calendar month.
 
 ## Back up or move Saku
 
 1. Go to **Settings → Budget backups → Download Saku backup**. Store the JSON file somewhere private. It contains your financial history and settings.
-2. On a compatible Saku instance, open **Settings → Budget backups**. Save a backup of that instance first if it has data you want to keep.
+2. On the destination, use the current Saku release and open **Settings → Budget backups**. It accepts version 1 backups from releases before public holiday calendars and Actual rollover metadata were added. Save a backup of the destination first if it has data you want to keep.
 3. Choose the JSON file (up to 128 MB) and select **Preview restore**. Review the record counts. Restoring replaces the full budget and settings on that instance.
 4. Type `RESTORE` and choose **Replace budget from backup**.
 5. Check the payday settings, active cycle, and account balances. Open Forecast or Utang if you use them and verify the entries you rely on before switching over.

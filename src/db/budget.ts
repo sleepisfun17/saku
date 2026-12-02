@@ -1,4 +1,4 @@
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { assertDate, cycleForDate, generateCycles, localDate, shiftMonth, type PayCycle } from "../domain/cycleEngine";
 import { availableToBudget, closeCycle, envelopeBalances, fixedBillDueDate, suggestedFunding } from "../domain/envelopeEngine";
 import { minorUnits, sumMoney } from "../domain/money";
@@ -15,6 +15,8 @@ type CategoryActivityEntry = Pick<Entry, "id" | "date" | "amount" | "notes" | "p
 export const defaultComparisonCount = 3;
 export const maxComparisonCount = 12;
 export type CycleAlignment = "ending" | "centered" | "starting";
+
+export class BudgetPeriodUnavailable extends RangeError {}
 
 export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string, today?: string,
   { visibleCycleCount = 1, cycleAlignment = "centered" as CycleAlignment, historyLength = 1, includeCalendar = false, includeActivity = false } = {}) {
@@ -33,12 +35,36 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
     const selection = nominalMonth ? assertDate(`${nominalMonth}-01`).slice(0, 7) : includeCalendar ? asOf.slice(0, 7) : currentMonth;
     const rules = db.select().from(categoryRules).all();
     const pastRules = db.select().from(categoryRuleHistory).orderBy(categoryRuleHistory.endingBefore).all();
-    const goalEnd = [...rules, ...pastRules].reduce((end, rule) => rule.fundingTargetDate && rule.fundingTargetDate.slice(0, 7) > end
-      ? rule.fundingTargetDate.slice(0, 7) : end, selection);
+    const earliestTransaction = db.select({ date: transactions.date }).from(transactions).orderBy(transactions.date).get()?.date ?? asOf;
+    const latestTransaction = db.select({ date: transactions.date }).from(transactions).orderBy(desc(transactions.date)).get()?.date ?? asOf;
+    const earliestStored = db.select({ month: payCycles.nominalMonth }).from(payCycles).orderBy(payCycles.nominalMonth).get()?.month ?? currentMonth;
+    const latestStored = db.select({ month: payCycles.nominalMonth }).from(payCycles).orderBy(desc(payCycles.nominalMonth)).get()?.month ?? currentMonth;
+    const goalEnd = [...rules, ...pastRules].reduce((end, { fundingTargetDate }) => fundingTargetDate && fundingTargetDate.slice(0, 7) > end
+      ? fundingTargetDate.slice(0, 7) : end, currentMonth);
+    const firstMonth = [currentMonth, earliestTransaction.slice(0, 7)].sort()[0];
+    const lastMonth = [goalEnd, latestTransaction.slice(0, 7)].sort().at(-1)!;
+    const planningStart = shiftMonth(firstMonth, -maxComparisonCount);
+    const planningEnd = shiftMonth(lastMonth, maxComparisonCount);
+    const navigation = {
+      first: [earliestStored, planningStart].sort()[0],
+      last: [latestStored, planningEnd].sort().at(-1)!,
+    };
+    if (selection < navigation.first || selection > navigation.last) {
+      throw new BudgetPeriodUnavailable("Choose an available budget period.");
+    }
+    const firstVisibleMonth = shiftMonth([selection, currentMonth].sort()[0], -Math.max(2, historyLength - 1, cyclesBefore));
+    const lastVisibleMonth = [shiftMonth(selection > goalEnd ? selection : goalEnd, Math.max(2, cyclesAfter)), lastMonth].sort().at(-1)!;
+    // Leave room for a full comparison at the planning limit. The padding stays anchored to budget data.
+    const comparisonStart = [earliestStored, shiftMonth(planningStart, 1 - maxComparisonCount)].sort()[0];
+    const comparisonEnd = [latestStored, shiftMonth(planningEnd, maxComparisonCount - 1)].sort().at(-1)!;
     const knownCycles = ensureCycleMonths(database,
-      shiftMonth([selection, currentMonth].sort()[0], -Math.max(2, historyLength - 1, cyclesBefore)),
-      shiftMonth([selection, currentMonth, goalEnd].sort().at(-1)!, Math.max(2, cyclesAfter)));
+      [comparisonStart, firstVisibleMonth].sort().at(-1)!, [comparisonEnd, lastVisibleMonth].sort()[0], {
+        firstDate: earliestTransaction < asOf ? earliestTransaction : asOf,
+        lastDate: latestTransaction > asOf ? latestTransaction : asOf,
+      });
     const allCycles = [...knownCycles.values()].sort((a, b) => a.startDate.localeCompare(b.startDate));
+    navigation.first = [navigation.first, allCycles[0].nominalMonth].sort()[0];
+    navigation.last = [navigation.last, allCycles.at(-1)!.nominalMonth].sort().at(-1)!;
     const active = allCycles.find((cycle) => cycle.startDate <= asOf && asOf <= cycle.endDate)!;
     const selected = nominalMonth || includeCalendar ? knownCycles.get(selection)! : active;
     const selectedIndex = allCycles.findIndex(({ id }) => id === selected.id);
@@ -195,7 +221,7 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
       }));
     })();
     const calendar = visibleCalendarMonths.find(({ nominalMonth }) => nominalMonth === selected.nominalMonth) ?? null;
-    return { ...reports[selectedIndex], calendar, visibleCalendarMonths, groups, activityEntries, spendingByCategory,
+    return { ...reports[selectedIndex], calendar, visibleCalendarMonths, groups, activityEntries, spendingByCategory, navigation,
       daily: projections[selectedIndex].points, history: reports.slice(0, selectedIndex + 1),
       visibleCycles: reports.slice(firstVisible, lastVisible + 1), cycles: allCycles, settings, currentMonth: active.nominalMonth, today: asOf };
   }).immediate();

@@ -70,8 +70,8 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
               const changed = source !== undefined && source !== budgeted;
               return <Fragment key={period.nominalMonth}>
                 <td className={`multi-first${changed ? " calendar-assignment-changed" : ""}`}>
-                  {cycleId === undefined ? <span className="multi-amount number"
-                    title={changed ? `${money(budgeted)} · Imported budgeted ${money(source)}` : money(budgeted)}>{money(budgeted)}</span> :
+                  {cycleId === undefined ? <><span className="multi-amount number" title={money(budgeted)}>{money(budgeted)}</span>
+                    {changed && <small className="multi-imported-amount">Imported {money(source)}</small>}</> :
                     <AllocationCell cycleId={cycleId} categoryId={categoryId}
                       name={`${category.name}, ${label}`} amount={budgeted} {...{ symbol, decimals }} />}
                 </td>

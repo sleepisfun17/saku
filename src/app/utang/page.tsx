@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, Scale } from "lucide-react";
 import { budgetDatabase, readSettings } from "@/db";
 import { accountUtangLoans } from "@/db/accountUtang";
-import { accounts, contacts, transactions, utangPayments, utangRecords } from "@/db/schema";
+import { accountPickerGroups } from "@/db/accountSidebar";
+import { contacts, transactions, utangPayments, utangRecords } from "@/db/schema";
 import { localDate } from "@/domain/cycleEngine";
 import { formatMoney } from "@/domain/money";
 import { summarizeUtang } from "@/domain/utangEngine";
@@ -18,7 +19,9 @@ export default function UtangPage() {
   const today = localDate(timeZone);
   const tracked = accountUtangLoans(database);
   const trackedIds = new Set(tracked.map(({ accountId }) => accountId));
-  const accountList = db.select().from(accounts).orderBy(accounts.name).all().filter(({ id, closed }) => !closed && !trackedIds.has(id));
+  const accountGroups = accountPickerGroups(database)
+    .map((group) => ({ ...group, accounts: group.accounts.filter(({ id }) => !trackedIds.has(id)) }))
+    .filter(({ accounts }) => accounts.length > 0);
   const people = db.select().from(contacts).orderBy(contacts.name).all();
   const payments = db.select().from(utangPayments).orderBy(utangPayments.date).all().reverse();
   const cashAccounts = new Map(db.select({ id: transactions.id, accountId: transactions.accountId }).from(transactions).all().map(({ id, accountId }) => [id, accountId]));
@@ -32,7 +35,7 @@ export default function UtangPage() {
   const { owedToMe, iOwe, netPosition } = summarizeUtang(loans);
   const money = (amount: number) => formatMoney(amount, currencySymbol, decimals);
   return <>
-    <PageHeader title="Utang" description="Keep track of what people owe you and what you owe them." actions={<NewLoan today={today} accounts={accountList} contacts={people} />} />
+    <PageHeader title="Utang" description="Keep track of what people owe you and what you owe them." actions={<NewLoan today={today} accountGroups={accountGroups} contacts={people} />} />
     <section className="metrics" aria-label="Loan totals">
       <article className="metric"><div className="metric-icon mint"><ArrowDownLeft size={21} /></div><p>Owed to me</p><strong className="number">{money(owedToMe)}</strong></article>
       <article className="metric"><div className="metric-icon peach"><ArrowUpRight size={21} /></div><p>I owe</p><strong className="number">{money(iOwe)}</strong></article>
@@ -49,9 +52,9 @@ export default function UtangPage() {
           {records.map((loan) => {
             const { history } = loan;
             const direction = loan.direction === "lent" ? "Lent" : "Borrowed";
-            const controls = { id: loan.id, title: loan.title, today, accounts: accountList, accountId: loan.cashAccountId,
+            const controls = { id: loan.id, title: loan.title, today, accountGroups, accountId: loan.cashAccountId,
               remaining: loan.remainingAmount, decimals, trackedAccount: Boolean(loan.account) };
-            const canRepay = loan.status !== "settled" && (!loan.account || (!loan.account.closed && accountList.length > 0));
+            const canRepay = loan.status !== "settled" && (!loan.account || (!loan.account.closed && accountGroups.length > 0));
             return <article className="loan-row" key={loan.account ? `account:${loan.id}` : loan.id}>
               <div className="loan-info"><div><h3>{loan.title}</h3><span className={`pill status ${loan.status}`}>{loan.status}</span></div>
                 <p>{loan.account ? <>{direction} · <Link className="text-link" href={`/ledger?account=${encodeURIComponent(loan.account.id)}`}>Linked account</Link></>
