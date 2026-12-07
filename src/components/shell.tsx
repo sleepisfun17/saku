@@ -7,17 +7,20 @@ import { useEffect, useState } from "react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
 import { formatMoney } from "@/domain/money";
+import { useLocale } from "@/i18n/client";
+import { LocaleControl } from "./locale-control";
 import { Modal } from "./forms";
 import { QuickTransactionForm } from "./quick-transaction-form";
 import { ThemeControl } from "./theme-control";
 
-const navigation = [
-  { label: "Budget", href: "/", icon: Layers3 },
-  { label: "Transactions", href: "/ledger", icon: ArrowLeftRight },
-  { label: "Forecast", href: "/forecast", icon: CalendarClock },
-  { label: "Utang", href: "/utang", icon: UsersRound },
-  { label: "Analytics", href: "/analytics", icon: Activity },
-  { label: "Settings", href: "/settings", icon: Settings2 },
+type NavKey = "budget" | "transactions" | "forecast" | "loans" | "analytics" | "settings";
+const navigation: { key: NavKey; href: string; icon: typeof Layers3 }[] = [
+  { key: "budget", href: "/", icon: Layers3 },
+  { key: "transactions", href: "/ledger", icon: ArrowLeftRight },
+  { key: "forecast", href: "/forecast", icon: CalendarClock },
+  { key: "loans", href: "/utang", icon: UsersRound },
+  { key: "analytics", href: "/analytics", icon: Activity },
+  { key: "settings", href: "/settings", icon: Settings2 },
 ];
 
 type AccountLink = { id: string; name: string; balance: number; onBudget: boolean };
@@ -44,6 +47,7 @@ export function Sidebar({
   decimals: number;
   quickAdd: QuickAddData;
 }) {
+  const { t } = useLocale();
   const path = usePathname();
   const [quickOpen, setQuickOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -124,7 +128,7 @@ export function Sidebar({
           </span>
           <span>
             <strong>Saku</strong>
-            <small>Personal budget</small>
+            <small>{t.nav.brandSubtitle}</small>
           </span>
         </Link>
         <div className="sidebar-heading-actions">
@@ -133,10 +137,11 @@ export function Sidebar({
             className="button primary mobile-quick-add"
             disabled={!hasOpenAccount}
             onClick={() => setQuickOpen(true)}
-            aria-label="Add transaction"
+            aria-label={t.nav.addTransaction}
           >
-            <Plus size={16} /> Add
+            <Plus size={16} /> {t.nav.addShort}
           </button>
+          <LocaleControl />
           <ThemeControl />
         </div>
       </div>
@@ -146,28 +151,28 @@ export function Sidebar({
         className="button primary sidebar-quick-add"
         disabled={!hasOpenAccount}
         onClick={() => setQuickOpen(true)}
-        title="Add transaction (N)"
+        title={`${t.nav.addTransaction} (N)`}
       >
-        <Plus size={17} /> Add transaction
+        <Plus size={17} /> {t.nav.addTransaction}
       </button>
 
       <nav className="main-nav" aria-label="Workspace">
-        {navigation.map(({ label, href, icon: Icon }) => {
+        {navigation.map(({ key, href, icon: Icon }) => {
           const current = path === href || path.startsWith(href === "/" ? "/budget/" : `${href}/`);
           return (
             <Link key={href} href={href} aria-current={current ? "page" : undefined} className={current ? "active" : ""}>
               <Icon size={18} strokeWidth={1.8} />
-              <span>{label}</span>
+              <span>{t.nav[key]}</span>
               {current && <ChevronRight className="nav-current" size={15} />}
             </Link>
           );
         })}
       </nav>
 
-      <section className="nav-accounts" aria-label="Accounts">
+      <section className="nav-accounts" aria-label={t.nav.accounts}>
         <div className="nav-section">
-          Accounts{" "}
-          <Link href="/settings#accounts" aria-label="Manage accounts">
+          {t.nav.accounts}{" "}
+          <Link href="/settings#accounts" aria-label={t.nav.manageAccounts}>
             <Settings2 size={15} />
           </Link>
         </div>
@@ -179,19 +184,19 @@ export function Sidebar({
         ))}
         {ungrouped.length > 0 && (
           <div className="nav-account-list">
-            {groups.length > 0 && <h2>Ungrouped</h2>}
+            {groups.length > 0 && <h2>{t.nav.ungrouped}</h2>}
             {accountLinks(ungrouped)}
           </div>
         )}
         {groups.length === 0 && ungrouped.length === 0 && (
           <Link className="nav-placeholder" href="/settings#accounts">
-            Add an account
+            {t.nav.addAccount}
           </Link>
         )}
       </section>
 
       <Link className="sidebar-footer" href="/settings/import">
-        <CircleHelp size={17} /> Import an Actual backup
+        <CircleHelp size={17} /> {t.nav.importActual}
       </Link>
 
       <div
@@ -205,7 +210,7 @@ export function Sidebar({
       />
 
       {quickOpen && (
-        <Modal title="Add transaction" onClose={() => setQuickOpen(false)}>
+        <Modal title={t.nav.addTransaction} onClose={() => setQuickOpen(false)}>
           <QuickTransactionForm
             accounts={quickAdd.accounts}
             accountGroups={quickAdd.accountGroups}

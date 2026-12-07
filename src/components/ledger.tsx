@@ -9,7 +9,7 @@ import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
 import { runningLedgerBalance } from "@/domain/ledgerBalance";
 import { formatMoney, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
-import { AccountOptions } from "./account-options";
+import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { dayLabel, EmptyState } from "./page";
@@ -20,8 +20,6 @@ type LedgerData = ReturnType<typeof ledgerWorkspace>;
 type Entry = LedgerData["entries"][number];
 type LedgerRow = Entry & { accountName: string; payeeName: string; categoryName: string };
 type SplitDraft = { id: number; categoryId: string; payment: string; deposit: string; notes: string };
-
-const statuses = { uncleared: "Uncleared", cleared: "Cleared", reconciled: "Reconciled" };
 
 function useIsMobile(breakpoint = 760) {
   const [mobile, setMobile] = useState(false);
@@ -62,6 +60,7 @@ function InlineEntryRow({
   onSavedNew: (dateUsed: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const isNew = !entry;
   const children = useMemo(
     () => (entry ? data.entries.filter(({ parentTransactionId }) => parentTransactionId === entry.id) : []),
@@ -171,8 +170,13 @@ function InlineEntryRow({
         currentAccountId: accountId,
         linkedAccountId: linked?.accountId,
         includeTransfers: !isOpeningBalance && (!entry || entry.kind !== "transfer" || Boolean(transferAccountId)),
+        labels: {
+          transfers: t.ledger.transfersGroup,
+          payees: t.ledger.payeesGroup,
+          transferPrefix: t.ledger.transferPrefix,
+        },
       }),
-    [data.accounts, data.payees, accountId, linked?.accountId, isOpeningBalance, entry, transferAccountId],
+    [data.accounts, data.payees, accountId, linked?.accountId, isOpeningBalance, entry, transferAccountId, t],
   );
 
   const categoryOptions = useMemo(
@@ -182,20 +186,25 @@ function InlineEntryRow({
         categoryGroups: data.categoryGroups,
         selectedCategoryId: categoryId === "__split__" ? null : categoryId,
         allowSplit: !isTransfer && !isOpeningBalance,
+        labels: {
+          options: t.ledger.optionsGroup,
+          split: t.ledger.splitTransaction,
+          uncategorized: t.common.uncategorized,
+        },
       }),
-    [data.categories, data.categoryGroups, categoryId, isTransfer, isOpeningBalance],
+    [data.categories, data.categoryGroups, categoryId, isTransfer, isOpeningBalance, t],
   );
 
   const payeeValue = transferAccountId ? `transfer:${transferAccountId}` : payeeName ? `payee:${payeeName}` : "";
   const payeeDisplay = transferAccountId
-    ? `Transfer · ${targetAccount?.name ?? ""}`
+    ? `${t.ledger.transferPrefix} · ${targetAccount?.name ?? ""}`
     : payeeName;
 
   const categoryDisplay =
     isTransfer && !transferNeedsCategory
-      ? "Transfer"
+      ? t.ledger.transferPrefix
       : categoryId === "__split__"
-        ? "Split transaction"
+        ? t.ledger.splitTransaction
         : data.categories.find((c) => c.id === categoryId)?.name ?? "";
 
   const totalMinor = useMemo(() => {
@@ -320,7 +329,7 @@ function InlineEntryRow({
         <td>
           <input
             type="date"
-            aria-label="Date"
+            aria-label={t.common.date}
             value={date}
             disabled={protectedSplit}
             onChange={(event) => setDate(event.target.value)}
@@ -335,16 +344,16 @@ function InlineEntryRow({
             groups={payeeGroups}
             allowCreate={!isTransfer}
             disabled={protectedSplit || isOpeningBalance}
-            placeholder="Payee or Transfer"
-            ariaLabel="Payee"
+            placeholder={t.ledger.payeeOrTransfer}
+            ariaLabel={t.common.payee}
             onSelect={handlePayeeSelect}
           />
         </td>
         <td>
           <input
             type="text"
-            aria-label="Notes"
-            placeholder="Notes"
+            aria-label={t.common.notes}
+            placeholder={t.common.notes}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
           />
@@ -353,7 +362,7 @@ function InlineEntryRow({
           <td>
             <CustomSelect
               compact
-              ariaLabel="Account"
+              ariaLabel={t.common.account}
               value={accountId}
               disabled={protectedSplit}
               groups={accountSelectGroups(accountGroups, ({ id, closed }) => !closed || entry?.accountId === id)}
@@ -371,8 +380,8 @@ function InlineEntryRow({
             displayValue={categoryDisplay}
             groups={categoryOptions}
             disabled={protectedSplit || isOpeningBalance || (isTransfer && !transferNeedsCategory)}
-            placeholder={isTransfer && !transferNeedsCategory ? "Transfer" : "Category"}
-            ariaLabel="Category"
+            placeholder={isTransfer && !transferNeedsCategory ? t.ledger.transferPrefix : t.common.category}
+            ariaLabel={t.common.category}
             onSelect={(val) => {
               setCategoryTouched(true);
               setCategoryId(val);
@@ -383,7 +392,7 @@ function InlineEntryRow({
           <input
             type="text"
             inputMode="decimal"
-            aria-label="Payment"
+            aria-label={t.ledger.payment}
             placeholder="0"
             disabled={protectedSplit}
             value={payment}
@@ -401,7 +410,7 @@ function InlineEntryRow({
           <input
             type="text"
             inputMode="decimal"
-            aria-label="Deposit"
+            aria-label={t.ledger.deposit}
             placeholder="0"
             disabled={protectedSplit}
             value={deposit}
@@ -419,7 +428,7 @@ function InlineEntryRow({
         <td>
           {isReconciled ? (
             <span className="pill status reconciled">
-              <Lock size={12} /> Reconciled
+              <Lock size={12} /> {t.ledger.reconciled}
             </span>
           ) : (
             <button
@@ -429,28 +438,28 @@ function InlineEntryRow({
               onClick={() => setCleared((prev) => !prev)}
             >
               {cleared && <Check size={13} />}
-              {cleared ? "Cleared" : "Uncleared"}
+              {cleared ? t.ledger.cleared : t.ledger.uncleared}
             </button>
           )}
         </td>
         <td>
           <div className="inline-entry-actions">
             <button type="button" className="button primary inline-save" disabled={pending || deleting} onClick={submitRow}>
-              {pending ? "…" : isNew ? "Add" : "Save"}
+              {pending ? "…" : isNew ? t.ledger.add : t.common.save}
             </button>
             {entry && !isReconciled && entry.kind !== "utang" && !protectedSplit && (
               <button
                 type="button"
                 className="icon-button danger-text"
-                aria-label={confirmDelete ? "Confirm delete transaction" : "Delete transaction"}
-                title={confirmDelete ? "Click again to delete" : "Delete"}
+                aria-label={confirmDelete ? t.common.confirmDelete : t.common.delete}
+                title={confirmDelete ? t.common.confirmDelete : t.common.delete}
                 disabled={pending || deleting}
                 onClick={handleDelete}
               >
                 <Trash2 size={16} />
               </button>
             )}
-            <button type="button" className="icon-button" aria-label="Cancel" onClick={onClose}>
+            <button type="button" className="icon-button" aria-label={t.common.cancel} onClick={onClose}>
               <X size={16} />
             </button>
           </div>
@@ -462,15 +471,15 @@ function InlineEntryRow({
           <td colSpan={colSpan}>
             <div className="inline-split-box">
               <div className="split-header">
-                <strong>Split breakdown</strong>
+                <strong>{t.ledger.splitBreakdown}</strong>
                 {splitRemaining !== null && (
                   <span className={`pill ${splitRemaining === 0 ? "status cleared" : "status partial"}`}>
-                    Remaining: {formatMoney(splitRemaining, symbol, decimals)}
+                    {t.ledger.remaining}: {formatMoney(splitRemaining, symbol, decimals)}
                   </span>
                 )}
               </div>
               {splits.map((row, index) => {
-                const rowLabel = data.categories.find((c) => c.id === row.categoryId)?.name ?? "Uncategorized";
+                const rowLabel = data.categories.find((c) => c.id === row.categoryId)?.name ?? t.common.uncategorized;
                 return (
                   <div className="inline-split-item" key={row.id}>
                     <Combobox
@@ -482,8 +491,13 @@ function InlineEntryRow({
                         categoryGroups: data.categoryGroups,
                         selectedCategoryId: row.categoryId,
                         allowSplit: false,
+                        labels: {
+                          options: t.ledger.optionsGroup,
+                          split: t.ledger.splitTransaction,
+                          uncategorized: t.common.uncategorized,
+                        },
                       })}
-                      ariaLabel={`Split ${index + 1} category`}
+                      ariaLabel={`${t.ledger.splitBadge} ${index + 1} ${t.common.category}`}
                       onSelect={(val) =>
                         setSplits(splits.map((s) => (s.id === row.id ? { ...s, categoryId: val } : s)))
                       }
@@ -491,8 +505,8 @@ function InlineEntryRow({
                     <input
                       type="text"
                       inputMode="decimal"
-                      aria-label={`Split ${index + 1} payment`}
-                      placeholder="Payment"
+                      aria-label={`${t.ledger.splitBadge} ${index + 1} ${t.ledger.payment}`}
+                      placeholder={t.ledger.payment}
                       value={row.payment}
                       onChange={(event) =>
                         setSplits(
@@ -515,8 +529,8 @@ function InlineEntryRow({
                     <input
                       type="text"
                       inputMode="decimal"
-                      aria-label={`Split ${index + 1} deposit`}
-                      placeholder="Deposit"
+                      aria-label={`${t.ledger.splitBadge} ${index + 1} ${t.ledger.deposit}`}
+                      placeholder={t.ledger.deposit}
                       value={row.deposit}
                       onChange={(event) =>
                         setSplits(
@@ -538,8 +552,8 @@ function InlineEntryRow({
                     />
                     <input
                       type="text"
-                      aria-label={`Split ${index + 1} notes`}
-                      placeholder="Notes"
+                      aria-label={`${t.ledger.splitBadge} ${index + 1} ${t.common.notes}`}
+                      placeholder={t.common.notes}
                       value={row.notes}
                       onChange={(event) =>
                         setSplits(splits.map((s) => (s.id === row.id ? { ...s, notes: event.target.value } : s)))
@@ -567,7 +581,7 @@ function InlineEntryRow({
                   ])
                 }
               >
-                <Plus size={15} /> Add split
+                <Plus size={15} /> {t.ledger.addSplit}
               </button>
             </div>
           </td>
@@ -604,6 +618,11 @@ export function Ledger({
   decimals: number;
   reconciledDates: Record<string, string | null>;
 }) {
+  const { locale, t } = useLocale();
+  const statuses = useMemo(
+    () => ({ uncleared: t.ledger.uncleared, cleared: t.ledger.cleared, reconciled: t.ledger.reconciled }),
+    [t],
+  );
   const isMobile = useIsMobile();
   const [accountId, setAccountId] = useState(initialAccount ?? "");
   const [status, setStatus] = useState("");
@@ -644,16 +663,16 @@ export function Ledger({
           accountName: accounts.get(row.accountId) ?? "",
           payeeName:
             (row.payeeId && payees.get(row.payeeId)) ||
-            (counterpart && `Transfer · ${accounts.get(counterpart.accountId) ?? ""}`) ||
-            (row.kind === "utang" && "Utang") ||
-            (row.kind === "opening_balance" && "Opening balance") ||
+            (counterpart && `${t.ledger.transferPrefix} · ${accounts.get(counterpart.accountId) ?? ""}`) ||
+            (row.kind === "utang" && t.ledger.loanLabel) ||
+            (row.kind === "opening_balance" && t.ledger.openingBalance) ||
             "",
           categoryName: row.isSplitParent
-            ? "Split"
-            : (row.categoryId && categories.get(row.categoryId)) || (row.kind === "utang" ? "Loan activity" : ""),
+            ? t.ledger.splitBadge
+            : (row.categoryId && categories.get(row.categoryId)) || (row.kind === "utang" ? t.ledger.loanActivity : ""),
         };
       });
-  }, [data, accountId]);
+  }, [data, accountId, t]);
 
   const rows = useMemo(() => (status ? accountRows.filter((row) => row.status === status) : accountRows), [accountRows, status]);
   const running = useMemo(() => (selected ? runningLedgerBalance(accountRows, today) : null), [accountRows, today, selected]);
@@ -663,31 +682,31 @@ export function Ledger({
     () => [
       {
         accessorKey: "date",
-        header: "Date",
+        header: t.common.date,
         sortingFn: (left, right) => left.original.date.localeCompare(right.original.date) || left.original.id.localeCompare(right.original.id),
         cell: ({ row }) => (
           <>
             <time dateTime={row.original.date}>{row.original.date}</time>
             {row.original.date >= today && (
-              <small className="ledger-date-hint">{row.original.date === today ? "Today" : "Upcoming"}</small>
+              <small className="ledger-date-hint">{row.original.date === today ? t.common.today : t.common.upcoming}</small>
             )}
           </>
         ),
       },
       {
         accessorKey: "payeeName",
-        header: "Payee",
+        header: t.common.payee,
         cell: ({ row }) => <strong>{row.original.payeeName || "—"}</strong>,
       },
       {
         accessorKey: "notes",
-        header: "Notes",
+        header: t.common.notes,
         cell: ({ row }) => (row.original.notes ? <span className="ledger-note">{row.original.notes}</span> : <span className="muted">—</span>),
       },
-      ...(!selected ? [{ accessorKey: "accountName", header: "Account" } satisfies ColumnDef<LedgerRow>] : []),
+      ...(!selected ? [{ accessorKey: "accountName", header: t.common.account } satisfies ColumnDef<LedgerRow>] : []),
       {
         accessorKey: "categoryName",
-        header: "Category",
+        header: t.common.category,
         cell: ({ row }) =>
           row.original.isSplitParent ? (
             <button
@@ -696,7 +715,7 @@ export function Ledger({
               onClick={() => setExpanded(expanded === row.original.id ? null : row.original.id)}
               aria-expanded={expanded === row.original.id}
             >
-              <ChevronDown size={15} /> Split
+              <ChevronDown size={15} /> {t.ledger.splitBadge}
             </button>
           ) : (
             row.original.categoryName || "—"
@@ -705,7 +724,7 @@ export function Ledger({
       {
         id: "payment",
         accessorFn: (row) => (row.amount < 0 ? Math.abs(row.amount) : 0),
-        header: "Payment",
+        header: t.ledger.payment,
         cell: ({ row }) =>
           row.original.amount < 0 ? (
             <span className="number">{formatMoney(Math.abs(row.original.amount), symbol, decimals)}</span>
@@ -714,7 +733,7 @@ export function Ledger({
       {
         id: "deposit",
         accessorFn: (row) => (row.amount > 0 ? row.amount : 0),
-        header: "Deposit",
+        header: t.ledger.deposit,
         cell: ({ row }) =>
           row.original.amount > 0 ? (
             <span className="number color-positive">{formatMoney(row.original.amount, symbol, decimals)}</span>
@@ -724,7 +743,7 @@ export function Ledger({
         ? [
             {
               id: "running-balance",
-              header: "Balance",
+              header: t.ledger.balance,
               enableSorting: false,
               cell: ({ row }) => (
                 <span className="number">{formatMoney(running.byTransaction.get(row.original.id)!, symbol, decimals)}</span>
@@ -734,7 +753,7 @@ export function Ledger({
         : []),
       {
         accessorKey: "status",
-        header: "Status",
+        header: t.common.status,
         cell: ({ row }) => {
           if (row.original.status === "reconciled" || row.original.kind === "utang") {
             return (
@@ -749,7 +768,7 @@ export function Ledger({
               type="button"
               className={`pill status cleared-toggle ${row.original.status}`}
               disabled={toggling}
-              title="Click to toggle cleared status"
+              title={t.ledger.clickToToggleCleared}
               onClick={() => {
                 const formData = new FormData();
                 formData.set("operation", "ledger-toggle-status");
@@ -772,14 +791,14 @@ export function Ledger({
               className="icon-button ledger-edit"
               type="button"
               onClick={() => setEditing(editing === row.original.id ? null : row.original.id)}
-              aria-label={`Edit ${row.original.payeeName || "transaction"} on ${row.original.date}`}
+              aria-label={`${t.common.edit} ${row.original.payeeName || ""} ${row.original.date}`}
             >
-              Edit
+              {t.common.edit}
             </button>
           ),
       },
     ],
-    [decimals, editing, expanded, running, selected, symbol, today, toggling, toggleAction],
+    [decimals, editing, expanded, running, selected, statuses, symbol, t, today, toggling, toggleAction],
   );
 
   const table = useReactTable({
@@ -817,22 +836,22 @@ export function Ledger({
     <section className="panel">
       <header className="panel-header">
         <div>
-          <h2>{selected?.name ?? "All accounts"}</h2>
+          <h2>{selected?.name ?? t.common.allAccounts}</h2>
           {selected && running ? (
             <>
               <p>
-                <strong className="number">{formatMoney(running.todayBalance, symbol, decimals)}</strong> today
+                <strong className="number">{formatMoney(running.todayBalance, symbol, decimals)}</strong> {t.ledger.todayWord}
                 {selected.balance !== running.todayBalance && (
                   <>
                     {" "}
-                    · <span className="number">{formatMoney(selected.balance, symbol, decimals)}</span> including upcoming entries
+                    · <span className="number">{formatMoney(selected.balance, symbol, decimals)}</span> {t.ledger.includingUpcoming}
                   </>
                 )}
               </p>
-              {lastReconciled && <p>Last reconciled through {dayLabel(lastReconciled, true)}</p>}
+              {lastReconciled && <p>{t.ledger.lastReconciled} {dayLabel(lastReconciled, true, locale)}</p>}
             </>
           ) : (
-            <p>Search, sort, or press N to add a transaction.</p>
+            <p>{t.ledger.subtitleAll}</p>
           )}
         </div>
         <div className="header-actions">
@@ -840,13 +859,13 @@ export function Ledger({
             className="button secondary"
             href={selected && !selected.closed ? `/ledger/import?account=${encodeURIComponent(selected.id)}` : "/ledger/import"}
           >
-            Import statement
+            {t.ledger.importStatement}
           </Link>
           <Link
             className="button secondary"
             href={selected && !selected.closed ? `/forecast?account=${encodeURIComponent(selected.id)}` : "/forecast"}
           >
-            Account forecast
+            {t.ledger.accountForecast}
           </Link>
           {selected && (
             <ReconcileAccount
@@ -856,7 +875,7 @@ export function Ledger({
               today={today}
               symbol={symbol}
               decimals={decimals}
-              entries={accountRows.map((entry) => ({ ...entry, label: entry.payeeName || entry.notes || "Transaction" }))}
+              entries={accountRows.map((entry) => ({ ...entry, label: entry.payeeName || entry.notes || t.ledger.newTransactionBtn }))}
             />
           )}
           <button
@@ -865,7 +884,7 @@ export function Ledger({
             disabled={!hasOpenAccount}
             onClick={() => setEditing(editing === "new" ? null : "new")}
           >
-            <Plus size={17} /> Transaction
+            <Plus size={17} /> {t.ledger.newTransactionBtn}
           </button>
         </div>
       </header>
@@ -881,8 +900,8 @@ export function Ledger({
       {isMobile && editing && (
         <div className="entry-editor mobile-only-editor">
           <div className="entry-heading">
-            <h3>{editing === "new" ? "New transaction" : "Edit transaction"}</h3>
-            <button type="button" className="icon-button" aria-label="Close editor" onClick={() => setEditing(null)}>
+            <h3>{editing === "new" ? t.ledger.newTransactionTitle : t.ledger.editTransactionTitle}</h3>
+            <button type="button" className="icon-button" aria-label={t.common.closeEditor} onClick={() => setEditing(null)}>
               <X size={19} />
             </button>
           </div>
@@ -915,8 +934,8 @@ export function Ledger({
         <label className="search-box">
           <Search size={17} />
           <input
-            aria-label="Search transactions"
-            placeholder="Search transactions"
+            aria-label={t.ledger.searchPlaceholder}
+            placeholder={t.ledger.searchPlaceholder}
             value={filter}
             onChange={(event) => {
               setFilter(event.target.value);
@@ -925,10 +944,10 @@ export function Ledger({
           />
         </label>
         <CustomSelect
-          ariaLabel="Filter by account"
+          ariaLabel={t.ledger.filterByAccount}
           leadingIcon={<ListFilter size={16} />}
           value={accountId}
-          options={[{ value: "", label: "All accounts" }]}
+          options={[{ value: "", label: t.common.allAccounts }]}
           groups={accountSelectGroups(accountGroups)}
           onChange={(next) => {
             setAccountId(next);
@@ -936,10 +955,10 @@ export function Ledger({
           }}
         />
         <CustomSelect
-          ariaLabel="Filter by status"
+          ariaLabel={t.ledger.filterByStatus}
           value={status}
           options={[
-            { value: "", label: "All statuses" },
+            { value: "", label: t.ledger.allStatuses },
             ...Object.entries(statuses).map(([value, label]) => ({ value, label })),
           ]}
           onChange={(next) => {
@@ -950,7 +969,7 @@ export function Ledger({
       </div>
 
       {!renderedRows.length && editing !== "new" ? (
-        <EmptyState title={data.accounts.length ? "No matching transactions" : "Create an account to start recording transactions"} />
+        <EmptyState title={data.accounts.length ? t.ledger.emptyNoMatch : t.ledger.emptyNoAccounts} />
       ) : (
         <div className="table-scroll">
           <table className="ledger-table">
@@ -1041,11 +1060,11 @@ export function Ledger({
                         <tr className="split-detail" key={child.id}>
                           <td />
                           <td>
-                            <ArrowLeftRight size={14} /> {child.notes || "Split item"}
+                            <ArrowLeftRight size={14} /> {child.notes || t.ledger.splitItem}
                           </td>
                           <td />
                           {!selected && <td />}
-                          <td>{data.categories.find(({ id }) => id === child.categoryId)?.name ?? "Uncategorized"}</td>
+                          <td>{data.categories.find(({ id }) => id === child.categoryId)?.name ?? t.common.uncategorized}</td>
                           <td className="ledger-payment number">
                             {child.amount < 0 ? formatMoney(Math.abs(child.amount), symbol, decimals) : ""}
                           </td>
@@ -1066,10 +1085,10 @@ export function Ledger({
       {renderedRows.length > pageSize && (
         <div className="pagination">
           <span>
-            {currentPage * pageSize + 1}–{Math.min(renderedRows.length, (currentPage + 1) * pageSize)} of {renderedRows.length}
+            {currentPage * pageSize + 1}–{Math.min(renderedRows.length, (currentPage + 1) * pageSize)} {t.common.of} {renderedRows.length}
           </span>
           <button className="button secondary" type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>
-            Previous
+            {t.common.previous}
           </button>
           <button
             className="button secondary"
@@ -1077,7 +1096,7 @@ export function Ledger({
             disabled={(currentPage + 1) * pageSize >= renderedRows.length}
             onClick={() => setPage(currentPage + 1)}
           >
-            Next
+            {t.common.next}
           </button>
         </div>
       )}

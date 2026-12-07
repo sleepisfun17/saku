@@ -2,15 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { useLocale } from "@/i18n/client";
 import { themePreference, themePreferences, themeStorageKey, type ThemePreference } from "./theme-preference";
 
-const modes = {
-  system: { label: "System", icon: Monitor },
-  light: { label: "Light", icon: Sun },
-  dark: { label: "Dark", icon: Moon },
+const modeIcons = {
+  system: Monitor,
+  light: Sun,
+  dark: Moon,
 };
 
 export function ThemeControl() {
+  const { t } = useLocale();
+  const modeLabels = { system: t.theme.system, light: t.theme.light, dark: t.theme.dark };
   const [preference, setPreference] = useState<ThemePreference>("system");
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -64,15 +67,15 @@ export function ThemeControl() {
     } catch {}
   };
 
-  const Icon = modes[preference].icon;
+  const Icon = modeIcons[preference];
 
   return (
     <div ref={rootRef} className="theme-control-wrap">
       <button
         type="button"
         className="theme-control"
-        title={`Appearance · ${modes[preference].label}`}
-        aria-label={`Appearance: ${modes[preference].label}`}
+        title={`${t.theme.appearance} · ${modeLabels[preference]}`}
+        aria-label={`${t.theme.appearance}: ${modeLabels[preference]}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
@@ -80,9 +83,9 @@ export function ThemeControl() {
         <Icon size={17} aria-hidden="true" />
       </button>
       {open && (
-        <div className="custom-select-menu theme-menu" role="listbox" aria-label="Appearance">
+        <div className="custom-select-menu theme-menu" role="listbox" aria-label={t.theme.appearance}>
           {themePreferences.map((value) => {
-            const ModeIcon = modes[value].icon;
+            const ModeIcon = modeIcons[value];
             const selected = value === preference;
             return (
               <button
@@ -95,7 +98,7 @@ export function ThemeControl() {
               >
                 <span className="theme-option-label">
                   <ModeIcon size={14} aria-hidden="true" />
-                  {modes[value].label}
+                  {modeLabels[value]}
                 </span>
                 {selected && <Check size={14} className="custom-select-check" aria-hidden="true" />}
               </button>

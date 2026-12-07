@@ -78,33 +78,50 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         deleteLedgerEntry(database, required("id", "a transaction"));
         break;
       case "cash-plan": {
-        const signedAmount = amount(field("amount"));
+        const signedAmount = expressionAmount(field("amount"));
         if (signedAmount <= 0) throw new RangeError("Enter an amount greater than zero.");
         const kind = choice("kind", ["payment", "income"] as const);
         saveCashPlan(database, { id: field("id") || undefined, accountId: field("accountId"), title: field("title"),
-          dueDate: field("dueDate"), amount: kind === "payment" ? -signedAmount : signedAmount, categoryId: field("categoryId") || null });
+          dueDate: field("dueDate"), dueDateEnd: field("dueDateEnd") || null,
+          amount: kind === "payment" ? -signedAmount : signedAmount, categoryId: field("categoryId") || null });
         break;
       }
       case "cash-plan-remove":
         removeCashPlan(database, field("id"));
         break;
-      case "cash-plan-record":
-        recordCashPlan(database, field("id"), field("date"));
+      case "cash-plan-record": {
+        const existingTransactionId = field("existingTransactionId") || undefined;
+        if (existingTransactionId) {
+          recordCashPlan(database, field("id"), "", undefined, existingTransactionId);
+        } else {
+          const actual = field("amount") ? expressionAmount(field("amount")) : undefined;
+          recordCashPlan(database, field("id"), field("date"), actual);
+        }
         break;
+      }
       case "recurring-cash": {
-        const value = amount(field("amount"));
+        const value = expressionAmount(field("amount"));
         if (value <= 0) throw new RangeError("Enter an amount greater than zero.");
+        const windowDays = field("windowDays") ? Number(field("windowDays")) : 0;
+        const businessDayRule = form.has("businessDayRule") ? choice("businessDayRule", holidayRules) : "exact";
         saveRecurringCash(database, { id: field("id") || undefined, accountId: field("accountId"), title: field("title"),
           startDate: field("startDate"), endDate: field("endDate") || null, interval: choice("interval", recurrenceIntervals),
-          amount: choice("kind", ["payment", "income"]) === "payment" ? -value : value, categoryId: field("categoryId") || null });
+          windowDays, businessDayRule, amount: choice("kind", ["payment", "income"]) === "payment" ? -value : value, categoryId: field("categoryId") || null });
         break;
       }
       case "recurring-toggle":
         toggleRecurringCash(database, field("id"), choice("active", ["true", "false"]) === "true");
         break;
-      case "recurring-resolve":
-        resolveRecurringCash(database, field("id"), field("dueDate"), field("skip") === "true" ? undefined : required("date", "a transaction date"));
+      case "recurring-resolve": {
+        const existingTransactionId = field("existingTransactionId") || undefined;
+        if (existingTransactionId) {
+          resolveRecurringCash(database, field("id"), field("dueDate"), undefined, undefined, existingTransactionId);
+        } else {
+          const actual = field("amount") ? expressionAmount(field("amount")) : undefined;
+          resolveRecurringCash(database, field("id"), field("dueDate"), field("skip") === "true" ? undefined : required("date", "a transaction date"), actual);
+        }
         break;
+      }
       case "reconcile-account":
         reconcileAccount(database, { accountId: field("accountId"), date: field("date"), balance: amount(field("balance")),
           clearedIds: form.getAll("clearedId").map(String), uncheckedIds: form.getAll("uncheckedId").map(String) });

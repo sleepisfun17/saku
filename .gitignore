@@ -7,3 +7,7 @@ data/
 coverage/
 *.tsbuildinfo
 .env*
+desktop/node_modules/
+desktop/app-server/
+desktop/dist/
+desktop/icon.png

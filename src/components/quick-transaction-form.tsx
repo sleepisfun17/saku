@@ -6,6 +6,7 @@ import { applyChange, type FormState } from "@/app/actions";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
 import { formatMoney, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
+import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
@@ -48,6 +49,7 @@ export function QuickTransactionForm({
   onSuccess?: () => void;
   onCancel?: () => void;
 }) {
+  const { t } = useLocale();
   const [state, action, pending] = useActionState<FormState, FormData>(applyChange, {});
   const [deleteState, deleteAction, deleting] = useActionState<FormState, FormData>(applyChange, {});
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -124,8 +126,13 @@ export function QuickTransactionForm({
         currentAccountId: accountId,
         linkedAccountId: linkedEntry?.accountId,
         includeTransfers: !isOpeningBalance && !entry?.kind?.includes("transfer"),
+        labels: {
+          transfers: t.ledger.transfersGroup,
+          payees: t.ledger.payeesGroup,
+          transferPrefix: t.ledger.transferPrefix,
+        },
       }),
-    [accounts, payees, accountId, linkedEntry?.accountId, isOpeningBalance, entry?.kind],
+    [accounts, payees, accountId, linkedEntry?.accountId, isOpeningBalance, entry?.kind, t],
   );
 
   const categoryOptions = useMemo(
@@ -135,8 +142,13 @@ export function QuickTransactionForm({
         categoryGroups,
         selectedCategoryId: categoryId === "__split__" ? null : categoryId,
         allowSplit: kind !== "transfer" && !isOpeningBalance,
+        labels: {
+          options: t.ledger.optionsGroup,
+          split: t.ledger.splitTransaction,
+          uncategorized: t.common.uncategorized,
+        },
       }),
-    [categories, categoryGroups, categoryId, kind, isOpeningBalance],
+    [categories, categoryGroups, categoryId, kind, isOpeningBalance, t],
   );
 
   const evaluatedTotal = tryEvaluateMoneyExpression(amountText, decimals);
@@ -150,8 +162,8 @@ export function QuickTransactionForm({
 
   const categoryDisplay =
     categoryId === "__split__"
-      ? "Split transaction"
-      : categories.find((c) => c.id === categoryId)?.name ?? "Uncategorized";
+      ? t.ledger.splitTransaction
+      : categories.find((c) => c.id === categoryId)?.name ?? t.common.uncategorized;
 
   const handlePayeeSelect = (value: string, label: string) => {
     if (value.startsWith("transfer:")) {
@@ -230,10 +242,10 @@ export function QuickTransactionForm({
   return (
     <form className="form-stack quick-tx-form" onSubmit={handleSubmit}>
       {protectedSplit ? (
-        <p className="muted">Imported split-transfer links are preserved. You can edit notes or clearance below.</p>
+        <p className="muted">{t.ledger.protectedSplitNote}</p>
       ) : (
         <>
-          <div className="segmented-control" role="group" aria-label="Transaction type">
+          <div className="segmented-control" role="group" aria-label={t.forecast.typeLabel}>
             {(["expense", "income", "transfer"] as const).map((option) => (
               <button
                 key={option}
@@ -245,14 +257,14 @@ export function QuickTransactionForm({
                   if (option === "transfer" && categoryId === "__split__") setCategoryId("");
                 }}
               >
-                {option === "expense" ? "Expense" : option === "income" ? "Income" : "Transfer"}
+                {option === "expense" ? t.ledger.expenseType : option === "income" ? t.ledger.incomeType : t.ledger.transferType}
               </button>
             ))}
           </div>
 
           <div className="form-grid">
             <Field
-              label={kind === "transfer" ? (transferDirection === "out" ? "Amount out" : "Amount in") : "Amount"}
+              label={kind === "transfer" ? (transferDirection === "out" ? t.ledger.amountOut : t.ledger.amountIn) : t.common.amount}
               hint={showExpressionHint ? `= ${formatMoney(evaluatedTotal, symbol, decimals)}` : undefined}
             >
               <input
@@ -268,9 +280,9 @@ export function QuickTransactionForm({
               />
             </Field>
 
-            <Field label={kind === "transfer" && transferDirection === "in" ? "To account" : "Account"}>
+            <Field label={kind === "transfer" && transferDirection === "in" ? t.ledger.toAccount : t.common.account}>
               <CustomSelect
-                ariaLabel="Account"
+                ariaLabel={t.common.account}
                 value={accountId}
                 groups={accountSelectGroups(accountGroups, ({ id, closed }) => !closed || entry?.accountId === id)}
                 onChange={(nextAccountId) => {
@@ -283,12 +295,12 @@ export function QuickTransactionForm({
 
           {kind === "transfer" ? (
             <div className="form-grid">
-              <Field label={transferDirection === "out" ? "To account" : "From account"}>
+              <Field label={transferDirection === "out" ? t.ledger.toAccount : t.ledger.fromAccount}>
                 <CustomSelect
-                  ariaLabel={transferDirection === "out" ? "To account" : "From account"}
+                  ariaLabel={transferDirection === "out" ? t.ledger.toAccount : t.ledger.fromAccount}
                   value={transferAccountId}
-                  placeholder="Choose an account"
-                  options={[{ value: "", label: "Choose an account" }]}
+                  placeholder={t.common.chooseAccount}
+                  options={[{ value: "", label: t.common.chooseAccount }]}
                   groups={accountSelectGroups(
                     accountGroups,
                     ({ id, closed }) => id !== accountId && (!closed || id === linkedEntry?.accountId),
@@ -296,24 +308,24 @@ export function QuickTransactionForm({
                   onChange={(next) => setTransferAccountId(next)}
                 />
               </Field>
-              <Field label="Direction">
+              <Field label={t.ledger.direction}>
                 <CustomSelect
-                  ariaLabel="Direction"
+                  ariaLabel={t.ledger.direction}
                   value={transferDirection}
                   options={[
-                    { value: "out", label: "Send money out" },
-                    { value: "in", label: "Receive money in" },
+                    { value: "out", label: t.ledger.sendOut },
+                    { value: "in", label: t.ledger.receiveIn },
                   ]}
                   onChange={(next) => setTransferDirection(next as "out" | "in")}
                 />
               </Field>
               {transferNeedsCategory && (
-                <Field label="Category (off-budget transfer)">
+                <Field label={t.ledger.offBudgetTransferCategory}>
                   <Combobox
                     value={categoryId}
                     displayValue={categoryDisplay}
                     groups={categoryOptions}
-                    ariaLabel="Transfer category"
+                    ariaLabel={t.common.category}
                     onSelect={(val) => setCategoryId(val)}
                   />
                 </Field>
@@ -321,23 +333,23 @@ export function QuickTransactionForm({
             </div>
           ) : (
             <div className="form-grid">
-              <Field label="Payee">
+              <Field label={t.common.payee}>
                 <Combobox
                   value={payeeName ? `payee:${payeeName}` : ""}
                   displayValue={payeeName}
                   groups={payeeGroups}
                   allowCreate
-                  placeholder="Type or choose payee"
-                  ariaLabel="Payee"
+                  placeholder={t.ledger.payeePlaceholder}
+                  ariaLabel={t.common.payee}
                   onSelect={handlePayeeSelect}
                 />
               </Field>
-              <Field label="Category">
+              <Field label={t.common.category}>
                 <Combobox
                   value={categoryId}
                   displayValue={categoryDisplay}
                   groups={categoryOptions}
-                  ariaLabel="Category"
+                  ariaLabel={t.common.category}
                   disabled={isOpeningBalance}
                   onSelect={(val) => {
                     setCategoryTouched(true);
@@ -351,18 +363,18 @@ export function QuickTransactionForm({
           {kind !== "transfer" && categoryId === "__split__" && (
             <div className="split-fields">
               <div className="split-header">
-                <strong>Split items</strong>
+                <strong>{t.ledger.splitItems}</strong>
                 {splitRemaining !== null && (
                   <span className={`pill ${splitRemaining === 0 ? "status cleared" : "status partial"}`}>
-                    Remaining: {formatMoney(splitRemaining, symbol, decimals)}
+                    {t.ledger.remaining}: {formatMoney(splitRemaining, symbol, decimals)}
                   </span>
                 )}
               </div>
               {splits.map((row, index) => {
-                const rowLabel = categories.find((c) => c.id === row.categoryId)?.name ?? "Uncategorized";
+                const rowLabel = categories.find((c) => c.id === row.categoryId)?.name ?? t.common.uncategorized;
                 return (
                   <div className="split-row" key={row.id}>
-                    <Field label={`Split ${index + 1}`}>
+                    <Field label={`${t.ledger.splitBadge} ${index + 1}`}>
                       <Combobox
                         value={row.categoryId}
                         displayValue={rowLabel}
@@ -371,14 +383,19 @@ export function QuickTransactionForm({
                           categoryGroups,
                           selectedCategoryId: row.categoryId,
                           allowSplit: false,
+                          labels: {
+                            options: t.ledger.optionsGroup,
+                            split: t.ledger.splitTransaction,
+                            uncategorized: t.common.uncategorized,
+                          },
                         })}
-                        ariaLabel={`Split ${index + 1} category`}
+                        ariaLabel={`${t.ledger.splitBadge} ${index + 1} ${t.common.category}`}
                         onSelect={(val) =>
                           setSplits(splits.map((s) => (s.id === row.id ? { ...s, categoryId: val } : s)))
                         }
                       />
                     </Field>
-                    <Field label="Amount">
+                    <Field label={t.common.amount}>
                       <input
                         inputMode="decimal"
                         value={row.amount}
@@ -398,7 +415,7 @@ export function QuickTransactionForm({
                         required
                       />
                     </Field>
-                    <Field label="Notes">
+                    <Field label={t.common.notes}>
                       <input
                         value={row.notes}
                         onChange={(event) =>
@@ -423,7 +440,7 @@ export function QuickTransactionForm({
                 type="button"
                 onClick={() => setSplits([...splits, { id: Math.max(...splits.map((s) => s.id)) + 1, categoryId: "", amount: "", notes: "" }])}
               >
-                <Plus size={15} /> Add split
+                <Plus size={15} /> {t.ledger.addSplit}
               </button>
             </div>
           )}
@@ -432,21 +449,21 @@ export function QuickTransactionForm({
 
       <div className="form-grid">
         {!protectedSplit && (
-          <Field label="Date">
+          <Field label={t.common.date}>
             <input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
           </Field>
         )}
-        <Field label="Notes">
-          <input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional memo" />
+        <Field label={t.common.notes}>
+          <input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t.ledger.notesPlaceholder} />
         </Field>
       </div>
 
       {isReconciled ? (
-        <p className="muted">Status: Reconciled (locked)</p>
+        <p className="muted">{t.ledger.reconciledLocked}</p>
       ) : (
         <label className="checkbox-label">
           <input type="checkbox" checked={cleared} onChange={(event) => setCleared(event.target.checked)} />
-          Mark as cleared
+          {t.ledger.markCleared}
         </label>
       )}
 
@@ -465,17 +482,17 @@ export function QuickTransactionForm({
             onClick={handleDelete}
           >
             <Trash2 size={15} />
-            {confirmDelete ? "Confirm delete?" : "Delete"}
+            {confirmDelete ? t.common.confirmDelete : t.common.delete}
           </button>
         )}
         <div className="quick-tx-actions">
           {onCancel && (
             <button type="button" className="button secondary" onClick={onCancel}>
-              Cancel
+              {t.common.cancel}
             </button>
           )}
           <button className="button primary" type="submit" disabled={pending || deleting}>
-            {pending ? "Saving…" : entry ? "Save" : "Add transaction"}
+            {pending ? t.common.saving : entry ? t.common.save : t.nav.addTransaction}
           </button>
         </div>
       </div>

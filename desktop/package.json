@@ -1,0 +1,69 @@
+{
+  "name": "saku-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "electron@35.7.5": true
+  },
+  "description": "Standalone Windows desktop wrapper for Saku budget tracker",
+  "main": "main.cjs",
+  "scripts": {
+    "prepare:server": "node scripts/prepare.mjs",
+    "build:win": "node scripts/prepare.mjs && electron-builder --win --x64",
+    "dev": "node scripts/prepare.mjs && electron ."
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^3.7.2",
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.saku.budget",
+    "productName": "Saku",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "package.json",
+      "icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "app-server",
+        "to": "app-server"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "icon": "icon.png",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Saku-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Saku-${version}-portable.${ext}"
+    }
+  }
+}

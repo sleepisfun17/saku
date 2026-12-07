@@ -71,6 +71,20 @@
       "when": 1796015713559,
       "tag": "0009_actual_rollovers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796618151843,
+      "tag": "0010_daffy_scorpion",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796622112803,
+      "tag": "0011_yummy_power_man",
+      "breakpoints": true
     }
   ]
 }

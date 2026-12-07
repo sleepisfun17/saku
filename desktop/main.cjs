@@ -1,0 +1,190 @@
+const { app, BrowserWindow, dialog, shell } = require("electron");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const http = require("node:http");
+const net = require("node:net");
+const path = require("node:path");
+
+let mainWindow = null;
+let serverProcess = null;
+let shuttingDown = false;
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+  process.exit(0);
+}
+
+app.on("second-instance", () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
+
+function listenPort(port) {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.on("error", reject);
+    probe.listen(port, "127.0.0.1", () => {
+      const address = probe.address();
+      const chosen = typeof address === "object" && address ? address.port : port;
+      probe.close(() => resolve(chosen));
+    });
+  });
+}
+
+async function findAvailablePort(preferred = 3211) {
+  try {
+    return await listenPort(preferred);
+  } catch {
+    return await listenPort(0);
+  }
+}
+
+function waitForServer(url, child, stderrLines, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve();
+    };
+
+    child.once("exit", (code, signal) => {
+      finish(new Error(`Local server exited unexpectedly (code=${code}, signal=${signal}).\n${stderrLines.join("")}`));
+    });
+
+    const check = () => {
+      if (settled) return;
+      if (Date.now() > deadline) {
+        finish(new Error(`Timed out waiting for Saku server at ${url}.`));
+        return;
+      }
+      const req = http.get(url, (res) => {
+        res.resume();
+        if (res.statusCode && res.statusCode < 500) {
+          finish();
+        } else {
+          setTimeout(check, 200);
+        }
+      });
+      req.on("error", () => setTimeout(check, 200));
+      req.setTimeout(1000, () => {
+        req.destroy();
+        setTimeout(check, 200);
+      });
+    };
+
+    check();
+  });
+}
+
+function stopServer() {
+  shuttingDown = true;
+  if (serverProcess && !serverProcess.killed) {
+    serverProcess.kill();
+    serverProcess = null;
+  }
+}
+
+async function startApp() {
+  const serverDir = app.isPackaged
+    ? path.join(process.resourcesPath, "app-server")
+    : path.join(__dirname, "app-server");
+  const serverEntry = path.join(serverDir, "server.js");
+
+  if (!fs.existsSync(serverEntry)) {
+    dialog.showErrorBox(
+      "Saku failed to start",
+      `Missing bundled server at:\n${serverEntry}\n\nRebuild the desktop app with "npm run desktop:build".`,
+    );
+    app.quit();
+    return;
+  }
+
+  const userDataDir = app.getPath("userData");
+  fs.mkdirSync(userDataDir, { recursive: true });
+  const dbPath = path.join(userDataDir, "budget.db");
+
+  const port = await findAvailablePort(3211);
+  const url = `http://127.0.0.1:${port}`;
+  const stderrLines = [];
+
+  serverProcess = spawn(process.execPath, [serverEntry], {
+    cwd: serverDir,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: "1",
+      NODE_ENV: "production",
+      HOSTNAME: "127.0.0.1",
+      PORT: String(port),
+      SAKU_DB_PATH: dbPath,
+      NEXT_TELEMETRY_DISABLED: "1",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+
+  serverProcess.stderr?.on("data", (chunk) => {
+    stderrLines.push(chunk.toString("utf8"));
+    if (stderrLines.length > 40) stderrLines.shift();
+  });
+
+  serverProcess.on("exit", (code) => {
+    if (!shuttingDown && code !== 0 && mainWindow) {
+      dialog.showErrorBox("Saku server stopped", stderrLines.join("") || `Exited with code ${code}`);
+      app.quit();
+    }
+  });
+
+  try {
+    await waitForServer(url, serverProcess, stderrLines);
+  } catch (error) {
+    dialog.showErrorBox("Saku failed to start", error instanceof Error ? error.message : String(error));
+    stopServer();
+    app.quit();
+    return;
+  }
+
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 840,
+    minWidth: 920,
+    minHeight: 620,
+    title: "Saku",
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, "icon.png"),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
+    if (targetUrl.startsWith(url)) {
+      return { action: "allow" };
+    }
+    if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
+      void shell.openExternal(targetUrl);
+    }
+    return { action: "deny" };
+  });
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+
+  await mainWindow.loadURL(url);
+}
+
+app.whenReady().then(startApp);
+
+app.on("before-quit", stopServer);
+
+app.on("window-all-closed", () => {
+  stopServer();
+  app.quit();
+});

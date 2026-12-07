@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useLocale } from "@/i18n/client";
 
 export type ComboboxOption = { value: string; label: string; meta?: string };
 export type ComboboxGroup = { label: string; options: ComboboxOption[] };
@@ -32,6 +33,7 @@ export function Combobox({
   compact?: boolean;
   id?: string;
 }) {
+  const { t } = useLocale();
   const generatedId = useId();
   const inputId = explicitId ?? generatedId;
   const listboxId = `${inputId}-listbox`;
@@ -182,8 +184,8 @@ export function Combobox({
           {filteredGroups.length === 0 ? (
             <div className="combobox-empty">
               {allowCreate && query.trim()
-                ? `Press Enter to use "${query.trim()}"`
-                : "No matches"}
+                ? `${t.common.pressEnterToUse} "${query.trim()}"`
+                : t.common.noMatches}
             </div>
           ) : (
             filteredGroups.map((group) => (
@@ -227,19 +229,22 @@ export function buildPayeeGroups({
   currentAccountId,
   linkedAccountId,
   includeTransfers = true,
+  labels,
 }: {
   accounts: { id: string; name: string; closed: boolean }[];
   payees: { id: string; name: string; transferAccountId: string | null }[];
   currentAccountId: string;
   linkedAccountId?: string;
   includeTransfers?: boolean;
+  labels?: { transfers: string; payees: string; transferPrefix: string };
 }): ComboboxGroup[] {
+  const transferPrefix = labels?.transferPrefix ?? "Transfer";
   const transferOptions = includeTransfers
     ? accounts
         .filter((account) => account.id !== currentAccountId && (!account.closed || account.id === linkedAccountId))
         .map((account) => ({
           value: `transfer:${account.id}`,
-          label: `Transfer · ${account.name}`,
+          label: `${transferPrefix} · ${account.name}`,
         }))
     : [];
 
@@ -260,10 +265,10 @@ export function buildPayeeGroups({
 
   const groups: ComboboxGroup[] = [];
   if (transferOptions.length > 0) {
-    groups.push({ label: "Transfers", options: transferOptions });
+    groups.push({ label: labels?.transfers ?? "Transfers", options: transferOptions });
   }
   if (payeeOptions.length > 0) {
-    groups.push({ label: "Payees", options: payeeOptions });
+    groups.push({ label: labels?.payees ?? "Payees", options: payeeOptions });
   }
   return groups;
 }
@@ -273,19 +278,21 @@ export function buildCategoryGroups({
   categoryGroups,
   selectedCategoryId,
   allowSplit = true,
+  labels,
 }: {
   categories: { id: string; groupId: string; name: string; hidden: boolean }[];
   categoryGroups: { id: string; name: string; hidden: boolean }[];
   selectedCategoryId?: string | null;
   allowSplit?: boolean;
+  labels?: { options: string; split: string; uncategorized: string };
 }): ComboboxGroup[] {
   const groups: ComboboxGroup[] = [];
   const special: ComboboxOption[] = [];
   if (allowSplit) {
-    special.push({ value: "__split__", label: "Split transaction" });
+    special.push({ value: "__split__", label: labels?.split ?? "Split transaction" });
   }
-  special.push({ value: "", label: "Uncategorized" });
-  groups.push({ label: "Options", options: special });
+  special.push({ value: "", label: labels?.uncategorized ?? "Uncategorized" });
+  groups.push({ label: labels?.options ?? "Options", options: special });
 
   const byGroup = new Map<string, ComboboxOption[]>();
   for (const category of categories) {

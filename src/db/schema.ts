@@ -185,12 +185,14 @@ export const plannedCashEntries = sqliteTable("planned_cash_entries", {
   accountId: text("account_id").notNull().references(() => accounts.id),
   title: text("title").notNull(),
   dueDate: text("due_date").notNull(),
+  dueDateEnd: text("due_date_end"),
   amount: integer("amount").notNull(),
   categoryId: text("category_id").references(() => categories.id),
   transactionId: text("transaction_id").unique().references(() => transactions.id),
 }, (t) => [
   index("planned_cash_entries_by_account").on(t.accountId, t.dueDate),
   check("valid_planned_cash_amount", sql`${exactMoney(t.amount)} and ${t.amount} <> 0`),
+  check("valid_planned_due_window", sql`${t.dueDateEnd} is null or ${t.dueDateEnd} >= ${t.dueDate}`),
 ]);
 
 export const accountReconciliations = sqliteTable("account_reconciliations", {
@@ -212,10 +214,12 @@ export const recurringCashEntries = sqliteTable("recurring_cash_entries", {
   amount: integer("amount").notNull(),
   categoryId: text("category_id").references(() => categories.id),
   interval: text("interval", { enum: recurrenceIntervals }).notNull(),
+  windowDays: integer("window_days").notNull().default(0),
+  businessDayRule: text("business_day_rule", { enum: holidayRules }).notNull().default("exact"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
 }, (t) => [index("recurring_cash_by_account").on(t.accountId),
   check("valid_recurring_cash_amount", sql`${exactMoney(t.amount)} and ${t.amount} <> 0`),
-  check("valid_recurrence", sql`${t.interval} in ('weekly', 'monthly', 'payday') and ${t.active} in (0, 1) and (${t.endDate} is null or ${t.endDate} >= ${t.startDate})`),
+  check("valid_recurrence", sql`${t.interval} in ('weekly', 'monthly', 'payday') and ${t.active} in (0, 1) and (${t.endDate} is null or ${t.endDate} >= ${t.startDate}) and typeof(${t.windowDays}) = 'integer' and ${t.windowDays} between 0 and 28 and ${t.businessDayRule} in ('exact', 'previous_business_day', 'next_business_day')`),
 ]);
 
 export const recurringCashResolutions = sqliteTable("recurring_cash_resolutions", {

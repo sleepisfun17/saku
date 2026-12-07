@@ -3,6 +3,8 @@ import { budgetDatabase, readSettings } from "@/db";
 import { accountPickerGroups, sidebarAccountLayout } from "@/db/accountSidebar";
 import { ledgerAccounts, ledgerPayeesAndCategories } from "@/db/ledger";
 import { localDate } from "@/domain/cycleEngine";
+import { LocaleProvider } from "@/i18n/client";
+import { getServerLocale } from "@/i18n/server";
 import { Sidebar } from "@/components/shell";
 import { initializeTheme } from "@/components/theme-preference";
 import "./globals.css";
@@ -17,20 +19,25 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#171727" };
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const locale = await getServerLocale();
   const database = budgetDatabase();
   const { currencySymbol, currencyDecimals, timeZone } = readSettings(database);
   const accounts = ledgerAccounts(database);
   const accountGroups = accountPickerGroups(database, { accountList: accounts, includeClosed: false });
   const { payees, categories, categoryGroups, payeeRules } = ledgerPayeesAndCategories(database);
   const today = localDate(timeZone);
-  return <html lang="en" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: initializeTheme }} /></head><body><div className="app-shell">
-    <Sidebar
-      accountLayout={sidebarAccountLayout(database, accounts)}
-      symbol={currencySymbol}
-      decimals={currencyDecimals}
-      quickAdd={{ accounts, accountGroups, payees, categories, categoryGroups, payeeRules, today }}
-    />
-    <main className="workspace" id="main-content">{children}</main>
-  </div></body></html>;
+  return <html lang={locale} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: initializeTheme }} /></head><body>
+    <LocaleProvider initialLocale={locale}>
+      <div className="app-shell">
+        <Sidebar
+          accountLayout={sidebarAccountLayout(database, accounts)}
+          symbol={currencySymbol}
+          decimals={currencyDecimals}
+          quickAdd={{ accounts, accountGroups, payees, categories, categoryGroups, payeeRules, today }}
+        />
+        <main className="workspace" id="main-content">{children}</main>
+      </div>
+    </LocaleProvider>
+  </body></html>;
 }

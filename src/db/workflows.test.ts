@@ -5,7 +5,8 @@ import { cycleForMonth, localDate, shiftMonth } from "../domain/cycleEngine";
 import { readBankStatement } from "../domain/bankStatement";
 import { applyBudgetShortcut, budgetWorkspace, setAllocation } from "./budget";
 import { commitStatement, previewStatement } from "./bankStatement";
-import { accountForecast } from "./cashForecast";
+import { accountForecast, recordCashPlan, saveCashPlan } from "./cashForecast";
+import { deleteLedgerEntry, saveLedgerEntry } from "./ledger";
 import { exportBudgetBackup, previewBudgetBackup, restoreBudgetBackup } from "./backup";
 import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "./recurrence";
 import { accounts, categories, categoryGroups, categoryRules, payees, transactions } from "./schema";
@@ -130,5 +131,70 @@ describe("pay-cycle workflows", () => {
     expect(db.select().from(accounts).where(eq(accounts.id, "bank")).get()?.name).toBe("Changed");
     restoreBudgetBackup(database, backup);
     expect(JSON.parse(exportBudgetBackup(database))).toEqual(JSON.parse(backup));
+  }));
+
+  it("reserves variable-date bill windows conservatively and records actual amounts", () => testDatabase((database) => {
+    const { db } = database;
+    db.insert(transactions).values({ id: "open", accountId: "bank", date: "2026-12-01", amount: 10000, kind: "opening_balance" }).run();
+    const hikari = saveRecurringCash(database, {
+      accountId: "bank", title: "Rakuten Hikari", interval: "monthly",
+      startDate: "2026-12-04", endDate: null, windowDays: 5, amount: -5280, categoryId: null,
+    });
+    const oneOff = saveCashPlan(database, {
+      accountId: "bank", title: "Phone", dueDate: "2026-12-10", dueDateEnd: "2026-12-12", amount: -2000, categoryId: null,
+    });
+
+    const midWindow = accountForecast(database, "bank", "2026-12-06").forecast!;
+    expect(midWindow.recurring.occurrences[0]).toMatchObject({ dueDate: "2026-12-04", dueDateEnd: "2026-12-09" });
+    expect(midWindow.plans[0]).toMatchObject({ dueDate: "2026-12-10", dueDateEnd: "2026-12-12" });
+    // Both bills are reserved from earliest date through the window
+    expect(midWindow.events).toEqual([
+      { id: `plan:${oneOff}`, label: "Phone", date: "2026-12-10", amount: -2000 },
+      { id: `recurring:${hikari}:2026-12-04`, label: "Rakuten Hikari", date: "2026-12-06", amount: -5280 },
+    ]);
+
+    resolveRecurringCash(database, hikari, "2026-12-04", "2026-12-07", 5400);
+    recordCashPlan(database, oneOff, "2026-12-11", 1800);
+    const after = accountForecast(database, "bank", "2026-12-11").forecast!;
+    expect(after.balance).toBe(10000 - 5400 - 1800);
+    expect(after.events).toEqual([]);
+  }));
+
+  it("shifts monthly recurring bills by business-day rules and links existing transactions", () => testDatabase((database) => {
+    const { db } = database;
+    saveSettings(database, { ...readSettings(database), holidays: ["2026-11-09"] }, "2026-11-01", "all");
+    // 2026-11-07 is Saturday; 2026-11-08 is Sunday; 2026-11-09 is a holiday -> next business day is 2026-11-10
+    const bill = saveRecurringCash(database, {
+      accountId: "bank", title: "Bank Bill", interval: "monthly",
+      startDate: "2026-11-07", endDate: null, windowDays: 0, businessDayRule: "next_business_day", amount: -3000, categoryId: null,
+    });
+    const oneOff = saveCashPlan(database, {
+      accountId: "bank", title: "Internet", dueDate: "2026-11-12", amount: -4000, categoryId: null,
+    });
+
+    const before = accountForecast(database, "bank", "2026-11-05").forecast!;
+    expect(before.recurring.occurrences[0]?.dueDate).toBe("2026-11-10");
+
+    // User already entered these transactions in the ledger
+    const tx1 = saveLedgerEntry(database, { accountId: "bank", date: "2026-11-10", amount: -3000, payeeName: "Bank Bill", notes: "", status: "cleared" });
+    const tx2 = saveLedgerEntry(database, { accountId: "bank", date: "2026-11-12", amount: -4000, payeeName: "Internet", notes: "", status: "cleared" });
+
+    expect(before.linkableTransactions.map((t) => t.id)).toEqual([]);
+    const withEntries = accountForecast(database, "bank", "2026-11-05").forecast!;
+    expect(withEntries.linkableTransactions.map((t) => t.id).sort()).toEqual([tx1, tx2].sort());
+
+    resolveRecurringCash(database, bill, "2026-11-10", undefined, undefined, tx1);
+    recordCashPlan(database, oneOff, "", undefined, tx2);
+
+    const linked = accountForecast(database, "bank", "2026-11-05").forecast!;
+    expect(linked.recurring.occurrences.map((o) => o.dueDate)).toEqual(["2026-12-07"]);
+    expect(linked.plans).toEqual([]);
+    expect(db.select().from(transactions).all()).toHaveLength(2);
+
+    // Deleting a linked transaction returns the scheduled item back to pending
+    deleteLedgerEntry(database, tx2);
+    const afterDelete = accountForecast(database, "bank", "2026-11-05").forecast!;
+    expect(afterDelete.plans).toHaveLength(1);
+    expect(afterDelete.plans[0]?.id).toBe(oneOff);
   }));
 });

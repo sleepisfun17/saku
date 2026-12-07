@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import type { cycleSettings } from "@/db/schema";
 import type { HolidayCountry } from "@/domain/cycleEngine";
+import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
 import { CustomSelect } from "./custom-select";
 
@@ -22,6 +23,7 @@ const currencyPresets = {
 type CurrencyPreset = keyof typeof currencyPresets;
 
 export function CycleSettingsFields({ settings, scaleLocked }: { settings: Settings; scaleLocked: boolean }) {
+  const { locale, t } = useLocale();
   const [holidayCountry, setHolidayCountry] = useState(settings.holidayCountry);
   const [symbol, setSymbol] = useState(settings.currencySymbol);
   const [decimals, setDecimals] = useState(settings.currencyDecimals);
@@ -30,46 +32,48 @@ export function CycleSettingsFields({ settings, scaleLocked }: { settings: Setti
   const hasSavedCalendar = holidayCountry === settings.holidayCountry && settings.publicHolidays.length > 0;
   const calendarYears = hasSavedCalendar
     ? `${settings.publicHolidays[0].slice(0, 4)}–${settings.publicHolidays.at(-1)!.slice(0, 4)}` : null;
-  return <ActionForm operation="settings" className="form-stack panel-body" label="Save settings">
+  return <ActionForm operation="settings" className="form-stack panel-body" label={t.settings.saveSettings}>
     <div className="form-grid">
-      <Field label="Payday of the month" hint="Shorter months use their last day."><input name="paydayDay" type="number" min={1} max={31} required defaultValue={settings.paydayDay} /></Field>
-      <Field label="Weekend payday"><CustomSelect name="weekendRule" ariaLabel="Weekend payday" defaultValue={settings.weekendRule}
+      <Field label={t.settings.paydayOfMonth} hint={t.settings.paydayHint}><input name="paydayDay" type="number" min={1} max={31} required defaultValue={settings.paydayDay} /></Field>
+      <Field label={t.settings.weekendPayday}><CustomSelect name="weekendRule" ariaLabel={t.settings.weekendPayday} defaultValue={settings.weekendRule}
         options={[
-          { value: "exact", label: "Keep the exact date" },
-          { value: "previous_friday", label: "Move to the previous Friday" },
-          { value: "next_monday", label: "Move to the next Monday" },
+          { value: "exact", label: t.settings.keepExact },
+          { value: "previous_friday", label: t.settings.prevFriday },
+          { value: "next_monday", label: t.settings.nextMonday },
         ]} /></Field>
-      <Field label="Holiday payday"><CustomSelect name="holidayRule" ariaLabel="Holiday payday" defaultValue={settings.holidayRule}
+      <Field label={t.settings.holidayPayday}><CustomSelect name="holidayRule" ariaLabel={t.settings.holidayPayday} defaultValue={settings.holidayRule}
         options={[
-          { value: "exact", label: "Keep the scheduled date" },
-          { value: "previous_business_day", label: "Move to the previous business day" },
-          { value: "next_business_day", label: "Move to the next business day" },
+          { value: "exact", label: t.settings.keepScheduled },
+          { value: "previous_business_day", label: t.settings.prevBusiness },
+          { value: "next_business_day", label: t.settings.nextBusiness },
         ]} /></Field>
-      <Field label="Holiday calendar" hint={calendarYears ? `Public holidays loaded for ${calendarYears}.` : undefined}>
-        <CustomSelect name="holidayCountry" ariaLabel="Holiday calendar" value={holidayCountry}
+      <Field label={t.settings.holidayCalendar} hint={calendarYears ? `${calendarYears}` : undefined}>
+        <CustomSelect name="holidayCountry" ariaLabel={t.settings.holidayCalendar} value={holidayCountry}
           options={[
-            { value: "manual", label: "Custom dates only" },
-            { value: "JP", label: "Japan" },
-            { value: "ID", label: "Indonesia" },
+            { value: "manual", label: t.settings.customOnly },
+            { value: "JP", label: t.settings.japan },
+            { value: "ID", label: t.settings.indonesia },
           ]}
           onChange={(next) => setHolidayCountry(next as HolidayCountry)} />
       </Field>
       {holidayCountry === "JP" && hasSavedCalendar && <label className="checkbox-label">
-        <input type="checkbox" name="refreshHolidays" /> Refresh Japan’s public holidays on save
+        <input type="checkbox" name="refreshHolidays" /> {t.settings.refreshJapan}
       </label>}
-      {holidayCountry === "ID" && <p className="muted">The Indonesia calendar covers 2026–2027 national holidays. Add any cuti bersama your employer observes below.</p>}
-      <Field label="Custom holiday dates" hint="Add employer or bank closures, one YYYY-MM-DD date per line. Weekend rules apply first.">
+      {holidayCountry === "ID" && <p className="muted">{locale === "id"
+        ? "Kalender Indonesia mencakup hari libur nasional 2026–2027. Tambahkan cuti bersama di kolom libur kustom."
+        : "The Indonesia calendar covers 2026–2027 national holidays. Add any cuti bersama your employer observes below."}</p>}
+      <Field label={t.settings.customHolidays} hint={t.settings.customHolidaysHint}>
         <textarea name="holidays" rows={3} defaultValue={settings.holidays.join("\n")} placeholder="2026-12-25" maxLength={12000} />
       </Field>
-      <Field label="Apply payday to" hint="Rebuilding past cycles recalculates reports using transaction dates and keeps allocations attached to their cycles.">
-        <CustomSelect name="cycleScope" ariaLabel="Apply payday to" defaultValue="transition"
+      <Field label={t.settings.applyPaydayTo}>
+        <CustomSelect name="cycleScope" ariaLabel={t.settings.applyPaydayTo} defaultValue="transition"
           options={[
-            { value: "transition", label: "Current end date and upcoming cycles" },
-            { value: "all", label: "All cycles, including past cycles" },
+            { value: "transition", label: t.settings.transitionScope },
+            { value: "all", label: t.settings.allScope },
           ]} />
       </Field>
-      <Field label="Currency preset" hint="Sets the display currency for this budget.">
-        <CustomSelect ariaLabel="Currency preset" value={preset}
+      <Field label={t.settings.currencyPreset}>
+        <CustomSelect ariaLabel={t.settings.currencyPreset} value={preset}
           options={[
             ...Object.entries(currencyPresets).map(([code, value]) => ({
               value: code,
@@ -86,46 +90,48 @@ export function CycleSettingsFields({ settings, scaleLocked }: { settings: Setti
             if (!scaleLocked) setDecimals(currency.decimals);
           }} />
       </Field>
-      <Field label="Currency symbol"><input name="currencySymbol" maxLength={8} required value={symbol}
+      <Field label={t.settings.currencySymbol}><input name="currencySymbol" maxLength={8} required value={symbol}
         onChange={(event) => { setSymbol(event.target.value); setPreset("custom"); }} /></Field>
-      <Field label="Decimal places" hint={scaleLocked ? "Precision is fixed after recording money." : "Use 0 for JPY or IDR, or 2 for USD or EUR."}>
-        <CustomSelect name={scaleLocked ? undefined : "currencyDecimals"} ariaLabel="Decimal places"
+      <Field label={t.settings.decimalPlaces}>
+        <CustomSelect name={scaleLocked ? undefined : "currencyDecimals"} ariaLabel={t.settings.decimalPlaces}
           value={String(decimals)} disabled={scaleLocked}
           options={[
-            { value: "0", label: "0 decimals" },
-            { value: "1", label: "1 decimal" },
-            { value: "2", label: "2 decimals" },
+            { value: "0", label: "0" },
+            { value: "1", label: "1" },
+            { value: "2", label: "2" },
           ]}
           onChange={(next) => { setDecimals(Number(next)); setPreset("custom"); }} />
         {scaleLocked && <input type="hidden" name="currencyDecimals" value={decimals} />}
       </Field>
-      <Field label="Time zone"><input name="timeZone" required defaultValue={settings.timeZone} placeholder="Asia/Tokyo" /></Field>
+      <Field label={t.settings.timeZone}><input name="timeZone" required defaultValue={settings.timeZone} placeholder="Asia/Tokyo" /></Field>
     </div>
   </ActionForm>;
 }
 
 export function AddAccount({ today }: { today: string }) {
-  return <FormModal className="button primary" title="New account" trigger={<><Plus size={16} /> Account</>}>
-    {(close) => <ActionForm operation="account" label="Add account" onSuccess={close}>
-      <Field label="Account name"><input name="name" required /></Field>
-      <Field label="Account type"><CustomSelect name="type" ariaLabel="Account type" defaultValue="checking"
+  const { t } = useLocale();
+  return <FormModal className="button primary" title={t.settings.newAccountTitle} trigger={<><Plus size={16} /> {t.settings.newAccountBtn}</>}>
+    {(close) => <ActionForm operation="account" label={t.settings.addAccountBtn} onSuccess={close}>
+      <Field label={t.settings.accountName}><input name="name" required /></Field>
+      <Field label={t.settings.accountType}><CustomSelect name="type" ariaLabel={t.settings.accountType} defaultValue="checking"
         options={Object.entries(accountTypeLabels).map(([value, label]) => ({ value, label }))} /></Field>
-      <Field label="Budget scope"><CustomSelect name="scope" ariaLabel="Budget scope" defaultValue="on"
-        options={[{ value: "on", label: "On budget" }, { value: "off", label: "Off budget" }]} /></Field>
-      <Field label="Opening balance (optional)" hint="Enter a negative amount for money owed."><input name="openingAmount" inputMode="decimal" /></Field>
-      <Field label="Opening balance date"><input name="openingDate" type="date" defaultValue={today} /></Field>
+      <Field label={t.settings.budgetScope}><CustomSelect name="scope" ariaLabel={t.settings.budgetScope} defaultValue="on"
+        options={[{ value: "on", label: t.settings.onBudget }, { value: "off", label: t.settings.offBudget }]} /></Field>
+      <Field label={t.settings.openingAmount}><input name="openingAmount" inputMode="decimal" /></Field>
+      <Field label={t.settings.openingDate}><input name="openingDate" type="date" defaultValue={today} /></Field>
     </ActionForm>}
   </FormModal>;
 }
 
 type Option = { id: string; name: string };
 export function PayeeRuleForm({ payees, categories, rule }: { payees: Option[]; categories: Option[]; rule?: { payeeId: string; categoryId: string } }) {
-  return <ActionForm operation="payee-rule" label={rule ? "Update rule" : "Save rule"} className="form-stack panel-body">
+  const { t } = useLocale();
+  return <ActionForm operation="payee-rule" label={rule ? t.settings.updateRule : t.settings.saveRule} className="form-stack panel-body">
     <div className="form-grid">
-      <Field label="Payee"><CustomSelect name="payeeId" ariaLabel="Payee" defaultValue={rule?.payeeId ?? ""}
-        options={[{ value: "", label: "Choose a payee" }, ...payees.map(({ id, name }) => ({ value: id, label: name }))]} /></Field>
-      <Field label="Assign category"><CustomSelect name="categoryId" ariaLabel="Assign category" defaultValue={rule?.categoryId ?? ""}
-        options={[{ value: "", label: "Remove rule" }, ...categories.map(({ id, name }) => ({ value: id, label: name }))]} /></Field>
+      <Field label={t.common.payee}><CustomSelect name="payeeId" ariaLabel={t.common.payee} defaultValue={rule?.payeeId ?? ""}
+        options={[{ value: "", label: t.settings.choosePayee }, ...payees.map(({ id, name }) => ({ value: id, label: name }))]} /></Field>
+      <Field label={t.settings.assignCategory}><CustomSelect name="categoryId" ariaLabel={t.settings.assignCategory} defaultValue={rule?.categoryId ?? ""}
+        options={[{ value: "", label: t.settings.removeRule }, ...categories.map(({ id, name }) => ({ value: id, label: name }))]} /></Field>
     </div>
   </ActionForm>;
 }

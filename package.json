@@ -10,6 +10,8 @@
     "start": "next start --port 3211 --hostname 127.0.0.1",
     "deploy:build": "next build --webpack && node scripts/stage-production.mjs",
     "deploy:start": "node scripts/start-production.mjs",
+    "desktop:dev": "npm run deploy:build && npm --prefix desktop run dev",
+    "desktop:build": "npm run deploy:build && npm --prefix desktop run build:win",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",

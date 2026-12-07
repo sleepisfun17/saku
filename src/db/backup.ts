@@ -11,6 +11,8 @@ const legacyColumns = new Map<string, Record<string, Cell>>([
   ["cycle_settings", { holiday_country: "manual", public_holidays: "[]" }],
   ["actual_allocations", { source_carryover: null }],
   ["categories", { actual_rollover_through_cycle_id: null }],
+  ["planned_cash_entries", { due_date_end: null }],
+  ["recurring_cash_entries", { window_days: 0, business_day_rule: "exact" }],
 ]);
 
 function schema({ sqlite }: BudgetDatabase) {
@@ -72,8 +74,10 @@ function readBackup(database: BudgetDatabase, source: string) {
     const legacyKeys = defaults ? Object.keys(defaults) : [];
     const values = rows.map((input: Record<string, unknown> | null) => {
       if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid();
-      const row = defaults && Object.keys(input).length === columns.length - legacyKeys.length &&
-        legacyKeys.every((key) => !Object.hasOwn(input, key)) ? { ...input, ...defaults } : input;
+      const missing = defaults ? legacyKeys.filter((key) => !Object.hasOwn(input, key)) : [];
+      const row = missing.length > 0 && Object.keys(input).length + missing.length === columns.length
+        ? { ...Object.fromEntries(missing.map((key) => [key, defaults![key]])), ...input }
+        : input;
       if (Object.keys(row).length !== columns.length) throw invalid();
       const cells = columns.map(({ name: key, type, notnull }) => {
         if (!Object.hasOwn(row, key)) throw invalid();

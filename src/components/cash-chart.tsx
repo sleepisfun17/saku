@@ -2,11 +2,13 @@
 
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatMoney } from "@/domain/money";
+import { useLocale } from "@/i18n/client";
 
-export function CashChart({ data, symbol, decimals, label = "Daily cycle cash flow" }: {
+export function CashChart({ data, symbol, decimals, label }: {
   data: { date: string; income: number; spending: number; utang: number }[]; symbol: string; decimals: number; label?: string;
 }) {
-  return <div className="cash-chart" role="group" aria-label={label}>
+  const { t } = useLocale();
+  return <div className="cash-chart" role="group" aria-label={label ?? t.analytics.dailyTitle}>
     <ResponsiveContainer>
       <BarChart data={data} margin={{ top: 16, right: 16, left: 10, bottom: 12 }}>
         <CartesianGrid stroke="var(--line)" vertical={false} />
@@ -15,9 +17,9 @@ export function CashChart({ data, symbol, decimals, label = "Daily cycle cash fl
         <Tooltip cursor={{ fill: "var(--tint)" }} contentStyle={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--ink)" }}
           itemStyle={{ color: "var(--ink)" }} formatter={(value) => value != null && typeof value === "number" ? formatMoney(value, symbol, decimals) : ""} />
         <Legend wrapperStyle={{ paddingTop: 12 }} formatter={(value) => <span className="muted">{value}</span>} />
-        <Bar dataKey="income" name="Income" fill="var(--chart-income)" radius={[4, 4, 0, 0]} />
-        <Bar dataKey="spending" name="Net spending" fill="var(--chart-spending)" radius={[4, 4, 0, 0]} />
-        <Bar dataKey="utang" name="Utang cash flow" fill="var(--chart-utang)" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="income" name={t.analytics.income} fill="var(--chart-income)" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="spending" name={t.analytics.spending} fill="var(--chart-spending)" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="utang" name={t.analytics.loanFlow} fill="var(--chart-utang)" radius={[4, 4, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   </div>;

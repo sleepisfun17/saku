@@ -8,66 +8,96 @@ import { cycleLabel, dayLabel, EmptyState, PageHeader } from "@/components/page"
 import { formatMoney } from "@/domain/money";
 import { shiftDate } from "@/domain/cycleEngine";
 import { missingPublicHolidayYear } from "@/domain/publicHolidays";
+import { getMessages } from "@/i18n";
+import { getServerLocale } from "@/i18n/server";
 
-export const metadata = { title: "Forecast" };
+export async function generateMetadata() {
+  const locale = await getServerLocale();
+  return { title: getMessages(locale).forecast.title };
+}
 
 export default async function ForecastPage({ searchParams }: { searchParams: Promise<{ account?: string }> }) {
+  const locale = await getServerLocale();
+  const t = getMessages(locale);
   const { account: query } = await searchParams;
   const { accountGroups, forecast, settings } = accountForecast(budgetDatabase(), query);
   if (!forecast) return <>
-    <PageHeader title="Forecast" />
-    <section className="panel"><EmptyState title="Add an account to see a forecast">
-      <Link className="text-link" href="/settings#accounts">Set up an account</Link>
+    <PageHeader title={t.forecast.title} />
+    <section className="panel"><EmptyState title={t.forecast.emptyAccounts}>
+      <Link className="text-link" href="/settings#accounts">{t.nav.addAccount}</Link>
     </EmptyState></section>
   </>;
 
-  const { account, today, cycle, balance, clearedBalance, events, plans, recurring, categoryList } = forecast;
+  const { account, today, cycle, balance, clearedBalance, events, plans, recurring, categoryList, linkableTransactions } = forecast;
   const { currencySymbol: symbol, currencyDecimals: decimals } = settings;
   const missingHolidayYear = missingPublicHolidayYear(settings, shiftDate(cycle.endDate, 1));
   const planProps = { accountId: account.id, today, decimals, categories: categoryList };
+
+  const formatDueRange = (start: string, end: string | null) =>
+    end && end !== start ? `${dayLabel(start, true, locale)} – ${dayLabel(end, true, locale)}` : dayLabel(start, true, locale);
+
+  const dueStatusBadge = (start: string, end: string | null) => {
+    const deadline = end ?? start;
+    if (today > deadline) return <span className="pill status partial">{t.forecast.overdue}</span>;
+    if (end && today >= start && today <= end) return <span className="pill status cleared">{t.forecast.dueWindow}</span>;
+    if (start > cycle.endDate) return <span className="pill status uncleared">{locale === "id" ? "Siklus berikutnya" : "Next cycle"}</span>;
+    return null;
+  };
+
+  const intervalLabel = (interval: "weekly" | "monthly" | "payday") =>
+    interval === "payday" ? t.forecast.payday : interval === "weekly" ? t.forecast.weekly : t.forecast.monthly;
+
+  const businessRuleLabel = (rule: "exact" | "previous_business_day" | "next_business_day") =>
+    rule === "next_business_day" ? ` · ${t.forecast.ruleNextBusiness}` : rule === "previous_business_day" ? ` · ${t.forecast.rulePrevBusiness}` : "";
+
   return <>
-    <PageHeader title="Forecast" description="Check today’s balance and plan around upcoming payments." actions={<div className="header-actions">
+    <PageHeader title={t.forecast.title} description={t.forecast.description} actions={<div className="header-actions">
       <RecurringCashControl {...planProps} /><CashPlanControl {...planProps} /></div>} />
     <div className="forecast-toolbar">
       <ForecastAccountPicker accountGroups={accountGroups} selected={account.id} />
-      <div className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate)}</div>
-      <Link className="button secondary" href={`/ledger?account=${encodeURIComponent(account.id)}`}>Open ledger</Link>
+      <div className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate, locale)}</div>
+      <Link className="button secondary" href={`/ledger?account=${encodeURIComponent(account.id)}`}>
+        {locale === "id" ? "Buka transaksi" : "Open ledger"}
+      </Link>
     </div>
-    {missingHolidayYear && <p className="muted">Public holiday dates for {missingHolidayYear} have not been loaded. Review the holiday calendar in <Link className="text-link" href="/settings">Settings</Link>.</p>}
+    {missingHolidayYear && <p className="muted">
+      {locale === "id"
+        ? `Tanggal hari libur tahun ${missingHolidayYear} belum dimuat. Periksa kalender di `
+        : `Public holiday dates for ${missingHolidayYear} have not been loaded. Review the holiday calendar in `}
+      <Link className="text-link" href="/settings">{t.nav.settings}</Link>.
+    </p>}
     <CashForecast key={account.id} {...{ today, cycle, balance, clearedBalance, events, symbol, decimals }} />
-    {recurring.schedules.length > 0 && <section className="panel forecast-section"><header className="panel-header"><div><h2>Recurring payments and income</h2>
-      <p>See overdue items and upcoming occurrences through the next cycle.</p></div></header>
+    {recurring.schedules.length > 0 && <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.recurringTitle}</h2>
+      <p>{t.forecast.upcomingOccurrences}</p></div></header>
       <ul className="settings-list">{recurring.schedules.map((schedule) => <li key={schedule.id}>
-        <span>{schedule.title} · {schedule.interval === "payday" ? "Each payday" : schedule.interval}{!schedule.active && " · Paused"}</span>
+        <span>{schedule.title} · {intervalLabel(schedule.interval)}{businessRuleLabel(schedule.businessDayRule)}{schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}{!schedule.active && ` · ${t.forecast.pausedStatus}`}</span>
         <RecurringCashControl {...planProps} schedule={schedule} />
       </li>)}</ul>
       {recurring.occurrences.length ? <div className="table-scroll"><table className="forecast-table">
-        <thead><tr><th scope="col">Due</th><th scope="col">Name</th><th scope="col">Amount</th><th scope="col" aria-label="Actions" /></tr></thead>
+        <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
         <tbody>{recurring.occurrences.map((item) => <tr key={`${item.scheduleId}:${item.dueDate}`}>
-          <td><time dateTime={item.dueDate}>{dayLabel(item.dueDate, true)}</time>
-            {item.dueDate < today && <span className="pill status partial">Overdue</span>}
-            {item.dueDate > cycle.endDate && <span className="pill status uncleared">Next cycle</span>}</td>
+          <td><time dateTime={item.dueDate}>{formatDueRange(item.dueDate, item.dueDateEnd)}</time>
+            {dueStatusBadge(item.dueDate, item.dueDateEnd)}</td>
           <th scope="row">{item.title}</th><td className="number">{formatMoney(item.amount, symbol, decimals)}</td>
-          <td><ResolveRecurringCash occurrence={item} today={today} /></td>
+          <td><ResolveRecurringCash occurrence={item} decimals={decimals} symbol={symbol} today={today} linkableTransactions={linkableTransactions} /></td>
         </tr>)}</tbody>
-      </table></div> : <EmptyState title="No recurring payments or income due through the next cycle" />}
+      </table></div> : <EmptyState title={t.forecast.emptyRecurring} />}
     </section>}
-    <section className="panel forecast-section"><header className="panel-header"><div><h2>Scheduled payments and income</h2>
-      <p>Record each item in the ledger when it happens.</p></div></header>
+    <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.plannedTitle}</h2>
+      <p>{locale === "id" ? "Catat ke transaksi saat pembayaran terjadi." : "Record each item in the ledger when it happens."}</p></div></header>
       {plans.length ? <div className="table-scroll"><table className="forecast-table planned-table">
-        <thead><tr><th scope="col">Due</th><th scope="col">Name</th><th scope="col">Amount</th><th scope="col" aria-label="Actions" /></tr></thead>
+        <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
         <tbody>{plans.map((plan) => {
           const money = formatMoney(plan.amount, symbol, decimals);
           return <tr key={plan.id}>
-            <td><time dateTime={plan.dueDate}>{dayLabel(plan.dueDate, true)}</time>
-              {plan.dueDate < today && <span className="pill status partial">Overdue</span>}
-              {plan.dueDate > cycle.endDate && <span className="pill status uncleared">Later cycle</span>}
+            <td><time dateTime={plan.dueDate}>{formatDueRange(plan.dueDate, plan.dueDateEnd)}</time>
+              {dueStatusBadge(plan.dueDate, plan.dueDateEnd)}
             </td>
             <th scope="row">{plan.title}</th><td className="number">{money}</td>
-            <td><div className="planned-actions"><CashPlanControl {...planProps} plan={plan} /><RecordCashPlan plan={plan} today={today} money={money} /></div></td>
+            <td><div className="planned-actions"><CashPlanControl {...planProps} plan={plan} /><RecordCashPlan plan={plan} decimals={decimals} symbol={symbol} today={today} money={money} linkableTransactions={linkableTransactions} /></div></td>
           </tr>;
         })}</tbody>
-      </table></div> : <EmptyState title="No scheduled items for this account" />}
+      </table></div> : <EmptyState title={t.forecast.emptyPlanned} />}
     </section>
   </>;
 }

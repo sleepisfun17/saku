@@ -3,10 +3,12 @@
 import { Children, cloneElement, isValidElement, startTransition, useActionState, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { applyChange, type FormState } from "@/app/actions";
+import { useLocale } from "@/i18n/client";
 
-export function ActionForm({ operation, children, label = "Save", onSuccess, className, embedded = false }: {
+export function ActionForm({ operation, children, label, onSuccess, className, embedded = false }: {
   operation: string; children: ReactNode; label?: string; onSuccess?: () => void; className?: string; embedded?: boolean;
 }) {
+  const { t } = useLocale();
   const [state, action, pending] = useActionState<FormState, FormData>(applyChange, {});
   useEffect(() => { if (state.success) onSuccess?.(); }, [state, onSuccess]);
   return <form className={className ?? "form-stack"} onSubmit={(event) => {
@@ -18,8 +20,8 @@ export function ActionForm({ operation, children, label = "Save", onSuccess, cla
     <input type="hidden" name="operation" value={operation} />
     {children}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
-    {state.success && !onSuccess && !embedded && <p className="form-success" role="status">{state.message ?? "Saved"}</p>}
-    {!embedded && <div className="form-footer"><button className="button primary" type="submit" disabled={pending}>{pending ? "Saving…" : label}</button></div>}
+    {state.success && !onSuccess && !embedded && <p className="form-success" role="status">{state.message ?? t.common.saved}</p>}
+    {!embedded && <div className="form-footer"><button className="button primary" type="submit" disabled={pending}>{pending ? t.common.saving : (label ?? t.common.save)}</button></div>}
   </form>;
 }
 
@@ -42,12 +44,13 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  const { t } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   return <dialog ref={ref} className="dialog" aria-label={title} onCancel={onClose}
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="dialog-content">
-      <header><h2>{title}</h2><button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={20} /></button></header>
+      <header><h2>{title}</h2><button type="button" className="icon-button" aria-label={t.common.closeDialog} onClick={onClose}><X size={20} /></button></header>
       {children}
     </div>
   </dialog>;

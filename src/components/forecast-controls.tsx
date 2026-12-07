@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { plannedCashEntries, recurringCashEntries } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
+import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
@@ -12,92 +13,386 @@ import { accountSelectGroups, CustomSelect } from "./custom-select";
 type Plan = typeof plannedCashEntries.$inferSelect;
 type Schedule = typeof recurringCashEntries.$inferSelect;
 type Category = { id: string; name: string; isIncome: boolean };
-const repeatLabels = { weekly: "Weekly", monthly: "Monthly", payday: "Each payday" } as const;
+export type LinkableTransaction = { id: string; date: string; amount: number; label: string };
 
 export function ForecastAccountPicker({ accountGroups, selected }: { accountGroups: AccountPickerGroup[]; selected: string }) {
   const router = useRouter();
-  return <Field label="Account"><CustomSelect ariaLabel="Account" value={selected}
-    groups={accountSelectGroups(accountGroups)}
-    onChange={(next) => router.push(`/forecast?account=${encodeURIComponent(next)}`)} /></Field>;
+  const { t } = useLocale();
+  return (
+    <Field label={t.common.account}>
+      <CustomSelect
+        ariaLabel={t.common.account}
+        value={selected}
+        groups={accountSelectGroups(accountGroups)}
+        onChange={(next) => router.push(`/forecast?account=${encodeURIComponent(next)}`)}
+      />
+    </Field>
+  );
 }
 
 function CashPlanFields({ plan, accountId, today, decimals, categories, recurring }: {
-  plan?: Pick<Plan, "id" | "title" | "dueDate" | "amount" | "categoryId">; accountId: string; today: string; decimals: number; categories: Category[];
-  recurring?: { interval?: Schedule["interval"]; endDate?: string | null };
+  plan?: Pick<Plan, "id" | "title" | "dueDate" | "dueDateEnd" | "amount" | "categoryId">;
+  accountId: string;
+  today: string;
+  decimals: number;
+  categories: Category[];
+  recurring?: { interval?: Schedule["interval"]; endDate?: string | null; windowDays?: number; businessDayRule?: Schedule["businessDayRule"] };
 }) {
+  const { t } = useLocale();
   const [kind, setKind] = useState(plan && plan.amount > 0 ? "income" : "payment");
-  return <>
-    <input type="hidden" name="accountId" value={accountId} />
-    {plan && <input type="hidden" name="id" value={plan.id} />}
-    <Field label="Name"><input name="title" required maxLength={100} defaultValue={plan?.title} placeholder="Rent, salary, or another payment" /></Field>
-    <div className="form-grid">
-      <Field label="Type"><CustomSelect name="kind" ariaLabel="Type" value={kind}
-        options={[{ value: "payment", label: "Payment" }, { value: "income", label: "Income" }]}
-        onChange={setKind} /></Field>
-      <Field label={recurring ? "Start date" : "Due date"}><input name={recurring ? "startDate" : "dueDate"} type="date" defaultValue={plan?.dueDate ?? today} required /></Field>
-      <Field label="Amount"><input name="amount" inputMode="decimal" required defaultValue={plan && formatMoney(Math.abs(plan.amount), "", decimals, false)} /></Field>
-      <Field label="Category"><CustomSelect key={kind} name="categoryId" ariaLabel="Category" defaultValue={plan?.categoryId ?? ""}
-        options={[
-          { value: "", label: "Uncategorized" },
-          ...categories.filter(({ isIncome }) => isIncome === (kind === "income")).map(({ id, name }) => ({ value: id, label: name })),
-        ]} /></Field>
-      {recurring && <>
-        <Field label="Repeat"><CustomSelect name="interval" ariaLabel="Repeat" defaultValue={recurring.interval ?? "monthly"}
-          options={Object.entries(repeatLabels).map(([key, label]) => ({ value: key, label }))} /></Field>
-        <Field label="End date" hint="Optional"><input name="endDate" type="date" defaultValue={recurring.endDate ?? ""} /></Field>
-      </>}
-    </div>
-  </>;
+  const [interval, setInterval] = useState<string>(recurring?.interval ?? "monthly");
+  const repeatLabels = { weekly: t.forecast.weekly, monthly: t.forecast.monthly, payday: t.forecast.payday } as const;
+
+  return (
+    <>
+      <input type="hidden" name="accountId" value={accountId} />
+      {plan && <input type="hidden" name="id" value={plan.id} />}
+      <Field label={t.forecast.nameLabel}>
+        <input name="title" required maxLength={100} defaultValue={plan?.title} placeholder={t.forecast.namePlaceholder} />
+      </Field>
+      <div className="form-grid">
+        <Field label={t.forecast.typeLabel}>
+          <CustomSelect
+            name="kind"
+            ariaLabel={t.forecast.typeLabel}
+            value={kind}
+            options={[
+              { value: "payment", label: t.forecast.paymentOption },
+              { value: "income", label: t.forecast.incomeOption },
+            ]}
+            onChange={setKind}
+          />
+        </Field>
+        <Field label={recurring ? t.forecast.startDateLabel : t.forecast.dueDateLabel}>
+          <input name={recurring ? "startDate" : "dueDate"} type="date" defaultValue={plan?.dueDate ?? today} required />
+        </Field>
+        {!recurring && (
+          <Field label={t.forecast.dueDateEndLabel} hint={t.forecast.dueDateEndHint}>
+            <input name="dueDateEnd" type="date" defaultValue={plan?.dueDateEnd ?? ""} />
+          </Field>
+        )}
+        <Field label={t.common.amount}>
+          <input
+            name="amount"
+            inputMode="decimal"
+            required
+            defaultValue={plan && formatMoney(Math.abs(plan.amount), "", decimals, false)}
+          />
+        </Field>
+        <Field label={t.common.category}>
+          <CustomSelect
+            key={kind}
+            name="categoryId"
+            ariaLabel={t.common.category}
+            defaultValue={plan?.categoryId ?? ""}
+            options={[
+              { value: "", label: t.common.uncategorized },
+              ...categories
+                .filter(({ isIncome }) => isIncome === (kind === "income"))
+                .map(({ id, name }) => ({ value: id, label: name })),
+            ]}
+          />
+        </Field>
+        {recurring && (
+          <>
+            <Field label={t.forecast.repeatLabel}>
+              <CustomSelect
+                name="interval"
+                ariaLabel={t.forecast.repeatLabel}
+                value={interval}
+                options={Object.entries(repeatLabels).map(([key, label]) => ({ value: key, label }))}
+                onChange={setInterval}
+              />
+            </Field>
+            {interval === "monthly" && (
+              <Field label={t.forecast.businessDayRuleLabel} hint={t.forecast.businessDayRuleHint}>
+                <CustomSelect
+                  name="businessDayRule"
+                  ariaLabel={t.forecast.businessDayRuleLabel}
+                  defaultValue={recurring.businessDayRule ?? "exact"}
+                  options={[
+                    { value: "exact", label: t.forecast.ruleExact },
+                    { value: "next_business_day", label: t.forecast.ruleNextBusiness },
+                    { value: "previous_business_day", label: t.forecast.rulePrevBusiness },
+                  ]}
+                />
+              </Field>
+            )}
+            <Field label={t.forecast.windowDaysLabel} hint={t.forecast.windowDaysHint}>
+              <input name="windowDays" type="number" min={0} max={28} defaultValue={recurring.windowDays ?? 0} />
+            </Field>
+            <Field label={t.forecast.endDateLabel} hint={t.common.optional}>
+              <input name="endDate" type="date" defaultValue={recurring.endDate ?? ""} />
+            </Field>
+          </>
+        )}
+      </div>
+    </>
+  );
 }
 
 export function RecurringCashControl({ schedule, ...props }: { schedule?: Schedule; accountId: string; today: string; decimals: number; categories: Category[] }) {
-  return <FormModal className="button secondary" title={schedule ? `Edit ${schedule.title}` : "Set up recurring payment or income"}
-    trigger={schedule ? "Edit" : <><Plus size={16} /> Recurring schedule</>}>
-    {(close) => <div className="form-stack">
-      <ActionForm operation="recurring-cash" label="Save schedule" onSuccess={close}>
-        <CashPlanFields {...props} plan={schedule && { ...schedule, dueDate: schedule.startDate }} recurring={schedule ?? {}} />
-      </ActionForm>
-      {schedule && <ActionForm operation="recurring-toggle" label={schedule.active ? "Pause schedule" : "Resume schedule"} onSuccess={close}>
-        <input type="hidden" name="id" value={schedule.id} /><input type="hidden" name="active" value={String(!schedule.active)} />
-      </ActionForm>}
-    </div>}
-  </FormModal>;
+  const { t } = useLocale();
+  return (
+    <FormModal
+      className="button secondary"
+      title={schedule ? `${t.forecast.editScheduleTitle} ${schedule.title}` : t.forecast.newScheduleTitle}
+      trigger={schedule ? t.common.edit : <><Plus size={16} /> {t.forecast.recurringBtn}</>}
+    >
+      {(close) => (
+        <div className="form-stack">
+          <ActionForm operation="recurring-cash" label={t.forecast.saveSchedule} onSuccess={close}>
+            <CashPlanFields
+              {...props}
+              plan={schedule && { ...schedule, dueDate: schedule.startDate, dueDateEnd: null }}
+              recurring={schedule ?? {}}
+            />
+          </ActionForm>
+          {schedule && (
+            <ActionForm
+              operation="recurring-toggle"
+              label={schedule.active ? t.forecast.pauseSchedule : t.forecast.resumeSchedule}
+              onSuccess={close}
+            >
+              <input type="hidden" name="id" value={schedule.id} />
+              <input type="hidden" name="active" value={String(!schedule.active)} />
+            </ActionForm>
+          )}
+        </div>
+      )}
+    </FormModal>
+  );
 }
 
-export function ResolveRecurringCash({ occurrence, today }: { occurrence: { scheduleId: string; dueDate: string; title: string }; today: string }) {
-  const keys = <><input type="hidden" name="id" value={occurrence.scheduleId} /><input type="hidden" name="dueDate" value={occurrence.dueDate} /></>;
-  return <FormModal className="button secondary" title={occurrence.title} trigger="Record or skip">
-    {(close) => <div className="form-stack">
-      <ActionForm operation="recurring-resolve" label="Record in ledger" onSuccess={close}>
-        {keys}<Field label="Transaction date"><input name="date" type="date" defaultValue={occurrence.dueDate > today ? occurrence.dueDate : today} required /></Field>
+function LinkExistingSection({
+  transactions,
+  symbol,
+  decimals,
+}: {
+  transactions: LinkableTransaction[];
+  symbol: string;
+  decimals: number;
+}) {
+  const { t } = useLocale();
+  if (!transactions.length) {
+    return <p className="muted">{t.forecast.noLinkableTx}</p>;
+  }
+  return (
+    <Field label={t.forecast.selectExistingTx}>
+      <CustomSelect
+        name="existingTransactionId"
+        ariaLabel={t.forecast.selectExistingTx}
+        defaultValue={transactions[0]?.id ?? ""}
+        options={transactions.map((tx) => ({
+          value: tx.id,
+          label: `${tx.date} · ${tx.label} (${formatMoney(tx.amount, symbol, decimals)})`,
+        }))}
+      />
+    </Field>
+  );
+}
+
+function ResolveRecurringBody({
+  occurrence,
+  decimals,
+  symbol,
+  today,
+  linkableTransactions,
+  close,
+}: {
+  occurrence: { scheduleId: string; dueDate: string; dueDateEnd?: string | null; title: string; amount: number };
+  decimals: number;
+  symbol: string;
+  today: string;
+  linkableTransactions: LinkableTransaction[];
+  close: () => void;
+}) {
+  const { t } = useLocale();
+  const [mode, setMode] = useState<"new" | "link">("new");
+  const keys = (
+    <>
+      <input type="hidden" name="id" value={occurrence.scheduleId} />
+      <input type="hidden" name="dueDate" value={occurrence.dueDate} />
+    </>
+  );
+  return (
+    <div className="form-stack">
+      <div className="segmented-control" role="group" aria-label={t.forecast.recordTitle}>
+        <button type="button" className={mode === "new" ? "active" : ""} onClick={() => setMode("new")}>
+          {t.forecast.createNewTab}
+        </button>
+        <button type="button" className={mode === "link" ? "active" : ""} onClick={() => setMode("link")}>
+          {t.forecast.linkExistingTab}
+        </button>
+      </div>
+      {mode === "new" ? (
+        <ActionForm operation="recurring-resolve" label={t.forecast.recordLedgerBtn} onSuccess={close}>
+          {keys}
+          <div className="form-grid">
+            <Field label={t.forecast.txDateLabel}>
+              <input name="date" type="date" defaultValue={occurrence.dueDate > today ? occurrence.dueDate : today} required />
+            </Field>
+            <Field label={t.forecast.actualAmountLabel} hint={t.forecast.actualAmountHint}>
+              <input name="amount" inputMode="decimal" defaultValue={formatMoney(Math.abs(occurrence.amount), "", decimals, false)} required />
+            </Field>
+          </div>
+        </ActionForm>
+      ) : (
+        <ActionForm
+          operation="recurring-resolve"
+          label={t.forecast.linkAsPaidBtn}
+          onSuccess={close}
+          embedded={!linkableTransactions.length}
+        >
+          {keys}
+          <LinkExistingSection transactions={linkableTransactions} symbol={symbol} decimals={decimals} />
+        </ActionForm>
+      )}
+      <ActionForm operation="recurring-resolve" label={t.forecast.skipOccurrenceBtn} onSuccess={close}>
+        {keys}
+        <input type="hidden" name="skip" value="true" />
+        <p className="muted">{t.forecast.skipHint}</p>
       </ActionForm>
-      <ActionForm operation="recurring-resolve" label="Skip this occurrence" onSuccess={close}>
-        {keys}<input type="hidden" name="skip" value="true" /><p className="muted">Skip an item you already entered in the ledger or that will not happen.</p>
-      </ActionForm>
-    </div>}
-  </FormModal>;
+    </div>
+  );
+}
+
+export function ResolveRecurringCash({ occurrence, decimals, symbol, today, linkableTransactions }: {
+  occurrence: { scheduleId: string; dueDate: string; dueDateEnd?: string | null; title: string; amount: number };
+  decimals: number;
+  symbol: string;
+  today: string;
+  linkableTransactions: LinkableTransaction[];
+}) {
+  const { t } = useLocale();
+  return (
+    <FormModal className="button secondary" title={occurrence.title} trigger={t.forecast.recordOrSkipBtn}>
+      {(close) => (
+        <ResolveRecurringBody
+          occurrence={occurrence}
+          decimals={decimals}
+          symbol={symbol}
+          today={today}
+          linkableTransactions={linkableTransactions}
+          close={close}
+        />
+      )}
+    </FormModal>
+  );
 }
 
 export function CashPlanControl(props: { plan?: Plan; accountId: string; today: string; decimals: number; categories: Category[] }) {
-  const title = props.plan ? "Edit planned item" : "Schedule payment or income";
-  return <FormModal className={`button ${props.plan ? "secondary" : "primary"}`} title={title}
-    aria-label={props.plan ? `Edit ${props.plan.title}` : title} trigger={props.plan ? "Edit" : <><Plus size={16} /> Schedule</>}>
-    {(close) => <div className="form-stack">
-      <ActionForm operation="cash-plan" label="Save plan" onSuccess={close}><CashPlanFields {...props} /></ActionForm>
-      {props.plan && <ActionForm operation="cash-plan-remove" embedded onSuccess={close}>
-        <input name="id" type="hidden" value={props.plan.id} />
-        <div className="form-footer"><button className="button secondary" type="submit">Remove plan</button></div>
-      </ActionForm>}
-    </div>}
-  </FormModal>;
+  const { t } = useLocale();
+  const title = props.plan ? t.forecast.editPlannedTitle : t.forecast.newPlannedTitle;
+  return (
+    <FormModal
+      className={`button ${props.plan ? "secondary" : "primary"}`}
+      title={title}
+      aria-label={props.plan ? `${t.common.edit} ${props.plan.title}` : title}
+      trigger={props.plan ? t.common.edit : <><Plus size={16} /> {t.forecast.scheduleBtn}</>}
+    >
+      {(close) => (
+        <div className="form-stack">
+          <ActionForm operation="cash-plan" label={t.forecast.savePlan} onSuccess={close}>
+            <CashPlanFields {...props} />
+          </ActionForm>
+          {props.plan && (
+            <ActionForm operation="cash-plan-remove" embedded onSuccess={close}>
+              <input name="id" type="hidden" value={props.plan.id} />
+              <div className="form-footer">
+                <button className="button secondary" type="submit">
+                  {t.forecast.removePlan}
+                </button>
+              </div>
+            </ActionForm>
+          )}
+        </div>
+      )}
+    </FormModal>
+  );
 }
 
-export function RecordCashPlan({ plan, today, money }: { plan: Plan; today: string; money: string }) {
-  return <FormModal className="button secondary" title="Record in ledger" aria-label={`Record ${plan.title}`} trigger="Record">
-    {(close) => <ActionForm operation="cash-plan-record" label="Record in ledger" onSuccess={close}>
-      <input type="hidden" name="id" value={plan.id} />
-      <p><strong>{plan.title}</strong> <span className="number muted">{money}</span></p>
-      <Field label="Transaction date"><input name="date" type="date" defaultValue={today} required /></Field>
-    </ActionForm>}
-  </FormModal>;
+function RecordPlanBody({
+  plan,
+  decimals,
+  symbol,
+  today,
+  money,
+  linkableTransactions,
+  close,
+}: {
+  plan: Plan;
+  decimals: number;
+  symbol: string;
+  today: string;
+  money: string;
+  linkableTransactions: LinkableTransaction[];
+  close: () => void;
+}) {
+  const { t } = useLocale();
+  const [mode, setMode] = useState<"new" | "link">("new");
+  return (
+    <div className="form-stack">
+      <p>
+        <strong>{plan.title}</strong> <span className="number muted">{money}</span>
+      </p>
+      <div className="segmented-control" role="group" aria-label={t.forecast.recordTitle}>
+        <button type="button" className={mode === "new" ? "active" : ""} onClick={() => setMode("new")}>
+          {t.forecast.createNewTab}
+        </button>
+        <button type="button" className={mode === "link" ? "active" : ""} onClick={() => setMode("link")}>
+          {t.forecast.linkExistingTab}
+        </button>
+      </div>
+      {mode === "new" ? (
+        <ActionForm operation="cash-plan-record" label={t.forecast.recordLedgerBtn} onSuccess={close}>
+          <input type="hidden" name="id" value={plan.id} />
+          <div className="form-grid">
+            <Field label={t.forecast.txDateLabel}>
+              <input name="date" type="date" defaultValue={today} required />
+            </Field>
+            <Field label={t.forecast.actualAmountLabel} hint={t.forecast.actualAmountHint}>
+              <input name="amount" inputMode="decimal" defaultValue={formatMoney(Math.abs(plan.amount), "", decimals, false)} required />
+            </Field>
+          </div>
+        </ActionForm>
+      ) : (
+        <ActionForm
+          operation="cash-plan-record"
+          label={t.forecast.linkAsPaidBtn}
+          onSuccess={close}
+          embedded={!linkableTransactions.length}
+        >
+          <input type="hidden" name="id" value={plan.id} />
+          <LinkExistingSection transactions={linkableTransactions} symbol={symbol} decimals={decimals} />
+        </ActionForm>
+      )}
+    </div>
+  );
+}
+
+export function RecordCashPlan({ plan, decimals, symbol, today, money, linkableTransactions }: {
+  plan: Plan;
+  decimals: number;
+  symbol: string;
+  today: string;
+  money: string;
+  linkableTransactions: LinkableTransaction[];
+}) {
+  const { t } = useLocale();
+  return (
+    <FormModal className="button secondary" title={t.forecast.recordTitle} aria-label={`${t.forecast.recordBtn} ${plan.title}`} trigger={t.forecast.recordBtn}>
+      {(close) => (
+        <RecordPlanBody
+          plan={plan}
+          decimals={decimals}
+          symbol={symbol}
+          today={today}
+          money={money}
+          linkableTransactions={linkableTransactions}
+          close={close}
+        />
+      )}
+    </FormModal>
+  );
 }

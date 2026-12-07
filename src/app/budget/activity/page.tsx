@@ -2,13 +2,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { cycleLabel, EmptyState, PageHeader } from "@/components/page";
+import { getMessages } from "@/i18n";
+import { getServerLocale } from "@/i18n/server";
 import { budgetForPage, budgetMonth } from "../../budget-query";
 
-export const metadata = { title: "Budget activity" };
+export async function generateMetadata() {
+  const locale = await getServerLocale();
+  return { title: getMessages(locale).budget.activityTitle };
+}
 
 export default async function BudgetActivityPage({ searchParams }: {
   searchParams: Promise<{ cycle?: string; period?: string; category?: string; group?: string; back?: string }>;
 }) {
+  const locale = await getServerLocale();
+  const t = getMessages(locale);
   const { cycle, period, category, group, back } = await searchParams;
   const month = budgetMonth(cycle);
   if (!month) notFound();
@@ -27,23 +34,23 @@ export default async function BudgetActivityPage({ searchParams }: {
   const budgetHref = typeof back === "string" && back.startsWith("/?") ? back : "/";
 
   return <>
-    <PageHeader title={context ? `${context} activity` : "Budget activity"} description={cycleLabel(range.startDate, range.endDate)}
-      actions={<Link className="button secondary" href={budgetHref}>Back to budget</Link>} />
+    <PageHeader title={context ? `${context}` : t.budget.activityTitle} description={cycleLabel(range.startDate, range.endDate, locale)}
+      actions={<Link className="button secondary" href={budgetHref}>{t.budget.activityBack}</Link>} />
     <section className="panel" aria-labelledby="activity-transactions">
-      <header className="panel-header"><h2 id="activity-transactions">Transactions</h2><p>Net activity <strong className="number">{money(total)}</strong></p></header>
-      {entries.length ? <div className="table-scroll" role="region" aria-label="Budget activity transactions" tabIndex={0}>
+      <header className="panel-header"><h2 id="activity-transactions">{t.nav.transactions}</h2><p>{t.budget.activityCol}: <strong className="number">{money(total)}</strong></p></header>
+      {entries.length ? <div className="table-scroll" role="region" aria-label={t.nav.transactions} tabIndex={0}>
         <table className="activity-table">
-          <thead><tr><th scope="col">Date</th><th scope="col">Payee</th><th scope="col">Account</th>
-            <th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
+          <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.common.payee}</th><th scope="col">{t.common.account}</th>
+            <th scope="col">{t.common.category}</th><th scope="col">{t.common.amount}</th></tr></thead>
           <tbody>{entries.map(({ id, date, payeeName, notes, accountName, categoryId, amount, parentTransactionId }) => <tr key={id}>
             <td><time dateTime={date}>{date}</time></td>
             <td>{payeeName || "—"}{(notes || parentTransactionId) && <small className="activity-note muted">
-              {parentTransactionId ? `Split item${notes ? ` · ${notes}` : ""}` : notes}</small>}</td>
+              {parentTransactionId ? `${t.ledger.splitItem}${notes ? ` · ${notes}` : ""}` : notes}</small>}</td>
             <td>{accountName}</td><td>{categories.get(categoryId)}</td>
             <td className={`number ${amount > 0 ? "color-positive" : ""}`}>{money(amount)}</td>
           </tr>)}</tbody>
         </table>
-      </div> : <EmptyState title="No matching transactions" />}
+      </div> : <EmptyState title={t.budget.activityEmpty} />}
     </section>
   </>;
 }
