@@ -27,10 +27,16 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   const id = useId();
   const hintId = `${id}-hint`;
   return <div className="field"><label htmlFor={id}>{label}</label>
-    {Children.map(children, (child) =>
-      isValidElement<{ type?: string; id?: string; "aria-describedby"?: string }>(child) && typeof child.type === "string"
-        && ["input", "select", "textarea"].includes(child.type) && child.props.type !== "hidden"
-        ? cloneElement(child, { id, "aria-describedby": hint ? hintId : undefined }) : child)}
+    {Children.map(children, (child) => {
+      if (!isValidElement<{ type?: string; id?: string; "aria-describedby"?: string; ariaDescribedBy?: string }>(child)) return child;
+      if (typeof child.type === "string" && ["input", "select", "textarea"].includes(child.type) && child.props.type !== "hidden") {
+        return cloneElement(child, { id, "aria-describedby": hint ? hintId : undefined });
+      }
+      if (typeof child.type === "function" && (child.type as { name?: string }).name === "CustomSelect") {
+        return cloneElement(child, { id, ariaDescribedBy: hint ? hintId : undefined });
+      }
+      return child;
+    })}
     {hint && <small id={hintId}>{hint}</small>}
   </div>;
 }

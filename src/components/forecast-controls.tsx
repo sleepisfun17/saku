@@ -7,7 +7,7 @@ import type { plannedCashEntries, recurringCashEntries } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
 import { ActionForm, Field, FormModal } from "./forms";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import { AccountOptions } from "./account-options";
+import { accountSelectGroups, CustomSelect } from "./custom-select";
 
 type Plan = typeof plannedCashEntries.$inferSelect;
 type Schedule = typeof recurringCashEntries.$inferSelect;
@@ -16,9 +16,9 @@ const repeatLabels = { weekly: "Weekly", monthly: "Monthly", payday: "Each payda
 
 export function ForecastAccountPicker({ accountGroups, selected }: { accountGroups: AccountPickerGroup[]; selected: string }) {
   const router = useRouter();
-  return <Field label="Account"><select value={selected} onChange={(event) => router.push(`/forecast?account=${encodeURIComponent(event.target.value)}`)}>
-    <AccountOptions groups={accountGroups} />
-  </select></Field>;
+  return <Field label="Account"><CustomSelect ariaLabel="Account" value={selected}
+    groups={accountSelectGroups(accountGroups)}
+    onChange={(next) => router.push(`/forecast?account=${encodeURIComponent(next)}`)} /></Field>;
 }
 
 function CashPlanFields({ plan, accountId, today, decimals, categories, recurring }: {
@@ -31,19 +31,19 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
     {plan && <input type="hidden" name="id" value={plan.id} />}
     <Field label="Name"><input name="title" required maxLength={100} defaultValue={plan?.title} placeholder="Rent, salary, or another payment" /></Field>
     <div className="form-grid">
-      <Field label="Type"><select name="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
-        <option value="payment">Payment</option><option value="income">Income</option>
-      </select></Field>
+      <Field label="Type"><CustomSelect name="kind" ariaLabel="Type" value={kind}
+        options={[{ value: "payment", label: "Payment" }, { value: "income", label: "Income" }]}
+        onChange={setKind} /></Field>
       <Field label={recurring ? "Start date" : "Due date"}><input name={recurring ? "startDate" : "dueDate"} type="date" defaultValue={plan?.dueDate ?? today} required /></Field>
       <Field label="Amount"><input name="amount" inputMode="decimal" required defaultValue={plan && formatMoney(Math.abs(plan.amount), "", decimals, false)} /></Field>
-      <Field label="Category"><select name="categoryId" key={kind} defaultValue={plan?.categoryId ?? ""}>
-        <option value="">Uncategorized</option>
-        {categories.filter(({ isIncome }) => isIncome === (kind === "income")).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-      </select></Field>
+      <Field label="Category"><CustomSelect key={kind} name="categoryId" ariaLabel="Category" defaultValue={plan?.categoryId ?? ""}
+        options={[
+          { value: "", label: "Uncategorized" },
+          ...categories.filter(({ isIncome }) => isIncome === (kind === "income")).map(({ id, name }) => ({ value: id, label: name })),
+        ]} /></Field>
       {recurring && <>
-        <Field label="Repeat"><select name="interval" defaultValue={recurring.interval ?? "monthly"}>
-          {Object.entries(repeatLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></Field>
+        <Field label="Repeat"><CustomSelect name="interval" ariaLabel="Repeat" defaultValue={recurring.interval ?? "monthly"}
+          options={Object.entries(repeatLabels).map(([key, label]) => ({ value: key, label }))} /></Field>
         <Field label="End date" hint="Optional"><input name="endDate" type="date" defaultValue={recurring.endDate ?? ""} /></Field>
       </>}
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import { AccountOptions } from "./account-options";
+import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { readUploadResponse } from "./upload-response";
 
 import { useState } from "react";
@@ -52,9 +52,10 @@ export function StatementImport({ accountGroups, initial }: { accountGroups: Acc
   return <section className="panel"><div className="panel-body form-stack">
     <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void submit("preview"); }}>
       <div className="form-grid">
-        <Field label="Account"><select value={account} disabled={busy} required onChange={(event) => { setAccount(event.target.value); reset(); }}>
-          <option value="">Choose an account</option><AccountOptions groups={accountGroups} />
-        </select></Field>
+        <Field label="Account"><CustomSelect ariaLabel="Account" value={account} disabled={busy}
+          options={[{ value: "", label: "Choose an account" }]}
+          groups={accountSelectGroups(accountGroups)}
+          onChange={(next) => { setAccount(next); reset(); }} /></Field>
         <Field label="Statement file" hint="CSV, OFX or QFX, up to 2 MB."><input type="file" accept=".csv,.ofx,.qfx" required disabled={busy}
           onChange={(event) => { setFile(event.target.files?.[0]); reset(); }} /></Field>
       </div>
@@ -71,11 +72,14 @@ export function StatementImport({ accountGroups, initial }: { accountGroups: Acc
         <tbody>{preview.rows.map((row, index) => <tr key={row.key}>
           <td><time dateTime={row.date}>{row.date}</time></td><th scope="row">{row.payee || row.memo || "Unnamed transaction"}</th>
           <td className="number">{formatMoney(row.amount, preview.symbol, preview.decimals)}</td>
-          <td>{row.suggested === "imported" ? "Already imported" : <select aria-label={`Import action for row ${index + 1}`} disabled={busy}
-            value={choices[row.key] ?? row.suggested} onChange={(event) => setChoices((prior) => ({ ...prior, [row.key]: event.target.value }))}>
-            <option value="skip">Skip for now</option><option value="new">Add as new</option>
-            {row.candidates.map(({ id, label, status }) => <option value={id} key={id}>Match {label} ({status})</option>)}
-          </select>}</td>
+          <td>{row.suggested === "imported" ? "Already imported" : <CustomSelect compact ariaLabel={`Import action for row ${index + 1}`} disabled={busy}
+            value={choices[row.key] ?? row.suggested}
+            options={[
+              { value: "skip", label: "Skip for now" },
+              { value: "new", label: "Add as new" },
+              ...row.candidates.map(({ id, label, status }) => ({ value: id, label: `Match ${label} (${status})` })),
+            ]}
+            onChange={(next) => setChoices((prior) => ({ ...prior, [row.key]: next }))} />}</td>
         </tr>)}</tbody>
       </table></div>
       <div className="form-footer"><button className="button primary" type="button" disabled={busy} onClick={() => void submit("commit")}>Import statement</button></div>

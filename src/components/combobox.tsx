@@ -1,0 +1,305 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+
+export type ComboboxOption = { value: string; label: string; meta?: string };
+export type ComboboxGroup = { label: string; options: ComboboxOption[] };
+
+export function Combobox({
+  value,
+  displayValue,
+  groups,
+  onSelect,
+  allowCreate = false,
+  placeholder = "",
+  ariaLabel,
+  disabled = false,
+  inputRef: externalRef,
+  onKeyDownExtra,
+  compact = false,
+  id: explicitId,
+}: {
+  value: string;
+  displayValue: string;
+  groups: ComboboxGroup[];
+  onSelect: (value: string, label: string) => void;
+  allowCreate?: boolean;
+  placeholder?: string;
+  ariaLabel: string;
+  disabled?: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  onKeyDownExtra?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  compact?: boolean;
+  id?: string;
+}) {
+  const generatedId = useId();
+  const inputId = explicitId ?? generatedId;
+  const listboxId = `${inputId}-listbox`;
+  const internalRef = useRef<HTMLInputElement>(null);
+  const inputRef = externalRef ?? internalRef;
+
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState(displayValue);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (!open) setQuery(displayValue);
+  }, [displayValue, open]);
+
+  const filteredGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q || (open && query === displayValue)) return groups.filter((group) => group.options.length > 0);
+    return groups
+      .map((group) => ({
+        ...group,
+        options: group.options.filter(
+          (option) =>
+            option.label.toLowerCase().includes(q) ||
+            group.label.toLowerCase().includes(q),
+        ),
+      }))
+      .filter((group) => group.options.length > 0);
+  }, [displayValue, groups, open, query]);
+
+  const flatOptions = useMemo(() => filteredGroups.flatMap((group) => group.options), [filteredGroups]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, open]);
+
+  const commitTextOrSelected = () => {
+    const trimmed = query.trim();
+    if (allowCreate) {
+      if (!trimmed) {
+        onSelect("", "");
+        return;
+      }
+      const exact = groups
+        .flatMap((g) => g.options)
+        .find((option) => option.label.toLowerCase() === trimmed.toLowerCase());
+      if (exact) {
+        onSelect(exact.value, exact.label);
+        setQuery(exact.label);
+      } else {
+        onSelect(`payee:${trimmed}`, trimmed);
+        setQuery(trimmed);
+      }
+    } else {
+      setQuery(displayValue);
+    }
+  };
+
+  const selectOption = (option: ComboboxOption) => {
+    onSelect(option.value, option.label);
+    setQuery(option.label);
+    setOpen(false);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+      } else if (flatOptions.length > 0) {
+        setActiveIndex((prev) => (prev + 1) % flatOptions.length);
+      }
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+      } else if (flatOptions.length > 0) {
+        setActiveIndex((prev) => (prev - 1 + flatOptions.length) % flatOptions.length);
+      }
+      return;
+    }
+    if (event.key === "Escape") {
+      if (open) {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        setQuery(displayValue);
+        return;
+      }
+    }
+    if (event.key === "Enter" && open) {
+      event.preventDefault();
+      const chosen = flatOptions[activeIndex];
+      if (chosen) {
+        selectOption(chosen);
+      } else if (allowCreate) {
+        commitTextOrSelected();
+        setOpen(false);
+      }
+      return;
+    }
+    if (event.key === "Tab" && open) {
+      const chosen = flatOptions[activeIndex];
+      if (chosen && query.trim() !== "" && query !== displayValue) {
+        selectOption(chosen);
+      } else {
+        commitTextOrSelected();
+        setOpen(false);
+      }
+    }
+    onKeyDownExtra?.(event);
+  };
+
+  let runningIndex = -1;
+  return (
+    <div className={`combobox ${compact ? "compact" : ""}`}>
+      <input
+        ref={inputRef}
+        id={inputId}
+        type="text"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-controls={listboxId}
+        aria-autocomplete="list"
+        autoComplete="off"
+        disabled={disabled}
+        placeholder={placeholder}
+        value={open ? query : displayValue}
+        onFocus={(event) => {
+          setQuery(displayValue);
+          setOpen(true);
+          event.currentTarget.select();
+        }}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          if (!open) setOpen(true);
+        }}
+        onBlur={() => {
+          setOpen(false);
+          commitTextOrSelected();
+        }}
+        onKeyDown={handleKeyDown}
+      />
+      {open && !disabled && (
+        <div className="combobox-menu" id={listboxId} role="listbox" aria-label={ariaLabel}>
+          {filteredGroups.length === 0 ? (
+            <div className="combobox-empty">
+              {allowCreate && query.trim()
+                ? `Press Enter to use "${query.trim()}"`
+                : "No matches"}
+            </div>
+          ) : (
+            filteredGroups.map((group) => (
+              <div key={group.label} className="combobox-group">
+                <div className="combobox-group-label">{group.label}</div>
+                {group.options.map((option) => {
+                  runningIndex += 1;
+                  const idx = runningIndex;
+                  const isActive = idx === activeIndex;
+                  const isSelected = option.value === value;
+                  return (
+                    <button
+                      key={`${group.label}:${option.value}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`combobox-option ${isActive ? "active" : ""} ${isSelected ? "selected" : ""}`}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        selectOption(option);
+                      }}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                    >
+                      <span>{option.label}</span>
+                      {option.meta && <small>{option.meta}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function buildPayeeGroups({
+  accounts,
+  payees,
+  currentAccountId,
+  linkedAccountId,
+  includeTransfers = true,
+}: {
+  accounts: { id: string; name: string; closed: boolean }[];
+  payees: { id: string; name: string; transferAccountId: string | null }[];
+  currentAccountId: string;
+  linkedAccountId?: string;
+  includeTransfers?: boolean;
+}): ComboboxGroup[] {
+  const transferOptions = includeTransfers
+    ? accounts
+        .filter((account) => account.id !== currentAccountId && (!account.closed || account.id === linkedAccountId))
+        .map((account) => ({
+          value: `transfer:${account.id}`,
+          label: `Transfer · ${account.name}`,
+        }))
+    : [];
+
+  const seenPayees = new Set<string>();
+  const payeeOptions: ComboboxOption[] = [];
+  for (const payee of payees) {
+    if (payee.transferAccountId) continue;
+    const label = payee.name.trim();
+    if (!label) continue;
+    const normalized = label.toLowerCase();
+    if (seenPayees.has(normalized)) continue;
+    seenPayees.add(normalized);
+    payeeOptions.push({
+      value: `payee:${label}`,
+      label,
+    });
+  }
+
+  const groups: ComboboxGroup[] = [];
+  if (transferOptions.length > 0) {
+    groups.push({ label: "Transfers", options: transferOptions });
+  }
+  if (payeeOptions.length > 0) {
+    groups.push({ label: "Payees", options: payeeOptions });
+  }
+  return groups;
+}
+
+export function buildCategoryGroups({
+  categories,
+  categoryGroups,
+  selectedCategoryId,
+  allowSplit = true,
+}: {
+  categories: { id: string; groupId: string; name: string; hidden: boolean }[];
+  categoryGroups: { id: string; name: string; hidden: boolean }[];
+  selectedCategoryId?: string | null;
+  allowSplit?: boolean;
+}): ComboboxGroup[] {
+  const groups: ComboboxGroup[] = [];
+  const special: ComboboxOption[] = [];
+  if (allowSplit) {
+    special.push({ value: "__split__", label: "Split transaction" });
+  }
+  special.push({ value: "", label: "Uncategorized" });
+  groups.push({ label: "Options", options: special });
+
+  const byGroup = new Map<string, ComboboxOption[]>();
+  for (const category of categories) {
+    if (category.hidden && category.id !== selectedCategoryId) continue;
+    const list = byGroup.get(category.groupId) ?? [];
+    list.push({ value: category.id, label: category.name });
+    byGroup.set(category.groupId, list);
+  }
+
+  for (const group of categoryGroups) {
+    const options = byGroup.get(group.id);
+    if (!options || options.length === 0) continue;
+    if (group.hidden && !options.some((opt) => opt.value === selectedCategoryId)) continue;
+    groups.push({ label: group.name, options });
+  }
+  return groups;
+}

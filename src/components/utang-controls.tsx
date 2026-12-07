@@ -6,27 +6,30 @@ import { formatMoney } from "@/domain/money";
 import type { UtangDirection } from "@/domain/utangEngine";
 import { ActionForm, Field, FormModal } from "./forms";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import { AccountOptions } from "./account-options";
+import { accountSelectGroups, CustomSelect } from "./custom-select";
 
 type Option = { id: string; name: string };
 
 function AccountField({ accountGroups, accountId, required = false }: { accountGroups: AccountPickerGroup[]; accountId?: string; required?: boolean }) {
-  return <Field label={required ? "Payment account" : "Ledger account"}><select name="accountId" required={required} defaultValue={accountId ?? ""}>
-    <option value="">{required ? "Choose a wallet or bank account" : "Track as a loan only"}</option><AccountOptions groups={accountGroups} />
-  </select></Field>;
+  return <Field label={required ? "Payment account" : "Ledger account"}><CustomSelect name="accountId"
+    ariaLabel={required ? "Payment account" : "Ledger account"} defaultValue={accountId ?? ""}
+    options={[{ value: "", label: required ? "Choose a wallet or bank account" : "Track as a loan only" }]}
+    groups={accountSelectGroups(accountGroups)} /></Field>;
 }
 
 function ContactFields({ contacts, initial }: { contacts: Option[]; initial?: string }) {
   const [contact, setContact] = useState(initial ?? contacts[0]?.id ?? "new");
   return <div className="form-stack">
-    <Field label="Contact"><select name="contactId" value={contact} onChange={(event) => setContact(event.target.value)}>
-      {contacts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}<option value="new">New contact</option></select></Field>
+    <Field label="Contact"><CustomSelect name="contactId" ariaLabel="Contact" value={contact}
+      options={[...contacts.map(({ id, name }) => ({ value: id, label: name })), { value: "new", label: "New contact" }]}
+      onChange={setContact} /></Field>
     {contact === "new" && <Field label="Contact name"><input name="contactName" required /></Field>}
   </div>;
 }
 
 function DirectionField({ initial = "lent" }: { initial?: UtangDirection }) {
-  return <Field label="Direction"><select name="direction" defaultValue={initial}><option value="lent">I lent money</option><option value="borrowed">I borrowed money</option></select></Field>;
+  return <Field label="Direction"><CustomSelect name="direction" ariaLabel="Direction" defaultValue={initial}
+    options={[{ value: "lent", label: "I lent money" }, { value: "borrowed", label: "I borrowed money" }]} /></Field>;
 }
 
 function LoanFields({ today, accountGroups, contacts }: { today: string; accountGroups: AccountPickerGroup[]; contacts: Option[] }) {

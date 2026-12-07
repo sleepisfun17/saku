@@ -8,7 +8,7 @@ import { changeSidebarAccount, removeSidebarGroup, reorderSidebarGroup, saveSide
 import { repayAccountUtang, saveUtangAccount, unlinkUtangAccount } from "@/db/accountUtang";
 import { applyBudgetShortcut, setAllocation } from "@/db/budget";
 import { recordCashPlan, removeCashPlan, saveCashPlan } from "@/db/cashForecast";
-import { createLedgerAccount, saveLedgerEntry } from "@/db/ledger";
+import { createLedgerAccount, deleteLedgerEntry, saveLedgerEntry, toggleLedgerStatus } from "@/db/ledger";
 import { reconcileAccount } from "@/db/reconciliation";
 import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "@/db/recurrence";
 import { accountTypes, categories, categoryGroups, contacts, payeeRules, payees, recurrenceIntervals, transactionStatuses } from "@/db/schema";
@@ -16,7 +16,7 @@ import { saveCategoryRule, saveSettings } from "@/db/settings";
 import { createUtang, logUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
 import { fundingGoalTypes, rolloverModes } from "@/domain/envelopeEngine";
-import { parseMoney } from "@/domain/money";
+import { parseMoney, parseMoneyExpression } from "@/domain/money";
 import { loadPublicHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
 
@@ -37,6 +37,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
     return value;
   };
   const amount = (value: string) => parseMoney(value, readSettings(database).currencyDecimals);
+  const expressionAmount = (value: string) => parseMoneyExpression(value, readSettings(database).currencyDecimals);
   const contact = () => {
     const contactId = field("contactId");
     if (contactId && contactId !== "new") return contactId;
@@ -63,13 +64,19 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         const splitCategories = form.getAll("splitCategory").map(String);
         const splitNotes = form.getAll("splitNotes").map(String);
         saveLedgerEntry(database, {
-          id: field("id") || undefined, accountId: field("accountId"), date: field("date"), amount: amount(field("amount")),
+          id: field("id") || undefined, accountId: field("accountId"), date: field("date"), amount: expressionAmount(field("amount")),
           payeeName: field("payeeName"), categoryId: !form.has("categoryId") || categoryId === "auto" ? undefined : categoryId || null,
           notes: field("notes"), status: choice("status", transactionStatuses), transferAccountId: field("transferAccountId") || undefined,
-          splits: splitAmounts.map((value, index) => ({ amount: amount(value), categoryId: splitCategories[index] || null, notes: splitNotes[index] ?? "" })),
+          splits: splitAmounts.map((value, index) => ({ amount: expressionAmount(value), categoryId: splitCategories[index] || null, notes: splitNotes[index] ?? "" })),
         });
         break;
       }
+      case "ledger-toggle-status":
+        toggleLedgerStatus(database, required("id", "a transaction"));
+        break;
+      case "ledger-delete":
+        deleteLedgerEntry(database, required("id", "a transaction"));
+        break;
       case "cash-plan": {
         const signedAmount = amount(field("amount"));
         if (signedAmount <= 0) throw new RangeError("Enter an amount greater than zero.");

@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState, type PointerEventHandler } f
 import { ChevronDown, ChevronUp, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { applyChange, type FormState } from "@/app/actions";
 import { Field, FormModal } from "./forms";
+import { CustomSelect } from "./custom-select";
 import { useAccountSortDrag } from "./account-sort-drag";
 
 type Entry = { id: string; name: string };
@@ -62,11 +63,9 @@ function Organizer({ layout }: { layout: AccountLayout }) {
           <DragHandle label={account.name} start={(event) => { if (!pending) drag.start(event, { ...account, kind: "account" }); }} />
           <span className="organizer-account-name">{account.name}</span>
         </div>
-        <select value={groupId} aria-label={`Group for ${account.name}`} onChange={(event) =>
-          change("sidebar-account-group", { id: account.id, groupId: event.target.value })}>
-          <option value="">No group</option>
-          {layout.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-        </select>
+        <CustomSelect compact ariaLabel={`Group for ${account.name}`} value={groupId}
+          options={[{ value: "", label: "No group" }, ...layout.groups.map((group) => ({ value: group.id, label: group.name }))]}
+          onChange={(nextGroupId) => change("sidebar-account-group", { id: account.id, groupId: nextGroupId })} />
         <OrderButtons label={account.name} index={index} length={accounts.length}
           move={(direction) => change("sidebar-account-move", { id: account.id, direction })} />
       </li>)}

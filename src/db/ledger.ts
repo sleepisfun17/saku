@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { eq, isNull } from "drizzle-orm";
+import { eq, inArray, isNull, or } from "drizzle-orm";
 import { assertDate } from "../domain/cycleEngine";
 import { minorUnits, sumMoney } from "../domain/money";
 import { ensureCycleDates, type BudgetDatabase } from ".";
 import { assertReconciliationsUnaffected } from "./reconciliation";
-import { accounts, categories, payeeRules, payees, statementMatches, transactionStatuses, transactions } from "./schema";
+import {
+  accounts, categories, categoryGroups, payeeRules, payees, plannedCashEntries,
+  recurringCashResolutions, statementMatches, transactionStatuses, transactions,
+  utangPayments, utangRecords,
+} from "./schema";
 
 type Status = (typeof transactionStatuses)[number];
 type Split = { amount: number; categoryId: string | null; notes: string };
@@ -135,8 +139,69 @@ export function ledgerAccounts({ db }: BudgetDatabase, roots?: Pick<typeof trans
   return accountList.map((account) => ({ ...account, balance: balances.get(account.id) ?? 0 }));
 }
 
+export function toggleLedgerStatus(database: BudgetDatabase, id: string): "uncleared" | "cleared" {
+  const { db, sqlite } = database;
+  return sqlite.transaction(() => {
+    const row = db.select().from(transactions).where(eq(transactions.id, id)).get();
+    if (!row) throw new RangeError("The transaction was not found.");
+    if (row.parentTransactionId) throw new RangeError("Toggle the parent split transaction instead.");
+    if (row.status === "reconciled") throw new RangeError("Reconciled transactions cannot be toggled.");
+    const nextStatus = row.status === "cleared" ? "uncleared" : "cleared";
+    assertReconciliationsUnaffected(database, [row, { ...row, status: nextStatus }]);
+    db.update(transactions).set({ status: nextStatus })
+      .where(or(eq(transactions.id, row.id), eq(transactions.parentTransactionId, row.id))).run();
+    return nextStatus;
+  }).immediate();
+}
+
+export function deleteLedgerEntry(database: BudgetDatabase, id: string) {
+  const { db, sqlite } = database;
+  sqlite.transaction(() => {
+    const row = db.select().from(transactions).where(eq(transactions.id, id)).get();
+    if (!row) throw new RangeError("The transaction was not found.");
+    if (row.parentTransactionId) throw new RangeError("Delete the parent split transaction instead.");
+    if (row.kind === "utang") throw new RangeError("Manage loan transactions on the Utang page.");
+    const utangLink = db.select({ id: utangRecords.id }).from(utangRecords).where(eq(utangRecords.transactionId, row.id)).get()
+      ?? db.select({ id: utangPayments.id }).from(utangPayments).where(eq(utangPayments.transactionId, row.id)).get();
+    if (utangLink) throw new RangeError("Manage loan transactions on the Utang page.");
+
+    const children = row.isSplitParent ? db.select().from(transactions).where(eq(transactions.parentTransactionId, row.id)).all() : [];
+    const counterpart = row.transferTransactionId
+      ? db.select().from(transactions).where(eq(transactions.id, row.transferTransactionId)).get()
+      : undefined;
+    if (children.some(({ kind }) => kind === "transfer") || counterpart?.parentTransactionId) {
+      throw new RangeError("Imported split transfers cannot be deleted here.");
+    }
+    if (row.status === "reconciled" || counterpart?.status === "reconciled") {
+      throw new RangeError("Reconciled transactions cannot be deleted.");
+    }
+
+    const idsToDelete = [row.id, ...children.map((child) => child.id), ...(counterpart ? [counterpart.id] : [])];
+    if (db.select({ id: statementMatches.transactionId }).from(statementMatches).where(inArray(statementMatches.transactionId, idsToDelete)).get()) {
+      throw new RangeError("This transaction is matched to a bank statement and cannot be deleted.");
+    }
+    assertReconciliationsUnaffected(database, counterpart ? [row, counterpart] : [row]);
+
+    db.update(plannedCashEntries).set({ transactionId: null }).where(inArray(plannedCashEntries.transactionId, idsToDelete)).run();
+    db.delete(recurringCashResolutions).where(inArray(recurringCashResolutions.transactionId, idsToDelete)).run();
+
+    if (counterpart) {
+      db.update(transactions).set({ transferTransactionId: null }).where(inArray(transactions.id, [row.id, counterpart.id])).run();
+      db.delete(transactions).where(inArray(transactions.id, [row.id, counterpart.id])).run();
+    } else {
+      db.delete(transactions).where(eq(transactions.id, row.id)).run();
+    }
+  }).immediate();
+}
+
 export function ledgerPayeesAndCategories({ db }: BudgetDatabase) {
-  return { payees: db.select().from(payees).orderBy(payees.name).all(), categories: db.select().from(categories).orderBy(categories.name).all() };
+  const rules = db.select().from(payeeRules).all();
+  return {
+    payees: db.select().from(payees).orderBy(payees.name).all(),
+    categories: db.select().from(categories).orderBy(categories.sortOrder, categories.name).all(),
+    categoryGroups: db.select().from(categoryGroups).orderBy(categoryGroups.isIncome, categoryGroups.sortOrder, categoryGroups.name).all(),
+    payeeRules: Object.fromEntries(rules.map(({ payeeId, categoryId }) => [payeeId, categoryId])),
+  };
 }
 
 export function ledgerWorkspace(database: BudgetDatabase) {
