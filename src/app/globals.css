@@ -475,7 +475,14 @@ table .editor-cell { padding: 0; }
 .forecast-table { min-width: 480px; font-size: .88rem; }
 .forecast-table tr > :nth-child(n+3) { text-align: right; }
 .planned-table time { white-space: nowrap; }
-.planned-table .pill { display: table; margin-top: 3px; }
+.planned-date { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.planned-table .pill { display: inline-flex; margin-top: 0; padding: 3px 8px; }
+.forecast-later { border-top: 1px solid var(--line); }
+.forecast-later summary { display: flex; align-items: center; gap: 8px; padding: 11px 19px; font-size: .86rem; font-weight: 630; color: var(--muted); cursor: pointer; list-style: none; transition: background-color .12s, color .12s; }
+.forecast-later summary:hover { background: var(--table-hover); color: var(--ink); }
+.forecast-later summary::-webkit-details-marker { display: none; }
+.forecast-later summary::before { content: ""; width: 6px; height: 6px; border-right: 1.7px solid currentColor; border-bottom: 1.7px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.forecast-later[open] summary::before { transform: rotate(45deg); }
 .planned-actions { display: flex; justify-content: flex-end; gap: 5px; }
 .planned-actions .button { min-height: 31px; }
 .cash-chart { width: 100%; height: 320px; font-size: .79rem; }

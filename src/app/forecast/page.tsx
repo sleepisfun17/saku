@@ -50,9 +50,86 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
   const businessRuleLabel = (rule: "exact" | "previous_business_day" | "next_business_day") =>
     rule === "next_business_day" ? ` · ${t.forecast.ruleNextBusiness}` : rule === "previous_business_day" ? ` · ${t.forecast.rulePrevBusiness}` : "";
 
+  const currentOccurrences = recurring.occurrences.filter((item) => item.dueDate <= cycle.endDate);
+  const laterOccurrences = recurring.occurrences.filter((item) => item.dueDate > cycle.endDate);
+  const unscheduledSchedules = recurring.schedules.filter(
+    (schedule) => !recurring.occurrences.some((item) => item.scheduleId === schedule.id),
+  );
+  const laterRecurringCount = laterOccurrences.length + unscheduledSchedules.length;
+
+  const currentPlans = plans.filter((plan) => plan.dueDate <= cycle.endDate);
+  const laterPlans = plans.filter((plan) => plan.dueDate > cycle.endDate);
+
+  const renderOccurrenceRow = (item: (typeof recurring.occurrences)[number]) => {
+    const schedule = recurring.schedules.find(({ id }) => id === item.scheduleId);
+    const badge = dueStatusBadge(item.dueDate, item.dueDateEnd);
+    return (
+      <tr key={`${item.scheduleId}:${item.dueDate}`}>
+        <td>
+          <div className="planned-date">
+            <time dateTime={item.dueDate}>{formatDueRange(item.dueDate, item.dueDateEnd)}</time>
+            {badge}
+          </div>
+        </td>
+        <th scope="row">
+          <div>{item.title}</div>
+          {schedule && (
+            <small className="ledger-note">
+              {intervalLabel(schedule.interval)}
+              {businessRuleLabel(schedule.businessDayRule)}
+              {schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}
+            </small>
+          )}
+        </th>
+        <td className="number">{formatMoney(item.amount, symbol, decimals)}</td>
+        <td>
+          <div className="planned-actions">
+            {schedule && <RecurringCashControl {...planProps} schedule={schedule} />}
+            <ResolveRecurringCash
+              occurrence={item}
+              decimals={decimals}
+              symbol={symbol}
+              today={today}
+              linkableTransactions={linkableTransactions}
+            />
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const renderPlanRow = (plan: (typeof plans)[number]) => {
+    const money = formatMoney(plan.amount, symbol, decimals);
+    const badge = dueStatusBadge(plan.dueDate, plan.dueDateEnd);
+    return (
+      <tr key={plan.id}>
+        <td>
+          <div className="planned-date">
+            <time dateTime={plan.dueDate}>{formatDueRange(plan.dueDate, plan.dueDateEnd)}</time>
+            {badge}
+          </div>
+        </td>
+        <th scope="row">{plan.title}</th>
+        <td className="number">{money}</td>
+        <td>
+          <div className="planned-actions">
+            <CashPlanControl {...planProps} plan={plan} />
+            <RecordCashPlan
+              plan={plan}
+              decimals={decimals}
+              symbol={symbol}
+              today={today}
+              money={money}
+              linkableTransactions={linkableTransactions}
+            />
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
   return <>
-    <PageHeader title={t.forecast.title} description={t.forecast.description} actions={<div className="header-actions">
-      <RecurringCashControl {...planProps} /><CashPlanControl {...planProps} /></div>} />
+    <PageHeader title={t.forecast.title} description={t.forecast.description} />
     <div className="forecast-toolbar">
       <ForecastAccountPicker accountGroups={accountGroups} selected={account.id} />
       <div className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate, locale)}</div>
@@ -67,60 +144,90 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       <Link className="text-link" href="/settings">{t.nav.settings}</Link>.
     </p>}
     <CashForecast key={account.id} {...{ today, cycle, balance, clearedBalance, events, symbol, decimals }} />
-    {recurring.schedules.length > 0 && <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.recurringTitle}</h2>
-      <p>{t.forecast.upcomingOccurrences}</p></div></header>
-      <div className="table-scroll"><table className="forecast-table planned-table">
-        <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
-        <tbody>
-          {recurring.occurrences.map((item) => {
-            const schedule = recurring.schedules.find(({ id }) => id === item.scheduleId);
-            return <tr key={`${item.scheduleId}:${item.dueDate}`}>
-              <td><time dateTime={item.dueDate}>{formatDueRange(item.dueDate, item.dueDateEnd)}</time>
-                {dueStatusBadge(item.dueDate, item.dueDateEnd)}</td>
-              <th scope="row">
-                <div>{item.title}</div>
-                {schedule && <small className="ledger-note">{intervalLabel(schedule.interval)}{businessRuleLabel(schedule.businessDayRule)}{schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}</small>}
-              </th>
-              <td className="number">{formatMoney(item.amount, symbol, decimals)}</td>
-              <td><div className="planned-actions">
-                {schedule && <RecurringCashControl {...planProps} schedule={schedule} />}
-                <ResolveRecurringCash occurrence={item} decimals={decimals} symbol={symbol} today={today} linkableTransactions={linkableTransactions} />
-              </div></td>
-            </tr>;
-          })}
-          {recurring.schedules
-            .filter((schedule) => !recurring.occurrences.some((item) => item.scheduleId === schedule.id))
-            .map((schedule) => <tr key={schedule.id}>
-              <td>
-                <span className="pill status uncleared">
-                  {schedule.active ? t.forecast.noUpcoming : t.forecast.pausedStatus}
-                </span>
-              </td>
-              <th scope="row">
-                <div>{schedule.title}</div>
-                <small className="ledger-note">{intervalLabel(schedule.interval)}{businessRuleLabel(schedule.businessDayRule)}{schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}</small>
-              </th>
-              <td className="number">{formatMoney(schedule.amount, symbol, decimals)}</td>
-              <td><div className="planned-actions"><RecurringCashControl {...planProps} schedule={schedule} /></div></td>
-            </tr>)}
-        </tbody>
-      </table></div>
-    </section>}
-    <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.plannedTitle}</h2>
-      <p>{locale === "id" ? "Catat ke transaksi saat pembayaran terjadi." : "Record each item in the ledger when it happens."}</p></div></header>
-      {plans.length ? <div className="table-scroll"><table className="forecast-table planned-table">
-        <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
-        <tbody>{plans.map((plan) => {
-          const money = formatMoney(plan.amount, symbol, decimals);
-          return <tr key={plan.id}>
-            <td><time dateTime={plan.dueDate}>{formatDueRange(plan.dueDate, plan.dueDateEnd)}</time>
-              {dueStatusBadge(plan.dueDate, plan.dueDateEnd)}
-            </td>
-            <th scope="row">{plan.title}</th><td className="number">{money}</td>
-            <td><div className="planned-actions"><CashPlanControl {...planProps} plan={plan} /><RecordCashPlan plan={plan} decimals={decimals} symbol={symbol} today={today} money={money} linkableTransactions={linkableTransactions} /></div></td>
-          </tr>;
-        })}</tbody>
-      </table></div> : <EmptyState title={t.forecast.emptyPlanned} />}
+
+    <section className="panel forecast-section">
+      <header className="panel-header">
+        <div>
+          <h2>{t.forecast.recurringTitle}</h2>
+          <p>{t.forecast.currentCycleBills}</p>
+        </div>
+        <div className="header-actions"><RecurringCashControl {...planProps} /></div>
+      </header>
+      {currentOccurrences.length ? (
+        <div className="table-scroll">
+          <table className="forecast-table planned-table">
+            <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
+            <tbody>{currentOccurrences.map(renderOccurrenceRow)}</tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyState title={recurring.schedules.length ? t.forecast.noCurrentRecurring : t.forecast.emptyRecurring} />
+      )}
+      {laterRecurringCount > 0 && (
+        <details className="forecast-later">
+          <summary>{t.forecast.nextCycleAndPaused} ({laterRecurringCount})</summary>
+          <div className="table-scroll">
+            <table className="forecast-table planned-table">
+              <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
+              <tbody>
+                {laterOccurrences.map(renderOccurrenceRow)}
+                {unscheduledSchedules.map((schedule) => (
+                  <tr key={schedule.id}>
+                    <td>
+                      <div className="planned-date">
+                        <span className="pill status uncleared">
+                          {schedule.active ? t.forecast.noUpcoming : t.forecast.pausedStatus}
+                        </span>
+                      </div>
+                    </td>
+                    <th scope="row">
+                      <div>{schedule.title}</div>
+                      <small className="ledger-note">
+                        {intervalLabel(schedule.interval)}
+                        {businessRuleLabel(schedule.businessDayRule)}
+                        {schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}
+                      </small>
+                    </th>
+                    <td className="number">{formatMoney(schedule.amount, symbol, decimals)}</td>
+                    <td><div className="planned-actions"><RecurringCashControl {...planProps} schedule={schedule} /></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </section>
+
+    <section className="panel forecast-section">
+      <header className="panel-header">
+        <div>
+          <h2>{t.forecast.plannedTitle}</h2>
+          <p>{locale === "id" ? "Catat ke transaksi saat pembayaran terjadi." : "Record each item in the ledger when it happens."}</p>
+        </div>
+        <div className="header-actions"><CashPlanControl {...planProps} /></div>
+      </header>
+      {currentPlans.length ? (
+        <div className="table-scroll">
+          <table className="forecast-table planned-table">
+            <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
+            <tbody>{currentPlans.map(renderPlanRow)}</tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyState title={plans.length ? t.forecast.noCurrentPlanned : t.forecast.emptyPlanned} />
+      )}
+      {laterPlans.length > 0 && (
+        <details className="forecast-later">
+          <summary>{t.forecast.laterCyclePlans} ({laterPlans.length})</summary>
+          <div className="table-scroll">
+            <table className="forecast-table planned-table">
+              <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
+              <tbody>{laterPlans.map(renderPlanRow)}</tbody>
+            </table>
+          </div>
+        </details>
+      )}
     </section>
   </>;
 }
