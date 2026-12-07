@@ -16,7 +16,7 @@ const comparisonRanges: CycleAlignment[] = ["ending", "centered", "starting"];
 
 export async function generateMetadata() {
   const locale = await getServerLocale();
-  return { title: getMessages(locale).nav.budget };
+  return { title: `Saku · ${getMessages(locale).nav.brandSubtitle}` };
 }
 
 export default async function BudgetPage({ searchParams }: { searchParams: Promise<{ cycle?: string; view?: string; cycles?: string; range?: string }> }) {
