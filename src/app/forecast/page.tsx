@@ -69,19 +69,42 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
     <CashForecast key={account.id} {...{ today, cycle, balance, clearedBalance, events, symbol, decimals }} />
     {recurring.schedules.length > 0 && <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.recurringTitle}</h2>
       <p>{t.forecast.upcomingOccurrences}</p></div></header>
-      <ul className="settings-list">{recurring.schedules.map((schedule) => <li key={schedule.id}>
-        <span>{schedule.title} · {intervalLabel(schedule.interval)}{businessRuleLabel(schedule.businessDayRule)}{schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}{!schedule.active && ` · ${t.forecast.pausedStatus}`}</span>
-        <RecurringCashControl {...planProps} schedule={schedule} />
-      </li>)}</ul>
-      {recurring.occurrences.length ? <div className="table-scroll"><table className="forecast-table">
+      <div className="table-scroll"><table className="forecast-table planned-table">
         <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
-        <tbody>{recurring.occurrences.map((item) => <tr key={`${item.scheduleId}:${item.dueDate}`}>
-          <td><time dateTime={item.dueDate}>{formatDueRange(item.dueDate, item.dueDateEnd)}</time>
-            {dueStatusBadge(item.dueDate, item.dueDateEnd)}</td>
-          <th scope="row">{item.title}</th><td className="number">{formatMoney(item.amount, symbol, decimals)}</td>
-          <td><ResolveRecurringCash occurrence={item} decimals={decimals} symbol={symbol} today={today} linkableTransactions={linkableTransactions} /></td>
-        </tr>)}</tbody>
-      </table></div> : <EmptyState title={t.forecast.emptyRecurring} />}
+        <tbody>
+          {recurring.occurrences.map((item) => {
+            const schedule = recurring.schedules.find(({ id }) => id === item.scheduleId);
+            return <tr key={`${item.scheduleId}:${item.dueDate}`}>
+              <td><time dateTime={item.dueDate}>{formatDueRange(item.dueDate, item.dueDateEnd)}</time>
+                {dueStatusBadge(item.dueDate, item.dueDateEnd)}</td>
+              <th scope="row">
+                <div>{item.title}</div>
+                {schedule && <small className="ledger-note">{intervalLabel(schedule.interval)}{businessRuleLabel(schedule.businessDayRule)}{schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}</small>}
+              </th>
+              <td className="number">{formatMoney(item.amount, symbol, decimals)}</td>
+              <td><div className="planned-actions">
+                {schedule && <RecurringCashControl {...planProps} schedule={schedule} />}
+                <ResolveRecurringCash occurrence={item} decimals={decimals} symbol={symbol} today={today} linkableTransactions={linkableTransactions} />
+              </div></td>
+            </tr>;
+          })}
+          {recurring.schedules
+            .filter((schedule) => !recurring.occurrences.some((item) => item.scheduleId === schedule.id))
+            .map((schedule) => <tr key={schedule.id}>
+              <td>
+                <span className="pill status uncleared">
+                  {schedule.active ? t.forecast.noUpcoming : t.forecast.pausedStatus}
+                </span>
+              </td>
+              <th scope="row">
+                <div>{schedule.title}</div>
+                <small className="ledger-note">{intervalLabel(schedule.interval)}{businessRuleLabel(schedule.businessDayRule)}{schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}</small>
+              </th>
+              <td className="number">{formatMoney(schedule.amount, symbol, decimals)}</td>
+              <td><div className="planned-actions"><RecurringCashControl {...planProps} schedule={schedule} /></div></td>
+            </tr>)}
+        </tbody>
+      </table></div>
     </section>}
     <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.plannedTitle}</h2>
       <p>{locale === "id" ? "Catat ke transaksi saat pembayaran terjadi." : "Record each item in the ledger when it happens."}</p></div></header>

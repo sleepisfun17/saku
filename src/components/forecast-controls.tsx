@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { plannedCashEntries, recurringCashEntries } from "@/db/schema";
+import { shiftDate } from "@/domain/cycleEngine";
 import { formatMoney } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
+import { dayLabel } from "./page";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 
@@ -38,10 +40,22 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
   categories: Category[];
   recurring?: { interval?: Schedule["interval"]; endDate?: string | null; windowDays?: number; businessDayRule?: Schedule["businessDayRule"] };
 }) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [kind, setKind] = useState(plan && plan.amount > 0 ? "income" : "payment");
   const [interval, setInterval] = useState<string>(recurring?.interval ?? "monthly");
+  const [startDate, setStartDate] = useState(plan?.dueDate ?? today);
+  const [windowDays, setWindowDays] = useState(String(recurring?.windowDays ?? 0));
   const repeatLabels = { weekly: t.forecast.weekly, monthly: t.forecast.monthly, payday: t.forecast.payday } as const;
+
+  const parsedWindowDays = Number(windowDays);
+  const windowPreviewText =
+    recurring &&
+    Number.isInteger(parsedWindowDays) &&
+    parsedWindowDays > 0 &&
+    parsedWindowDays <= 28 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(startDate)
+      ? `${t.forecast.windowPreview}: ${dayLabel(startDate, false, locale)} – ${dayLabel(shiftDate(startDate, parsedWindowDays), false, locale)}`
+      : t.forecast.windowDaysHint;
 
   return (
     <>
@@ -64,7 +78,13 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
           />
         </Field>
         <Field label={recurring ? t.forecast.startDateLabel : t.forecast.dueDateLabel}>
-          <input name={recurring ? "startDate" : "dueDate"} type="date" defaultValue={plan?.dueDate ?? today} required />
+          <input
+            name={recurring ? "startDate" : "dueDate"}
+            type="date"
+            value={startDate}
+            onChange={(event) => setStartDate(event.target.value)}
+            required
+          />
         </Field>
         {!recurring && (
           <Field label={t.forecast.dueDateEndLabel} hint={t.forecast.dueDateEndHint}>
@@ -118,10 +138,17 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
                 />
               </Field>
             )}
-            <Field label={t.forecast.windowDaysLabel} hint={t.forecast.windowDaysHint}>
-              <input name="windowDays" type="number" min={0} max={28} defaultValue={recurring.windowDays ?? 0} />
+            <Field label={t.forecast.windowDaysLabel} hint={windowPreviewText}>
+              <input
+                name="windowDays"
+                type="number"
+                min={0}
+                max={28}
+                value={windowDays}
+                onChange={(event) => setWindowDays(event.target.value)}
+              />
             </Field>
-            <Field label={t.forecast.endDateLabel} hint={t.common.optional}>
+            <Field label={t.forecast.stopRepeatingLabel} hint={t.forecast.stopRepeatingHint}>
               <input name="endDate" type="date" defaultValue={recurring.endDate ?? ""} />
             </Field>
           </>

@@ -626,6 +626,8 @@ export function Ledger({
   const isMobile = useIsMobile();
   const [accountId, setAccountId] = useState(initialAccount ?? "");
   const [status, setStatus] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [payeeFilter, setPayeeFilter] = useState("");
   const [filter, setFilter] = useState("");
   const [sorting, setSorting] = useState<SortingState>([{ id: "date", desc: true }]);
   const [editing, setEditing] = useState<string | null>(null);
@@ -674,7 +676,75 @@ export function Ledger({
       });
   }, [data, accountId, t]);
 
-  const rows = useMemo(() => (status ? accountRows.filter((row) => row.status === status) : accountRows), [accountRows, status]);
+  const splitChildrenByParent = useMemo(() => {
+    const map = new Map<string, Entry[]>();
+    for (const entry of data.entries) {
+      if (!entry.parentTransactionId) continue;
+      const list = map.get(entry.parentTransactionId) ?? [];
+      list.push(entry);
+      map.set(entry.parentTransactionId, list);
+    }
+    return map;
+  }, [data.entries]);
+
+  const categoryFilterGroups = useMemo(() => {
+    const byGroup = new Map<string, { value: string; label: string }[]>();
+    for (const cat of data.categories) {
+      if (cat.hidden) continue;
+      const list = byGroup.get(cat.groupId) ?? [];
+      list.push({ value: cat.id, label: cat.name });
+      byGroup.set(cat.groupId, list);
+    }
+    return data.categoryGroups
+      .filter((g) => !g.hidden && byGroup.has(g.id))
+      .map((g) => ({ label: g.name, options: byGroup.get(g.id)! }));
+  }, [data.categories, data.categoryGroups]);
+
+  const payeeFilterOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: { value: string; label: string }[] = [
+      { value: "", label: t.ledger.allPayees },
+      { value: "__transfers__", label: t.ledger.transfersGroup },
+    ];
+    for (const payee of data.payees) {
+      if (payee.transferAccountId) continue;
+      const label = payee.name.trim();
+      if (!label) continue;
+      const key = label.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push({ value: key, label });
+    }
+    return options;
+  }, [data.payees, t]);
+
+  const rows = useMemo(() => {
+    return accountRows.filter((row) => {
+      if (status && row.status !== status) return false;
+      if (categoryFilter) {
+        if (categoryFilter === "__uncategorized__") {
+          if (row.isSplitParent || row.categoryId) return false;
+        } else if (categoryFilter === "__split__") {
+          if (!row.isSplitParent) return false;
+        } else {
+          const children = row.isSplitParent ? splitChildrenByParent.get(row.id) ?? [] : [];
+          if (row.categoryId !== categoryFilter && !children.some((c) => c.categoryId === categoryFilter)) {
+            return false;
+          }
+        }
+      }
+      if (payeeFilter) {
+        if (payeeFilter === "__transfers__") {
+          if (row.kind !== "transfer") return false;
+        } else if (row.payeeName.trim().toLowerCase() !== payeeFilter) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [accountRows, status, categoryFilter, payeeFilter, splitChildrenByParent]);
+
+  const hasActiveFilters = Boolean(filter || status || categoryFilter || payeeFilter || accountId !== (initialAccount ?? ""));
   const running = useMemo(() => (selected ? runningLedgerBalance(accountRows, today) : null), [accountRows, today, selected]);
   const lastReconciled = selected ? reconciledDates[selected.id] : null;
 
@@ -955,6 +1025,29 @@ export function Ledger({
           }}
         />
         <CustomSelect
+          ariaLabel={t.ledger.filterByPayee}
+          value={payeeFilter}
+          options={payeeFilterOptions}
+          onChange={(next) => {
+            setPayeeFilter(next);
+            setPage(0);
+          }}
+        />
+        <CustomSelect
+          ariaLabel={t.ledger.filterByCategory}
+          value={categoryFilter}
+          options={[
+            { value: "", label: t.ledger.allCategories },
+            { value: "__uncategorized__", label: t.common.uncategorized },
+            { value: "__split__", label: t.ledger.splitBadge },
+          ]}
+          groups={categoryFilterGroups}
+          onChange={(next) => {
+            setCategoryFilter(next);
+            setPage(0);
+          }}
+        />
+        <CustomSelect
           ariaLabel={t.ledger.filterByStatus}
           value={status}
           options={[
@@ -966,6 +1059,22 @@ export function Ledger({
             setPage(0);
           }}
         />
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className="button subtle"
+            onClick={() => {
+              setFilter("");
+              setStatus("");
+              setCategoryFilter("");
+              setPayeeFilter("");
+              setAccountId(initialAccount ?? "");
+              setPage(0);
+            }}
+          >
+            <X size={15} /> {t.ledger.clearFilters}
+          </button>
+        )}
       </div>
 
       {!renderedRows.length && editing !== "new" ? (
@@ -980,15 +1089,18 @@ export function Ledger({
                     <th
                       key={header.id}
                       scope="col"
-                      className={
+                      className={[
+                        `ledger-col-${header.id}`,
                         header.id === "payment"
                           ? "ledger-payment"
                           : header.id === "deposit"
                             ? "ledger-deposit"
                             : header.id === "running-balance"
                               ? "ledger-running-balance"
-                              : undefined
-                      }
+                              : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
                       aria-sort={
                         header.column.getIsSorted() === "asc"
                           ? "ascending"
