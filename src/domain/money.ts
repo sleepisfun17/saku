@@ -1,6 +1,8 @@
+import { userError } from "../i18n/errors";
+
 export function minorUnits(value: number | bigint): number {
   const amount = Number(value);
-  if (!Number.isSafeInteger(amount)) throw new RangeError("Money must be a safe integer in minor units.");
+  if (!Number.isSafeInteger(amount)) throw userError("errors.money.safeInteger");
   return amount === 0 ? 0 : amount;
 }
 
@@ -13,14 +15,14 @@ export function sumMoney(values: Iterable<number>): number {
 export function parseMoney(text: string, decimals: number): number {
   const parts = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text.trim());
   if (!parts || (parts[3]?.length ?? 0) > decimals) {
-    throw new RangeError(`Enter an amount with up to ${decimals} decimal places.`);
+    throw userError("errors.money.decimals", { decimals });
   }
   const digits = parts[2] + (parts[3] ?? "").padEnd(decimals, "0");
   return minorUnits(BigInt(parts[1] === "-" ? `-${digits}` : digits));
 }
 
 function roundDiv(numerator: bigint, denominator: bigint): bigint {
-  if (denominator === 0n) throw new RangeError("Cannot divide by zero.");
+  if (denominator === 0n) throw userError("errors.money.divideZero");
   const sign = (numerator < 0n) !== (denominator < 0n) ? -1n : 1n;
   const absNum = numerator < 0n ? -numerator : numerator;
   const absDen = denominator < 0n ? -denominator : denominator;
@@ -38,7 +40,7 @@ type Token =
 
 function tokenizeMoneyExpression(text: string, decimals: number): Token[] {
   const cleaned = text.replace(/[\s,]+/g, "");
-  if (!cleaned) throw new RangeError(`Enter an amount with up to ${decimals} decimal places.`);
+  if (!cleaned) throw userError("errors.money.decimals", { decimals });
   const tokens: Token[] = [];
   let index = 0;
 
@@ -66,7 +68,7 @@ function tokenizeMoneyExpression(text: string, decimals: number): Token[] {
         const c = cleaned[end]!;
         if (c === ".") {
           dots += 1;
-          if (dots > 1) throw new RangeError(`Enter a valid amount expression.`);
+          if (dots > 1) throw userError("errors.money.invalidExpression");
           end += 1;
         } else if (c >= "0" && c <= "9") {
           end += 1;
@@ -76,16 +78,16 @@ function tokenizeMoneyExpression(text: string, decimals: number): Token[] {
       }
       const raw = cleaned.slice(index, end);
       const [whole = "", frac = ""] = raw.split(".");
-      if (!whole && !frac) throw new RangeError(`Enter a valid amount expression.`);
+      if (!whole && !frac) throw userError("errors.money.invalidExpression");
       if (frac.length > decimals) {
-        throw new RangeError(`Enter an amount with up to ${decimals} decimal places.`);
+        throw userError("errors.money.decimals", { decimals });
       }
       const digits = (whole || "0") + frac.padEnd(decimals, "0");
       tokens.push({ kind: "num", value: BigInt(digits) });
       index = end;
       continue;
     }
-    throw new RangeError(`Enter a valid amount expression.`);
+    throw userError("errors.money.invalidExpression");
   }
   return tokens;
 }
@@ -144,19 +146,19 @@ export function parseMoneyExpression(text: string, decimals: number): number {
 
   function parsePrimary(): bigint {
     const next = consume();
-    if (!next) throw new RangeError("Enter a valid amount expression.");
+    if (!next) throw userError("errors.money.invalidExpression");
     if (next.kind === "num") return next.value;
     if (next.kind === "lparen") {
       const value = parseExpression();
       const closing = consume();
-      if (closing?.kind !== "rparen") throw new RangeError("Close all parentheses in the amount.");
+      if (closing?.kind !== "rparen") throw userError("errors.money.closeParens");
       return value;
     }
-    throw new RangeError("Enter a valid amount expression.");
+    throw userError("errors.money.invalidExpression");
   }
 
   const result = parseExpression();
-  if (pos < tokens.length) throw new RangeError("Enter a valid amount expression.");
+  if (pos < tokens.length) throw userError("errors.money.invalidExpression");
   return minorUnits(result);
 }
 

@@ -4,6 +4,7 @@ import { cycleForDate, shiftMonth } from "../domain/cycleEngine";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { assertReconciliationsUnaffected } from "./reconciliation";
 import { accounts, actualAllocationReferences, actualAllocations, categories, categoryGroups, categoryRules, payCycles, payees, transactions } from "./schema";
+import { userError } from "../i18n/errors";
 
 function inventory({ db }: BudgetDatabase) {
   const envelopeAllocations = db.select({ externalId: actualAllocations.externalId, sourceCarryover: actualAllocations.sourceCarryover })
@@ -86,12 +87,12 @@ export function commitActualImport(database: BudgetDatabase, input: Buffer, prev
   const { db, sqlite } = database;
   const { currencyDecimals } = readSettings(database);
   if (previewDecimals !== undefined && previewDecimals !== currencyDecimals) {
-    throw new RangeError("Currency precision changed. Preview the backup again before importing.");
+    throw userError("errors.import.precisionChanged");
   }
   const backup = parseActualZip(input, currencyDecimals);
   return sqlite.transaction(() => {
     const settings = readSettings(database);
-    if (settings.currencyDecimals !== currencyDecimals) throw new RangeError("Currency precision changed. Preview the backup again before importing.");
+    if (settings.currencyDecimals !== currencyDecimals) throw userError("errors.import.precisionChanged");
     const existing = inventory(database);
     const importedAccounts = importedIds(existing.accounts);
     const importedGroups = importedIds(existing.categoryGroups);

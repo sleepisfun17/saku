@@ -5,18 +5,20 @@ import { CalendarClock, CheckCheck, CircleAlert, ShieldCheck, Wallet } from "luc
 import { projectCashBalance, type ForecastEvent } from "@/domain/cashForecast";
 import type { PayCycle } from "@/domain/cycleEngine";
 import { formatMoney, parseMoney, sumMoney } from "@/domain/money";
+import type { Locale } from "@/i18n";
 import { useLocale } from "@/i18n/client";
+import { localizeError } from "@/i18n/errors";
 import { Field } from "./forms";
 import { dayLabel, EmptyState } from "./page";
 
-function readAmount(input: string, decimals: number, minimum?: number) {
+function readAmount(input: string, decimals: number, locale: Locale, minimum?: number) {
   if (!input.trim()) return { value: null, error: "" };
   try {
     const value = parseMoney(input, decimals);
     if (minimum !== undefined && value < minimum) return { value: null, error: "Enter an amount of zero or more." };
     return { value, error: "" };
   } catch (error) {
-    return { value: null, error: error instanceof Error ? error.message : "Enter a valid amount." };
+    return { value: null, error: error instanceof Error ? localizeError(error, locale) : "Enter a valid amount." };
   }
 }
 
@@ -27,8 +29,8 @@ export function CashForecast({ today, cycle, balance, clearedBalance, events, sy
   const [spending, setSpending] = useState("");
   const [bank, setBank] = useState("");
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
-  const bankInput = readAmount(bank, decimals);
-  const spendingInput = readAmount(spending, decimals, 0);
+  const bankInput = readAmount(bank, decimals, locale);
+  const spendingInput = readAmount(spending, decimals, locale, 0);
   const basis = { today, cycle, balance, events };
   const base = projectCashBalance(basis);
   let forecast = base;

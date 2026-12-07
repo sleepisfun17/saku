@@ -6,6 +6,9 @@ import { commitActualImport, previewActualImport } from "@/db/actualImport";
 import { maxActualZipBytes } from "@/domain/actualImporter";
 
 import { uploadError, uploadForm } from "../upload";
+import { userError } from "@/i18n/errors";
+import { getMessages } from "@/i18n";
+import { getServerLocale } from "@/i18n/server";
 
 export const runtime = "nodejs";
 
@@ -13,24 +16,26 @@ export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");
   if (origin && (!host || !["http", "https"].some((protocol) => origin === `${protocol}://${host}`))) {
-    return NextResponse.json({ error: "Open the import form on this Saku instance." }, { status: 403 });
+    return NextResponse.json({ error: getMessages(await getServerLocale()).errors.upload.wrongOriginImport }, { status: 403 });
   }
   try {
     const form = await uploadForm(request, maxActualZipBytes + 65536, ["backup","operation","digest","decimals"]);
     const file = form.get("backup");
-    if (!(file instanceof File) || !file.size || file.size > maxActualZipBytes) throw new RangeError("Choose an Actual Budget ZIP smaller than 100 MB.");
+    if (!(file instanceof File) || !file.size || file.size > maxActualZipBytes) throw userError("errors.import.chooseZip");
     const bytes = Buffer.from(await file.arrayBuffer());
     const digest = createHash("sha256").update(bytes).digest("hex");
     if (form.get("operation") === "preview") return NextResponse.json({ ...previewActualImport(budgetDatabase(), bytes), digest });
     if (form.get("operation") === "commit" && form.get("digest") === digest) {
       const decimals = form.get("decimals");
-      if (typeof decimals !== "string" || !/^[012]$/.test(decimals)) throw new RangeError("Preview the backup before importing.");
+      if (typeof decimals !== "string" || !/^[012]$/.test(decimals)) throw userError("errors.import.previewBackup");
       const result = commitActualImport(budgetDatabase(), bytes, Number(decimals));
       revalidatePath("/", "layout");
       return NextResponse.json(result);
     }
-    throw new RangeError("Preview the selected backup before importing.");
+    throw userError("errors.import.previewSelectedBackup");
   } catch (error) {
-    return uploadError(error, "Actual import", "Choose a ZIP smaller than 100 MB.", "The Actual backup could not be read or imported.");
+    const locale = await getServerLocale();
+    const { errors } = getMessages(locale);
+    return uploadError(error, "Actual import", errors.import.zipTooLargeShort, errors.import.failed, 400, locale);
   }
 }

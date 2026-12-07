@@ -8,6 +8,7 @@ import { accountPickerGroups } from "./accountSidebar";
 import { saveLedgerEntry } from "./ledger";
 import { scheduledOccurrences } from "./recurrence";
 import { accounts, categories, payCycles, payees, plannedCashEntries, recurringCashResolutions, transactions } from "./schema";
+import { userError } from "../i18n/errors";
 
 export function accountForecast(database: BudgetDatabase, accountId?: string, date?: string) {
   const { db, sqlite } = database;
@@ -76,20 +77,20 @@ export function saveCashPlan({ db, sqlite }: BudgetDatabase, input: {
   id?: string; accountId: string; title: string; dueDate: string; dueDateEnd?: string | null; amount: number; categoryId: string | null;
 }) {
   const title = input.title.trim();
-  if (!title || title.length > 100) throw new RangeError("Enter a name up to 100 characters.");
+  if (!title || title.length > 100) throw userError("errors.forecast.nameLength");
   const dueDate = assertDate(input.dueDate);
   const dueDateEnd = input.dueDateEnd ? assertDate(input.dueDateEnd) : null;
-  if (dueDateEnd && dueDateEnd < dueDate) throw new RangeError("Choose a latest date on or after the earliest date.");
+  if (dueDateEnd && dueDateEnd < dueDate) throw userError("errors.forecast.latestDate");
   const amount = minorUnits(input.amount);
-  if (!amount) throw new RangeError("Enter an amount greater than zero.");
+  if (!amount) throw userError("errors.money.positive");
   return sqlite.transaction(() => {
     const account = db.select().from(accounts).where(eq(accounts.id, input.accountId)).get();
-    if (!account || account.closed) throw new RangeError("Choose an open account.");
+    if (!account || account.closed) throw userError("errors.account.chooseOpen");
     const values = { accountId: account.id, title, dueDate, dueDateEnd, amount, categoryId: input.categoryId };
     if (input.id) {
       const result = db.update(plannedCashEntries).set(values)
         .where(and(eq(plannedCashEntries.id, input.id), isNull(plannedCashEntries.transactionId))).run();
-      if (!result.changes) throw new RangeError("The plan is no longer available to edit.");
+      if (!result.changes) throw userError("errors.forecast.planNoEdit");
       return input.id;
     }
     const id = randomUUID();
@@ -100,7 +101,7 @@ export function saveCashPlan({ db, sqlite }: BudgetDatabase, input: {
 
 export function removeCashPlan({ db }: BudgetDatabase, id: string) {
   const result = db.delete(plannedCashEntries).where(and(eq(plannedCashEntries.id, id), isNull(plannedCashEntries.transactionId))).run();
-  if (!result.changes) throw new RangeError("The plan is no longer available to remove.");
+  if (!result.changes) throw userError("errors.forecast.planNoRemove");
 }
 
 export function recordCashPlan(
@@ -113,25 +114,25 @@ export function recordCashPlan(
   const { db, sqlite } = database;
   return sqlite.transaction(() => {
     const plan = db.select().from(plannedCashEntries).where(eq(plannedCashEntries.id, id)).get();
-    if (!plan) throw new RangeError("That planned item could not be found.");
+    if (!plan) throw userError("errors.forecast.plannedNotFound");
     if (plan.transactionId) return plan.transactionId;
     if (existingTransactionId) {
       const existing = db.select().from(transactions).where(eq(transactions.id, existingTransactionId)).get();
       if (!existing || existing.accountId !== plan.accountId || existing.parentTransactionId) {
-        throw new RangeError("Choose a transaction from this account.");
+        throw userError("errors.forecast.chooseAccountTransaction");
       }
       const alreadyLinked = db.select({ id: plannedCashEntries.id }).from(plannedCashEntries)
         .where(eq(plannedCashEntries.transactionId, existingTransactionId)).get()
         ?? db.select({ id: recurringCashResolutions.transactionId }).from(recurringCashResolutions)
           .where(eq(recurringCashResolutions.transactionId, existingTransactionId)).get();
-      if (alreadyLinked) throw new RangeError("This transaction is already linked to another scheduled item.");
+      if (alreadyLinked) throw userError("errors.forecast.alreadyLinked");
       db.update(plannedCashEntries).set({ transactionId: existingTransactionId }).where(eq(plannedCashEntries.id, id)).run();
       return existingTransactionId;
     }
     let amount = plan.amount;
     if (actualMagnitude !== undefined) {
       const magnitude = minorUnits(actualMagnitude);
-      if (magnitude <= 0) throw new RangeError("Enter an amount greater than zero.");
+      if (magnitude <= 0) throw userError("errors.money.positive");
       amount = plan.amount < 0 ? -magnitude : magnitude;
     }
     const transactionId = saveLedgerEntry(database, { accountId: plan.accountId, date, amount,

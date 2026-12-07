@@ -9,6 +9,7 @@ import {
   recurringCashResolutions, statementMatches, transactionStatuses, transactions,
   utangPayments, utangRecords,
 } from "./schema";
+import { userError } from "../i18n/errors";
 
 type Status = (typeof transactionStatuses)[number];
 type Split = { amount: number; categoryId: string | null; notes: string };
@@ -22,7 +23,7 @@ function assertLedgerChangeAllowed(database: BudgetDatabase, previous: (Accounti
   const identityChanged = !previous || previous.accountId !== next.accountId || previous.date !== next.date || previous.amount !== next.amount;
   if (previous && identityChanged && database.db.select({ id: statementMatches.transactionId }).from(statementMatches)
     .where(eq(statementMatches.transactionId, previous.id)).get()) {
-    throw new RangeError("This transaction is matched to a bank statement. You can edit its notes or category.");
+    throw userError("errors.ledger.matchedEdit");
   }
   if (identityChanged || previous?.status !== next.status) {
     assertReconciliationsUnaffected(database, previous ? [previous, next] : [next]);
@@ -57,23 +58,23 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
   const { db, sqlite } = database;
   assertDate(input.date);
   minorUnits(input.amount);
-  if (!transactionStatuses.includes(input.status)) throw new RangeError("Choose a transaction status.");
+  if (!transactionStatuses.includes(input.status)) throw userError("errors.ledger.chooseStatus");
   return sqlite.transaction(() => {
     const previous = input.id ? db.select().from(transactions).where(eq(transactions.id, input.id)).get() : undefined;
-    if (input.id && !previous) throw new RangeError("The transaction was not found.");
-    if (previous?.kind === "utang" || previous?.parentTransactionId) throw new RangeError("Open the parent entry or loan to edit it.");
+    if (input.id && !previous) throw userError("errors.ledger.notFound");
+    if (previous?.kind === "utang" || previous?.parentTransactionId) throw userError("errors.ledger.openParent");
     const accountList = db.select().from(accounts).all();
     const account = accountList.find(({ id }) => id === input.accountId);
     const counterpart = previous?.transferTransactionId ? db.select().from(transactions).where(eq(transactions.id, previous.transferTransactionId)).get() : undefined;
     const target = accountList.find(({ id }) => id === input.transferAccountId);
     const children = previous?.isSplitParent ? db.select().from(transactions).where(eq(transactions.parentTransactionId, previous.id)).all() : [];
-    if (!account || (account.closed && account.id !== previous?.accountId)) throw new RangeError("Choose an open account.");
+    if (!account || (account.closed && account.id !== previous?.accountId)) throw userError("errors.account.chooseOpen");
     if (input.transferAccountId && (!target || target.id === account.id || (target.closed && target.id !== counterpart?.accountId))) {
-      throw new RangeError("Choose a different open destination account.");
+      throw userError("errors.ledger.differentDestination");
     }
-    if (input.transferAccountId && input.splits?.length) throw new RangeError("Choose transfers or split categories for this entry.");
+    if (input.transferAccountId && input.splits?.length) throw userError("errors.ledger.transferOrSplit");
     if (previous?.kind === "opening_balance" && (target || input.splits?.length)) {
-      throw new RangeError("An opening balance must stay a single account entry.");
+      throw userError("errors.ledger.openingSingle");
     }
     assertLedgerChangeAllowed(database, previous, input);
     ensureCycleDates(database, input.date);
@@ -83,15 +84,15 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
     // Imported splits that contain transfers retain the original link structure.
     if (children.some(({ kind }) => kind === "transfer") || counterpart?.parentTransactionId) {
       if (input.amount !== previous?.amount || input.accountId !== previous.accountId || input.date !== previous.date) {
-        throw new RangeError("You can edit the notes and clearance of an imported split transfer.");
+        throw userError("errors.ledger.importedSplitEdit");
       }
       db.update(transactions).set({ notes: input.notes, status: input.status }).where(eq(transactions.id, id)).run();
       return id;
     }
 
-    if (previous?.kind === "transfer" && !target) throw new RangeError("Choose the destination account to edit this transfer.");
+    if (previous?.kind === "transfer" && !target) throw userError("errors.ledger.chooseDestination");
     if (target) {
-      if (!input.amount) throw new RangeError("Enter a nonzero transfer amount.");
+      if (!input.amount) throw userError("errors.ledger.transferNonzero");
       const linkedId = counterpart?.id ?? randomUUID();
       const originalBudgetSide = accountList.find(({ id }) => id === previous?.accountId)?.onBudget ? previous : counterpart;
       const categoryId = input.categoryId === undefined ? originalBudgetSide?.categoryId ?? null : input.categoryId;
@@ -112,7 +113,7 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
 
     const splits = input.splits ?? [];
     if (splits.length === 1 || (splits.length > 0 && sumMoney(splits.map(({ amount }) => amount)) !== input.amount)) {
-      throw new RangeError("Enter at least two splits whose amounts add up to the transaction total.");
+      throw userError("errors.ledger.splitsTotal");
     }
     const payeeId = regularPayee(database, input.payeeName);
     const rule = payeeId && db.select().from(payeeRules).where(eq(payeeRules.payeeId, payeeId)).get();
@@ -143,9 +144,9 @@ export function toggleLedgerStatus(database: BudgetDatabase, id: string): "uncle
   const { db, sqlite } = database;
   return sqlite.transaction(() => {
     const row = db.select().from(transactions).where(eq(transactions.id, id)).get();
-    if (!row) throw new RangeError("The transaction was not found.");
-    if (row.parentTransactionId) throw new RangeError("Toggle the parent split transaction instead.");
-    if (row.status === "reconciled") throw new RangeError("Reconciled transactions cannot be toggled.");
+    if (!row) throw userError("errors.ledger.notFound");
+    if (row.parentTransactionId) throw userError("errors.ledger.toggleParent");
+    if (row.status === "reconciled") throw userError("errors.ledger.reconciledToggle");
     const nextStatus = row.status === "cleared" ? "uncleared" : "cleared";
     assertReconciliationsUnaffected(database, [row, { ...row, status: nextStatus }]);
     db.update(transactions).set({ status: nextStatus })
@@ -158,27 +159,27 @@ export function deleteLedgerEntry(database: BudgetDatabase, id: string) {
   const { db, sqlite } = database;
   sqlite.transaction(() => {
     const row = db.select().from(transactions).where(eq(transactions.id, id)).get();
-    if (!row) throw new RangeError("The transaction was not found.");
-    if (row.parentTransactionId) throw new RangeError("Delete the parent split transaction instead.");
-    if (row.kind === "utang") throw new RangeError("Manage loan transactions on the Utang page.");
+    if (!row) throw userError("errors.ledger.notFound");
+    if (row.parentTransactionId) throw userError("errors.ledger.deleteParent");
+    if (row.kind === "utang") throw userError("errors.ledger.manageUtang");
     const utangLink = db.select({ id: utangRecords.id }).from(utangRecords).where(eq(utangRecords.transactionId, row.id)).get()
       ?? db.select({ id: utangPayments.id }).from(utangPayments).where(eq(utangPayments.transactionId, row.id)).get();
-    if (utangLink) throw new RangeError("Manage loan transactions on the Utang page.");
+    if (utangLink) throw userError("errors.ledger.manageUtang");
 
     const children = row.isSplitParent ? db.select().from(transactions).where(eq(transactions.parentTransactionId, row.id)).all() : [];
     const counterpart = row.transferTransactionId
       ? db.select().from(transactions).where(eq(transactions.id, row.transferTransactionId)).get()
       : undefined;
     if (children.some(({ kind }) => kind === "transfer") || counterpart?.parentTransactionId) {
-      throw new RangeError("Imported split transfers cannot be deleted here.");
+      throw userError("errors.ledger.importedSplitDelete");
     }
     if (row.status === "reconciled" || counterpart?.status === "reconciled") {
-      throw new RangeError("Reconciled transactions cannot be deleted.");
+      throw userError("errors.ledger.reconciledDelete");
     }
 
     const idsToDelete = [row.id, ...children.map((child) => child.id), ...(counterpart ? [counterpart.id] : [])];
     if (db.select({ id: statementMatches.transactionId }).from(statementMatches).where(inArray(statementMatches.transactionId, idsToDelete)).get()) {
-      throw new RangeError("This transaction is matched to a bank statement and cannot be deleted.");
+      throw userError("errors.ledger.matchedDelete");
     }
     assertReconciliationsUnaffected(database, counterpart ? [row, counterpart] : [row]);
 

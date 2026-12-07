@@ -6,6 +6,7 @@ import { minorUnits } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { saveLedgerEntry } from "./ledger";
 import { accounts, plannedCashEntries, recurrenceIntervals, recurringCashEntries, recurringCashResolutions, transactions } from "./schema";
+import { userError } from "../i18n/errors";
 
 type Schedule = typeof recurringCashEntries.$inferSelect;
 
@@ -50,22 +51,22 @@ export function saveRecurringCash(
   const { id, windowDays = 0, businessDayRule = "exact", ...rest } = input;
   const fields = { ...rest, windowDays, businessDayRule };
   fields.title = fields.title.trim();
-  if (!fields.title || fields.title.length > 100) throw new RangeError("Enter a name up to 100 characters.");
-  if (!minorUnits(fields.amount)) throw new RangeError("Enter an amount greater than zero.");
+  if (!fields.title || fields.title.length > 100) throw userError("errors.forecast.nameLength");
+  if (!minorUnits(fields.amount)) throw userError("errors.money.positive");
   if (!Number.isInteger(fields.windowDays) || fields.windowDays < 0 || fields.windowDays > 28) {
-    throw new RangeError("Enter a due window between 0 and 28 days.");
+    throw userError("errors.forecast.dueWindow");
   }
-  if (!holidayRules.includes(fields.businessDayRule)) throw new RangeError("Choose a valid business-day rule.");
+  if (!holidayRules.includes(fields.businessDayRule)) throw userError("errors.forecast.businessDayRule");
   assertDate(fields.startDate);
-  if (fields.endDate && assertDate(fields.endDate) < fields.startDate) throw new RangeError("Choose an end date on or after the start date.");
-  if (!recurrenceIntervals.includes(fields.interval)) throw new RangeError("Choose a repeat interval.");
+  if (fields.endDate && assertDate(fields.endDate) < fields.startDate) throw userError("errors.forecast.endDate");
+  if (!recurrenceIntervals.includes(fields.interval)) throw userError("errors.forecast.repeatInterval");
   return sqlite.transaction(() => {
     if (!db.select().from(accounts).where(and(eq(accounts.id, fields.accountId), eq(accounts.closed, false))).get()) {
-      throw new RangeError("Choose an open account.");
+      throw userError("errors.account.chooseOpen");
     }
     if (id) {
       if (!db.update(recurringCashEntries).set(fields).where(and(eq(recurringCashEntries.id, id),
-        eq(recurringCashEntries.accountId, fields.accountId))).run().changes) throw new RangeError("That schedule could not be found.");
+        eq(recurringCashEntries.accountId, fields.accountId))).run().changes) throw userError("errors.forecast.scheduleNotFound");
       return id;
     }
     const scheduleId = randomUUID();
@@ -76,7 +77,7 @@ export function saveRecurringCash(
 
 export function toggleRecurringCash({ db }: BudgetDatabase, id: string, active: boolean) {
   if (!db.update(recurringCashEntries).set({ active }).where(eq(recurringCashEntries.id, id)).run().changes) {
-    throw new RangeError("That schedule could not be found.");
+    throw userError("errors.forecast.scheduleNotFound");
   }
 }
 
@@ -98,19 +99,19 @@ export function resolveRecurringCash(
     const settings = readSettings(database);
     const calendar = { holidays: settings.holidays, publicHolidays: settings.publicHolidays };
     if (!schedule?.active || !recurrenceDates(schedule, dueDate, paydaysThrough(database, schedule, dueDate), calendar).includes(dueDate)) {
-      throw new RangeError("This occurrence is no longer scheduled.");
+      throw userError("errors.forecast.occurrenceGone");
     }
 
     if (existingTransactionId) {
       const existing = db.select().from(transactions).where(eq(transactions.id, existingTransactionId)).get();
       if (!existing || existing.accountId !== schedule.accountId || existing.parentTransactionId) {
-        throw new RangeError("Choose a transaction from this account.");
+        throw userError("errors.forecast.chooseAccountTransaction");
       }
       const alreadyLinked = db.select({ id: recurringCashResolutions.transactionId }).from(recurringCashResolutions)
         .where(eq(recurringCashResolutions.transactionId, existingTransactionId)).get()
         ?? db.select({ id: plannedCashEntries.id }).from(plannedCashEntries)
           .where(eq(plannedCashEntries.transactionId, existingTransactionId)).get();
-      if (alreadyLinked) throw new RangeError("This transaction is already linked to another scheduled item.");
+      if (alreadyLinked) throw userError("errors.forecast.alreadyLinked");
       db.insert(recurringCashResolutions).values({ scheduleId, dueDate, transactionId: existingTransactionId }).run();
       return existingTransactionId;
     }
@@ -118,7 +119,7 @@ export function resolveRecurringCash(
     let resolvedAmount = schedule.amount;
     if (actualMagnitude !== undefined) {
       const magnitude = minorUnits(actualMagnitude);
-      if (magnitude <= 0) throw new RangeError("Enter an amount greater than zero.");
+      if (magnitude <= 0) throw userError("errors.money.positive");
       resolvedAmount = schedule.amount < 0 ? -magnitude : magnitude;
     }
     const transactionId = transactionDate === undefined ? null : saveLedgerEntry(database, {

@@ -4,6 +4,7 @@ import { assertDate } from "../domain/cycleEngine";
 import { openUtang, repayUtang, type UtangDirection } from "../domain/utangEngine";
 import { ensureCycleDates, type BudgetDatabase } from ".";
 import { accounts, contacts, transactions, utangAccountLinks, utangPayments, utangRecords } from "./schema";
+import { userError } from "../i18n/errors";
 
 type CashEntry = { accountId?: string; date: string; notes?: string };
 
@@ -11,9 +12,9 @@ function createCashEntry(database: BudgetDatabase, entry: CashEntry, amount: num
   if (!entry.accountId) return null;
   const { db } = database;
   const account = db.select().from(accounts).where(eq(accounts.id, entry.accountId)).get();
-  if (!account || account.closed) throw new RangeError("Choose an open account.");
+  if (!account || account.closed) throw userError("errors.account.chooseOpen");
   if (db.select().from(utangAccountLinks).where(eq(utangAccountLinks.accountId, account.id)).get()) {
-    throw new RangeError("Choose a wallet or bank account that tracks cash.");
+    throw userError("errors.utang.chooseCashAccount");
   }
   ensureCycleDates(database, entry.date);
   const id = randomUUID();
@@ -30,12 +31,12 @@ export function createUtang(database: BudgetDatabase, input: CashEntry & {
   const title = input.title.trim();
   const createdDate = assertDate(input.date);
   const dueDate = input.dueDate ? assertDate(input.dueDate) : null;
-  if (!title) throw new RangeError("Enter a title for the loan.");
-  if (dueDate && dueDate < createdDate) throw new RangeError("The due date must be on or after the loan date.");
+  if (!title) throw userError("errors.utang.loanTitle");
+  if (dueDate && dueDate < createdDate) throw userError("errors.utang.dueAfterLoan");
   const { record, cashMovement } = openUtang(input.direction, input.principal);
   return sqlite.transaction(() => {
     if (!db.select().from(contacts).where(eq(contacts.id, input.contactId)).get()) {
-      throw new RangeError("Choose a contact.");
+      throw userError("errors.utang.chooseContact");
     }
     const transactionId = createCashEntry(database, { ...input, notes: title }, cashMovement);
     return db.insert(utangRecords).values({
@@ -49,8 +50,8 @@ export function logUtangPayment(database: BudgetDatabase, input: CashEntry & { r
   assertDate(input.date);
   return sqlite.transaction(() => {
     const record = db.select().from(utangRecords).where(eq(utangRecords.id, input.recordId)).get();
-    if (!record) throw new RangeError("The loan was not found.");
-    if (input.date < record.createdDate) throw new RangeError("The payment cannot predate the loan.");
+    if (!record) throw userError("errors.utang.loanNotFound");
+    if (input.date < record.createdDate) throw userError("errors.utang.paymentPredates");
     const { remainingAmount, status, cashMovement } = repayUtang(record, input.amount);
     const transactionId = createCashEntry(database, {
       ...input, notes: input.notes?.trim() || `Repayment · ${record.title}`,

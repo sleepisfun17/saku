@@ -4,6 +4,7 @@ import { minorUnits } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { accountReconciliations, actualAllocations, budgetAllocations, categories, categoryRuleHistory, categoryRules, cycleSettings, payCycles,
   plannedCashEntries, recurringCashEntries, transactions, utangRecords } from "./schema";
+import { userError } from "../i18n/errors";
 
 export function currencyScaleLocked({ db }: BudgetDatabase) {
   return [transactions, budgetAllocations, actualAllocations, utangRecords, plannedCashEntries, recurringCashEntries, accountReconciliations].some((table) => Boolean(db.select().from(table).limit(1).get()))
@@ -52,18 +53,18 @@ export function saveSettings(database: BudgetDatabase, input: SettingsInput,
   date?: string, cycleScope: "transition" | "all" = "transition") {
   const { db, sqlite } = database;
   const currencySymbol = input.currencySymbol.trim();
-  if (!currencySymbol || currencySymbol.length > 8) throw new RangeError("Enter a currency symbol or code up to eight characters.");
+  if (!currencySymbol || currencySymbol.length > 8) throw userError("errors.settings.currencySymbol");
   const today = assertDate(date ?? localDate(input.timeZone));
   return sqlite.transaction(() => {
     const existing = readSettings(database);
     const holidayRule = input.holidayRule ?? existing.holidayRule;
-    if (!holidayRules.includes(holidayRule)) throw new RangeError("Choose a valid holiday rule.");
+    if (!holidayRules.includes(holidayRule)) throw userError("errors.settings.holidayRule");
     const holidayCountry = input.holidayCountry ?? existing.holidayCountry;
-    if (!holidayCountries.includes(holidayCountry)) throw new RangeError("Choose a valid holiday calendar.");
+    if (!holidayCountries.includes(holidayCountry)) throw userError("errors.settings.holidayCalendar");
     const holidays = [...new Set((input.holidays ?? existing.holidays).map(assertDate))].sort();
     const publicHolidays = holidayCountry === "manual" ? [] : [...new Set((input.publicHolidays ??
       (holidayCountry === existing.holidayCountry ? existing.publicHolidays : [])).map(assertDate))].sort();
-    if (holidayCountry !== "manual" && !publicHolidays.length) throw new RangeError("Load the public holiday dates before saving this calendar.");
+    if (holidayCountry !== "manual" && !publicHolidays.length) throw userError("errors.settings.loadHolidays");
     const values = { ...input, holidayRule, holidays, holidayCountry, publicHolidays, currencySymbol };
     cycleForDate(today, values);
     const holidayMonths = new Set([...holidays, ...publicHolidays].map((date) => date.slice(0, 7)));
@@ -71,7 +72,7 @@ export function saveSettings(database: BudgetDatabase, input: SettingsInput,
       generateCycles(shiftMonth(month, -2), shiftMonth(month, 1), values);
     }
     if (existing.currencyDecimals !== values.currencyDecimals && currencyScaleLocked(database)) {
-      throw new RangeError("Set currency precision before recording amounts.");
+      throw userError("errors.settings.setPrecision");
     }
     const update = () => db.update(cycleSettings).set({ ...values, currencySymbol }).where(eq(cycleSettings.id, 1)).run();
     if (cycleScope === "all") {
@@ -107,10 +108,10 @@ export function saveCategoryRule(database: BudgetDatabase, input: typeof categor
   const { db, sqlite } = database;
   return sqlite.transaction(() => {
     const category = db.select().from(categories).where(eq(categories.id, input.categoryId)).get();
-    if (!category || category.isIncome) throw new RangeError("Choose an expense category.");
+    if (!category || category.isIncome) throw userError("errors.budget.expenseCategory");
     if (input.sweepTargetId) {
       const target = db.select().from(categories).where(eq(categories.id, input.sweepTargetId)).get();
-      if (!target || target.isIncome || target.id === category.id) throw new RangeError("Choose another expense category to receive the sweep.");
+      if (!target || target.isIncome || target.id === category.id) throw userError("errors.budget.otherSweepCategory");
     }
     if (input.fundingGoalAmount !== null) minorUnits(input.fundingGoalAmount);
     if (input.fundingTargetDate) assertDate(input.fundingTargetDate);

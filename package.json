@@ -15,7 +15,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:seed": "tsx src/db/seed.ts"
+    "db:seed": "tsx src/db/seed.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",
@@ -36,6 +37,8 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "drizzle-kit": "^0.31.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
     "postcss": "^8.5.0",
     "tailwindcss": "^4.1.0",
     "tsx": "^4.20.0",

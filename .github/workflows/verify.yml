@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm run deploy:build
       - run: node scripts/smoke-production.mjs
   docker:

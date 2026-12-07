@@ -4,6 +4,7 @@ import { statementBalance } from "../domain/ledgerBalance";
 import { minorUnits } from "../domain/money";
 import { readSettings, type BudgetDatabase } from ".";
 import { accountReconciliations, accounts, transactions } from "./schema";
+import { userError } from "../i18n/errors";
 
 export function lastReconciledDates({ db }: BudgetDatabase) {
   const rows = db.select({ accountId: accountReconciliations.accountId, date: max(accountReconciliations.statementDate) })
@@ -24,7 +25,7 @@ export function assertReconciliationsUnaffected({ db }: BudgetDatabase, entries:
     const affected = db.select({ date: accountReconciliations.statementDate }).from(accountReconciliations)
       .where(and(eq(accountReconciliations.accountId, accountId), gte(accountReconciliations.statementDate, date),
         statementBeingSaved === undefined ? undefined : ne(accountReconciliations.statementDate, statementBeingSaved))).get();
-    if (affected) throw new RangeError(`This change would affect the saved reconciliation through ${affected.date}.`);
+    if (affected) throw userError("errors.reconcile.affected", { date: affected.date });
   }
 }
 
@@ -33,14 +34,14 @@ export function reconcileAccount(database: BudgetDatabase, input: {
 }, today = localDate(readSettings(database).timeZone)) {
   const { db, sqlite } = database;
   const date = assertDate(input.date);
-  if (date > today) throw new RangeError("Choose today or an earlier statement date.");
+  if (date > today) throw userError("errors.reconcile.chooseDate");
   const balance = minorUnits(input.balance);
   const checked = new Set(input.clearedIds);
   const unchecked = new Set(input.uncheckedIds);
 
   return sqlite.transaction(() => {
     if (!db.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, input.accountId)).get()) {
-      throw new RangeError("Choose an account to reconcile.");
+      throw userError("errors.reconcile.chooseAccount");
     }
     const entries = db.select().from(transactions).where(and(eq(transactions.accountId, input.accountId),
       lte(transactions.date, date), isNull(transactions.parentTransactionId))).all();
@@ -48,8 +49,8 @@ export function reconcileAccount(database: BudgetDatabase, input: {
     const changed = [...checked, ...unchecked].some((id) => !eligible.has(id)) || entries.some(({ id, status }) =>
       (unchecked.has(id) && (checked.has(id) || status === "reconciled"))
       || (status === "cleared" && !unchecked.has(id) && !checked.has(id)));
-    if (changed) throw new RangeError("Some transactions changed. Reopen reconciliation and check them again.");
-    if (statementBalance(entries, date, checked) !== balance) throw new RangeError("The cleared total must match the statement balance.");
+    if (changed) throw userError("errors.reconcile.changed");
+    if (statementBalance(entries, date, checked) !== balance) throw userError("errors.reconcile.clearedTotal");
     const newlyReconciled = entries.filter(({ id, status }) => checked.has(id) && status !== "reconciled");
     assertReconciliationsUnaffected(database, newlyReconciled.map((entry) => ({ ...entry, status: "reconciled" })), date);
 

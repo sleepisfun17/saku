@@ -1,5 +1,6 @@
 import { assertDate, type PayCycle } from "./cycleEngine";
 import { minorUnits, sumMoney } from "./money";
+import { userError } from "../i18n/errors";
 
 export type ForecastEvent = { id: string; date: string; label: string; amount: number };
 
@@ -7,8 +8,8 @@ export function projectCashBalance({ balance, today, cycle, events, extraSpendin
   balance: number; today: string; cycle: PayCycle; events: readonly ForecastEvent[]; extraSpending?: number;
 }) {
   assertDate(today);
-  if (today < cycle.startDate || today > cycle.endDate) throw new RangeError("Forecast date must be in the selected pay cycle.");
-  if (minorUnits(extraSpending) < 0) throw new RangeError("Enter a positive spending amount.");
+  if (today < cycle.startDate || today > cycle.endDate) throw userError("errors.cycle.forecastOutsideCycle");
+  if (minorUnits(extraSpending) < 0) throw userError("errors.money.positiveSpending");
 
   const days = new Map<string, ForecastEvent[]>();
   if (extraSpending) days.set(today, [{ id: "what-if", date: today, label: "What-if spending", amount: -extraSpending }]);

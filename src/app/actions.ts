@@ -1,17 +1,17 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { budgetDatabase, readSettings } from "@/db";
 import { changeSidebarAccount, removeSidebarGroup, reorderSidebarGroup, saveSidebarGroup } from "@/db/accountSidebar";
 import { repayAccountUtang, saveUtangAccount, unlinkUtangAccount } from "@/db/accountUtang";
 import { applyBudgetShortcut, setAllocation } from "@/db/budget";
+import { createCategory, createCategoryGroup, savePayeeRule } from "@/db/categories";
 import { recordCashPlan, removeCashPlan, saveCashPlan } from "@/db/cashForecast";
 import { createLedgerAccount, deleteLedgerEntry, saveLedgerEntry, toggleLedgerStatus } from "@/db/ledger";
 import { reconcileAccount } from "@/db/reconciliation";
 import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "@/db/recurrence";
-import { accountTypes, categories, categoryGroups, contacts, payeeRules, payees, recurrenceIntervals, transactionStatuses } from "@/db/schema";
+import { accountTypes, contacts, recurrenceIntervals, transactionStatuses } from "@/db/schema";
 import { saveCategoryRule, saveSettings } from "@/db/settings";
 import { createUtang, logUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
@@ -19,6 +19,9 @@ import { fundingGoalTypes, rolloverModes } from "@/domain/envelopeEngine";
 import { parseMoney, parseMoneyExpression } from "@/domain/money";
 import { loadPublicHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
+import { format, localizeError, userError } from "@/i18n/errors";
+import { getMessages, type Messages } from "@/i18n";
+import { getServerLocale } from "@/i18n/server";
 
 export type FormState = { error?: string; success?: boolean; message?: string };
 
@@ -26,14 +29,27 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
   const database = budgetDatabase();
   const { db, sqlite } = database;
   const field = (key: string) => String(form.get(key) ?? "").trim();
-  const required = (key: string, label: string) => {
+  const required = (key: string, what: keyof Messages["errors"]["form"]["things"]) => {
     const value = field(key);
-    if (!value) throw new RangeError(`Enter ${label}.`);
+    if (!value) throw userError("errors.form.enter", { what: userError(`errors.form.things.${what}`) });
     return value;
   };
-  const choice = <T extends string>(key: string, options: readonly T[]): T => {
+  const integer = (key: string, label: keyof Messages["errors"]["form"]["numbers"], { min, max }: { min?: number; max?: number } = {}) => {
+    const text = field(key);
+    const name = userError(`errors.form.numbers.${label}`);
+    if (!text) throw userError("errors.form.enter", { what: name });
+    const value = Number(text);
+    if (!/^[+-]?\d+$/.test(text) || !Number.isSafeInteger(value)) throw userError("errors.form.integerWhole", { label: name });
+    if ((min !== undefined && value < min) || (max !== undefined && value > max)) {
+      if (min !== undefined && max !== undefined) throw userError("errors.form.integerRange", { label: name, min, max });
+      if (min !== undefined) throw userError("errors.form.integerMin", { label: name, min });
+      throw userError("errors.form.integerMax", { label: name, max: max! });
+    }
+    return value;
+  };
+  const choice = <T extends string>(key: keyof Messages["errors"]["form"]["fields"], options: readonly T[]): T => {
     const value = options.find((option) => option === field(key));
-    if (!value) throw new RangeError(`Choose a valid ${key}.`);
+    if (!value) throw userError("errors.form.chooseValid", { field: userError(`errors.form.fields.${key}`) });
     return value;
   };
   const amount = (value: string) => parseMoney(value, readSettings(database).currencyDecimals);
@@ -41,7 +57,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
   const contact = () => {
     const contactId = field("contactId");
     if (contactId && contactId !== "new") return contactId;
-    const name = required("contactName", "a contact name");
+    const name = required("contactName", "contactName");
     const existing = db.select().from(contacts).all().find((row) => row.name.toLowerCase() === name.toLowerCase());
     if (existing) return existing.id;
     const id = randomUUID();
@@ -49,14 +65,15 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
     return id;
   };
 
+  const locale = await getServerLocale();
   let message: string | undefined;
   try {
     switch (field("operation")) {
       case "allocate":
-        setAllocation(database, Number(field("cycleId")), field("categoryId"), amount(field("amount")));
+        setAllocation(database, integer("cycleId", "cycleId"), field("categoryId"), amount(field("amount")));
         break;
       case "budget-shortcut":
-        applyBudgetShortcut(database, Number(field("cycleId")), choice("method", ["copy_previous", "fund_goals"]));
+        applyBudgetShortcut(database, integer("cycleId", "cycleId"), choice("method", ["copy_previous", "fund_goals"]));
         break;
       case "ledger": {
         const categoryId = field("categoryId");
@@ -72,14 +89,14 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         break;
       }
       case "ledger-toggle-status":
-        toggleLedgerStatus(database, required("id", "a transaction"));
+        toggleLedgerStatus(database, required("id", "transaction"));
         break;
       case "ledger-delete":
-        deleteLedgerEntry(database, required("id", "a transaction"));
+        deleteLedgerEntry(database, required("id", "transaction"));
         break;
       case "cash-plan": {
         const signedAmount = expressionAmount(field("amount"));
-        if (signedAmount <= 0) throw new RangeError("Enter an amount greater than zero.");
+        if (signedAmount <= 0) throw userError("errors.money.positive");
         const kind = choice("kind", ["payment", "income"] as const);
         saveCashPlan(database, { id: field("id") || undefined, accountId: field("accountId"), title: field("title"),
           dueDate: field("dueDate"), dueDateEnd: field("dueDateEnd") || null,
@@ -101,8 +118,8 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
       }
       case "recurring-cash": {
         const value = expressionAmount(field("amount"));
-        if (value <= 0) throw new RangeError("Enter an amount greater than zero.");
-        const windowDays = field("windowDays") ? Number(field("windowDays")) : 0;
+        if (value <= 0) throw userError("errors.money.positive");
+        const windowDays = field("windowDays") ? integer("windowDays", "windowDays", { min: 0 }) : 0;
         const businessDayRule = form.has("businessDayRule") ? choice("businessDayRule", holidayRules) : "exact";
         saveRecurringCash(database, { id: field("id") || undefined, accountId: field("accountId"), title: field("title"),
           startDate: field("startDate"), endDate: field("endDate") || null, interval: choice("interval", recurrenceIntervals),
@@ -118,7 +135,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
           resolveRecurringCash(database, field("id"), field("dueDate"), undefined, undefined, existingTransactionId);
         } else {
           const actual = field("amount") ? expressionAmount(field("amount")) : undefined;
-          resolveRecurringCash(database, field("id"), field("dueDate"), field("skip") === "true" ? undefined : required("date", "a transaction date"), actual);
+          resolveRecurringCash(database, field("id"), field("dueDate"), field("skip") === "true" ? undefined : required("date", "transactionDate"), actual);
         }
         break;
       }
@@ -128,7 +145,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         break;
       case "loan":
         sqlite.transaction(() => {
-          createUtang(database, { contactId: contact(), title: required("title", "a loan title"), direction: choice("direction", utangDirections),
+          createUtang(database, { contactId: contact(), title: required("title", "loanTitle"), direction: choice("direction", utangDirections),
             principal: amount(field("amount")), date: field("date"), dueDate: field("dueDate"), notes: field("notes"), accountId: field("accountId") });
         }).immediate();
         break;
@@ -158,11 +175,11 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
           publicHolidays = calendar.dates;
           if (calendar.usedOfflineJapanCalendar) {
             const lastYear = publicHolidays.at(-1)!.slice(0, 4);
-            message = `Saved using offline Japan holiday dates through ${lastYear}. The Cabinet Office feed was unavailable.`;
+            message = format(getMessages(locale).errors.settings.offlineJapan, { year: lastYear });
           }
         }
-        saveSettings(database, { paydayDay: Number(field("paydayDay")), weekendRule: choice("weekendRule", weekendRules),
-          currencySymbol: field("currencySymbol"), currencyDecimals: Number(field("currencyDecimals")), timeZone: field("timeZone"),
+        saveSettings(database, { paydayDay: integer("paydayDay", "paydayDay", { min: 1, max: 31 }), weekendRule: choice("weekendRule", weekendRules),
+          currencySymbol: field("currencySymbol"), currencyDecimals: integer("currencyDecimals", "currencyDecimals", { min: 0, max: 2 }), timeZone: field("timeZone"),
           holidayCountry, publicHolidays,
           holidayRule: form.has("holidayRule") ? choice("holidayRule", holidayRules) : undefined,
           holidays: form.has("holidays") ? field("holidays").split(/[\s,]+/).filter(Boolean) : undefined },
@@ -174,15 +191,15 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         const fundingGoalType = choice("fundingGoalType", fundingGoalTypes);
         const isFixedBill = field("isFixedBill") === "on";
         saveCategoryRule(database, { categoryId: field("categoryId"), rolloverMode,
-          sweepTargetId: rolloverMode === "sweep_to_category" ? required("sweepTargetId", "a sweep target") : null,
+          sweepTargetId: rolloverMode === "sweep_to_category" ? required("sweepTargetId", "sweepTarget") : null,
           fundingGoalType, fundingGoalAmount: fundingGoalType === "none" ? null : amount(field("fundingGoalAmount")),
-          fundingTargetDate: fundingGoalType === "target_by_date" ? required("fundingTargetDate", "a target date") : null,
-          isFixedBill, dueDay: isFixedBill && field("dueDay") ? Number(field("dueDay")) : null });
+          fundingTargetDate: fundingGoalType === "target_by_date" ? required("fundingTargetDate", "targetDate") : null,
+          isFixedBill, dueDay: isFixedBill && field("dueDay") ? integer("dueDay", "dueDay", { min: 1, max: 31 }) : null });
         break;
       }
       case "account": {
         const opening = field("openingAmount");
-        createLedgerAccount(database, { name: required("name", "an account name"),
+        createLedgerAccount(database, { name: required("name", "accountName"),
           type: choice("type", accountTypes), onBudget: field("scope") === "on" },
           opening ? { date: field("openingDate"), amount: amount(opening) } : undefined);
         break;
@@ -191,13 +208,13 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         saveSidebarGroup(database, field("name"));
         break;
       case "sidebar-group-rename":
-        saveSidebarGroup(database, field("name"), required("id", "an account group"));
+        saveSidebarGroup(database, field("name"), required("id", "accountGroup"));
         break;
       case "sidebar-group-move":
         reorderSidebarGroup(database, field("id"), choice("direction", ["up", "down"] as const));
         break;
       case "sidebar-group-drop":
-        reorderSidebarGroup(database, field("id"), { targetId: required("targetId", "a group to drop beside"), after: field("after") === "true" });
+        reorderSidebarGroup(database, field("id"), { targetId: required("targetId", "dropTarget"), after: field("after") === "true" });
         break;
       case "sidebar-group-remove":
         removeSidebarGroup(database, field("id"));
@@ -213,30 +230,22 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
           placement: { targetId: field("targetId") || null, after: field("after") === "true" } });
         break;
       case "group":
-        db.insert(categoryGroups).values({ id: randomUUID(), name: required("name", "a group name"), isIncome: field("isIncome") === "on" }).run();
+        createCategoryGroup(database, { name: required("name", "groupName"), isIncome: field("isIncome") === "on" });
         break;
-      case "category": {
-        const group = db.select().from(categoryGroups).where(eq(categoryGroups.id, field("groupId"))).get();
-        if (!group) throw new RangeError("Choose a category group.");
-        db.insert(categories).values({ id: randomUUID(), name: required("name", "a category name"), groupId: group.id, isIncome: group.isIncome }).run();
+      case "category":
+        createCategory(database, { name: required("name", "categoryName"), groupId: field("groupId") });
         break;
-      }
-      case "payee-rule": {
-        const payeeId = field("payeeId");
-        const categoryId = field("categoryId");
-        if (!db.select().from(payees).where(eq(payees.id, payeeId)).get()) throw new RangeError("Choose a payee.");
-        if (categoryId) db.insert(payeeRules).values({ payeeId, categoryId }).onConflictDoUpdate({ target: payeeRules.payeeId, set: { categoryId } }).run();
-        else db.delete(payeeRules).where(eq(payeeRules.payeeId, payeeId)).run();
+      case "payee-rule":
+        savePayeeRule(database, field("payeeId"), field("categoryId") || null);
         break;
-      }
-      default: throw new RangeError("Choose a supported action.");
+      default: throw userError("errors.form.unsupportedAction");
     }
   } catch (error) {
-    if (error instanceof RangeError) return { error: error.message };
+    if (error instanceof RangeError) return { error: localizeError(error, locale) };
     const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
-    if (code.startsWith("SQLITE_CONSTRAINT")) return { error: "Check the selected values and required fields." };
+    if (code.startsWith("SQLITE_CONSTRAINT")) return { error: getMessages(locale).errors.generic.constraint };
     console.error(error);
-    return { error: "The change could not be saved. Please try again." };
+    return { error: getMessages(locale).errors.generic.notSaved };
   }
   revalidatePath("/", "layout");
   return message ? { success: true, message } : { success: true };

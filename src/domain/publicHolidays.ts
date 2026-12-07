@@ -1,5 +1,6 @@
 import { assertDate, type CycleSettings, type HolidayCountry } from "./cycleEngine";
 import { includedJapanHolidays } from "./japanHolidays";
+import { userError } from "../i18n/errors";
 
 const cabinetOfficeCsv = "https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv";
 
@@ -22,10 +23,10 @@ export function parseJapanHolidayCsv(bytes: Uint8Array): string[] {
   const utf8 = new TextDecoder().decode(bytes);
   const text = utf8.split("\n", 1)[0].includes("国民の祝日") ? utf8 : new TextDecoder("shift_jis").decode(bytes);
   const [header, ...rows] = text.trim().split(/\r?\n/);
-  if (!header.includes("国民の祝日") || !rows.length) throw new RangeError("Japan’s holiday calendar returned an unexpected file.");
+  if (!header.includes("国民の祝日") || !rows.length) throw userError("errors.settings.japanUnexpected");
   return [...new Set(rows.filter((row) => row.trim()).map((row) => {
     const date = /^"?(\d{4})\/(\d{1,2})\/(\d{1,2})"?,/.exec(row.trim());
-    if (!date) throw new RangeError("Japan’s holiday calendar contains an invalid date.");
+    if (!date) throw userError("errors.settings.japanInvalidDate");
     const [, year, month, day] = date;
     return assertDate(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`);
   }))].sort();

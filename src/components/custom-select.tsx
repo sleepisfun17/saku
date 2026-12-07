@@ -111,11 +111,15 @@ export function CustomSelect({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const idx = flatOptions.findIndex((opt) => opt.value === currentValue && !opt.disabled);
-    setActiveIndex(idx >= 0 ? idx : flatOptions.findIndex((opt) => !opt.disabled));
-  }, [open, currentValue, flatOptions]);
+  // Highlight the selected option (or the first enabled one) whenever the menu opens or its options change.
+  const [syncedMenu, setSyncedMenu] = useState({ open, currentValue, flatOptions });
+  if (syncedMenu.open !== open || syncedMenu.currentValue !== currentValue || syncedMenu.flatOptions !== flatOptions) {
+    setSyncedMenu({ open, currentValue, flatOptions });
+    if (open) {
+      const idx = flatOptions.findIndex((opt) => opt.value === currentValue && !opt.disabled);
+      setActiveIndex(idx >= 0 ? idx : flatOptions.findIndex((opt) => !opt.disabled));
+    }
+  }
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -280,6 +284,8 @@ export function CustomSelect({
                       className={`custom-select-option ${isActive ? "active" : ""} ${isSelected ? "selected" : ""}`}
                       onMouseDown={(event) => {
                         event.preventDefault();
+                        // The ref read inside commit() only happens here, in an event handler, never during render.
+                        // eslint-disable-next-line react-hooks/refs
                         commit(option);
                       }}
                       onMouseEnter={() => {

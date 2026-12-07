@@ -6,6 +6,12 @@ export function themePreference(value: string | null | undefined): ThemePreferen
   return value === "light" || value === "dark" ? value : "system";
 }
 
+export function applyTheme(next: ThemePreference) {
+  const root = document.documentElement;
+  root.dataset.themePreference = next;
+  root.dataset.theme = next === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : next;
+}
+
 export const initializeTheme = `(() => {
   let preference;
   try { preference = localStorage.getItem(${JSON.stringify(themeStorageKey)}); } catch {}

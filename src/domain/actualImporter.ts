@@ -3,6 +3,7 @@ import Database from "better-sqlite3";
 import type { accounts, categories, categoryGroups, payees, transactions } from "../db/schema";
 import { assertDate } from "./cycleEngine";
 import { minorUnits, sumMoney } from "./money";
+import { userError } from "../i18n/errors";
 
 type Account = typeof accounts.$inferInsert;
 type Category = typeof categories.$inferInsert;
@@ -34,7 +35,7 @@ function amount(value: unknown): number {
 
 export function convertActualAmount(cents: number, decimals: number): number {
   const value = BigInt(minorUnits(cents));
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 2) throw new RangeError("Use a currency scale from 0 to 2.");
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 2) throw userError("errors.import.scale");
   const divisor = 10n ** BigInt(2 - decimals);
   const magnitude = value < 0n ? -value : value;
   const rounded = (magnitude + divisor / 2n) / divisor;
@@ -259,28 +260,28 @@ function readActualTables(db: Database.Database, metadata: Row, decimals: number
 
 export function parseActualZip(input: Buffer, decimals: number): ActualBackup {
   convertActualAmount(0, decimals);
-  if (input.length > maxActualZipBytes) throw new RangeError("The backup ZIP exceeds 100 MB.");
+  if (input.length > maxActualZipBytes) throw userError("errors.import.zipTooLarge");
   const zip = new AdmZip(input);
   const entries = zip.getEntries();
   const files = (name: string) => entries.filter((entry) => !entry.isDirectory && entry.entryName.split("/").at(-1) === name);
   const [sqliteFiles, metadataFiles] = [files("db.sqlite"), files("metadata.json")];
   if (sqliteFiles.length !== 1 || metadataFiles.length !== 1) {
-    throw new RangeError("The ZIP must contain one db.sqlite and one metadata.json from Actual Budget.");
+    throw userError("errors.import.zipContents");
   }
   const [sqliteFile] = sqliteFiles;
   const [metadataFile] = metadataFiles;
-  if (!sqliteFile.header.size || !metadataFile.header.size) throw new RangeError("The backup ZIP contains an empty database or metadata file.");
+  if (!sqliteFile.header.size || !metadataFile.header.size) throw userError("errors.import.zipEmpty");
   if (sqliteFile.header.size > 250 * 1024 * 1024 || metadataFile.header.size > 1024 * 1024) {
-    throw new RangeError("The uncompressed files exceed the import size limit.");
+    throw userError("errors.import.zipUncompressed");
   }
   const metadataBytes = metadataFile.getData();
-  if (metadataBytes.length !== metadataFile.header.size) throw new RangeError("The metadata file does not match its declared size.");
+  if (metadataBytes.length !== metadataFile.header.size) throw userError("errors.import.metadataSize");
   let metadata: unknown;
   try { metadata = JSON.parse(metadataBytes.toString("utf8")); }
-  catch { throw new RangeError("Invalid Actual Budget metadata."); }
-  if (typeof metadata !== "object" || !metadata || Array.isArray(metadata)) throw new RangeError("Invalid Actual Budget metadata.");
+  catch { throw userError("errors.import.metadataInvalid"); }
+  if (typeof metadata !== "object" || !metadata || Array.isArray(metadata)) throw userError("errors.import.metadataInvalid");
   const sqliteBytes = sqliteFile.getData();
-  if (sqliteBytes.length !== sqliteFile.header.size) throw new RangeError("The database file does not match its declared size.");
+  if (sqliteBytes.length !== sqliteFile.header.size) throw userError("errors.import.databaseSize");
   const db = new Database(sqliteBytes);
   try {
     db.pragma("query_only = ON");

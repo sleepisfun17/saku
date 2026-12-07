@@ -1,5 +1,6 @@
 import { assertDate, type PayCycle } from "./cycleEngine";
 import { minorUnits, sumMoney } from "./money";
+import { userError } from "../i18n/errors";
 
 export const rolloverModes = ["carry_over", "reset_zero", "sweep_to_category"] as const;
 export const fundingGoalTypes = ["none", "fixed_per_cycle", "target_by_date", "cap_max"] as const;
@@ -41,7 +42,7 @@ export function closeCycle(envelopes: readonly (Envelope & { available: number }
         break;
       case "sweep_to_category":
         if (!sweepTargetId || sweepTargetId === categoryId || !categories.has(sweepTargetId)) {
-          throw new RangeError("Choose another expense category as the sweep target.");
+          throw userError("errors.budget.sweepTarget");
         }
         add(available > 0 ? sweepTargetId : categoryId, available);
         break;
@@ -64,7 +65,7 @@ export function suggestedFunding(
   laterCycles: readonly PayCycle[],
 ): number {
   const amount = minorUnits(goal.amount ?? 0);
-  if (amount < 0) throw new RangeError("A funding goal amount cannot be negative.");
+  if (amount < 0) throw userError("errors.budget.goalNegative");
   if (goal.type === "none") return 0;
   if (goal.type === "fixed_per_cycle") return Math.max(0, sumMoney([amount, -budgeted]));
 
@@ -80,7 +81,7 @@ export function suggestedFunding(
 }
 
 export function fixedBillDueDate(cycle: PayCycle, dueDay: number): string | null {
-  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw new RangeError("Choose a bill day from 1 to 31.");
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) throw userError("errors.budget.billDay");
   const [year, month] = cycle.startDate.split("-").map(Number);
   for (let offset = 0; offset < 3; offset++) {
     const monthEnd = new Date(0);

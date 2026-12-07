@@ -1,3 +1,5 @@
+import { userError } from "../i18n/errors";
+
 export const weekendRules = ["exact", "previous_friday", "next_monday"] as const;
 export type WeekendRule = (typeof weekendRules)[number];
 export const holidayRules = ["exact", "previous_business_day", "next_business_day"] as const;
@@ -19,10 +21,10 @@ function iso(date: Date): string {
 
 export function assertDate(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001-01-01") {
-    throw new RangeError("Use a valid date in YYYY-MM-DD format.");
+    throw userError("errors.cycle.invalidDateFormat");
   }
   const [year, month, day] = value.split("-").map(Number);
-  if (iso(dateAt(year, month, day)) !== value) throw new RangeError(`Invalid date: ${value}.`);
+  if (iso(dateAt(year, month, day)) !== value) throw userError("errors.cycle.invalidDate", { value });
   return value;
 }
 
@@ -46,7 +48,7 @@ export function localDate(timeZone: string, instant = new Date()): string {
 export function paydayForMonth(nominalMonth: string, settings: CycleSettings): string {
   const { paydayDay, weekendRule, holidayRule = "exact", holidays = [], publicHolidays = [] } = settings;
   if (!Number.isInteger(paydayDay) || paydayDay < 1 || paydayDay > 31 || !weekendRules.includes(weekendRule)) {
-    throw new RangeError("Choose a payday from 1 to 31 and a valid weekend rule.");
+    throw userError("errors.cycle.paydayRule");
   }
   const [year, month] = assertDate(`${nominalMonth}-01`).split("-").map(Number);
   const lastDay = dateAt(year, month + 1, 0).getUTCDate();
@@ -72,7 +74,7 @@ export function paydayForMonth(nominalMonth: string, settings: CycleSettings): s
 export function cycleForMonth(nominalMonth: string, settings: CycleSettings): PayCycle {
   const startDate = paydayForMonth(nominalMonth, settings);
   const endDate = shiftDate(paydayForMonth(shiftMonth(nominalMonth, 1), settings), -1);
-  if (startDate > endDate) throw new RangeError("Two paydays overlap. Check your holiday dates and adjustment rule.");
+  if (startDate > endDate) throw userError("errors.cycle.paydaysOverlap");
   return { nominalMonth, startDate, endDate };
 }
 
@@ -83,7 +85,7 @@ export function cycleForDate(date: string, settings: CycleSettings): PayCycle {
     const cycle = cycleForMonth(shiftMonth(month, offset), settings);
     if (cycle.startDate <= date && date <= cycle.endDate) return cycle;
   }
-  throw new RangeError(`No cycle covers ${date}.`);
+  throw userError("errors.cycle.noCycle", { date });
 }
 
 export function generateCycles(firstMonth: string, lastMonth: string, settings: CycleSettings): PayCycle[] {

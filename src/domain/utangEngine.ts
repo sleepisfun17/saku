@@ -1,4 +1,5 @@
 import { minorUnits, sumMoney } from "./money";
+import { userError } from "../i18n/errors";
 
 export const utangDirections = ["lent", "borrowed"] as const;
 export const utangStatuses = ["open", "partial", "settled"] as const;
@@ -13,12 +14,12 @@ export interface UtangBalance {
 }
 
 function positive(amount: number): number {
-  if (minorUnits(amount) <= 0) throw new RangeError("Enter an amount greater than zero.");
+  if (minorUnits(amount) <= 0) throw userError("errors.money.positive");
   return amount;
 }
 
 export function openUtang(direction: UtangDirection, amount: number) {
-  if (!utangDirections.includes(direction)) throw new RangeError("Choose lent or borrowed.");
+  if (!utangDirections.includes(direction)) throw userError("errors.utang.chooseDirection");
   const principalAmount = positive(amount);
   const record: UtangBalance = { direction, principalAmount, remainingAmount: principalAmount, status: "open" };
   return { record, cashMovement: direction === "lent" ? -principalAmount : principalAmount };
@@ -26,7 +27,7 @@ export function openUtang(direction: UtangDirection, amount: number) {
 
 export function repayUtang(record: UtangBalance, amount: number) {
   const payment = positive(amount);
-  if (payment > minorUnits(record.remainingAmount)) throw new RangeError("Repayment exceeds the remaining balance.");
+  if (payment > minorUnits(record.remainingAmount)) throw userError("errors.utang.repaymentExceeds");
   const remainingAmount = sumMoney([record.remainingAmount, -payment]);
   const status: UtangStatus = remainingAmount === 0 ? "settled" : "partial";
   return { remainingAmount, status, cashMovement: record.direction === "lent" ? payment : -payment };

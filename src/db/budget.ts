@@ -4,6 +4,7 @@ import { availableToBudget, closeCycle, envelopeBalances, fixedBillDueDate, sugg
 import { minorUnits, sumMoney } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { accounts, actualAllocations, budgetAllocations, categories, categoryGroups, categoryRuleHistory, categoryRules, payCycles, payees, transactions, utangAccountLinks } from "./schema";
+import { UserError, userError } from "../i18n/errors";
 
 type Entry = typeof transactions.$inferSelect;
 type BudgetActivity = { kind: "income" | "spending" | "utang"; categoryId?: string };
@@ -16,12 +17,14 @@ export const defaultComparisonCount = 3;
 export const maxComparisonCount = 12;
 export type CycleAlignment = "ending" | "centered" | "starting";
 
-export class BudgetPeriodUnavailable extends RangeError {}
+export class BudgetPeriodUnavailable extends UserError {
+  constructor() { super("errors.budget.periodUnavailable"); }
+}
 
 export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string, today?: string,
   { visibleCycleCount = 1, cycleAlignment = "centered" as CycleAlignment, historyLength = 1, includeCalendar = false, includeActivity = false } = {}) {
   if (!Number.isInteger(visibleCycleCount) || visibleCycleCount < 1 || visibleCycleCount > maxComparisonCount) {
-    throw new RangeError(`Choose between 1 and ${maxComparisonCount} visible cycles.`);
+    throw userError("errors.budget.cycleCount", { max: maxComparisonCount });
   }
   const cyclesBefore = { ending: visibleCycleCount - 1, centered: Math.floor(visibleCycleCount / 2), starting: 0 }[cycleAlignment];
   const cyclesAfter = visibleCycleCount - cyclesBefore - 1;
@@ -50,7 +53,7 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
       last: [latestStored, planningEnd].sort().at(-1)!,
     };
     if (selection < navigation.first || selection > navigation.last) {
-      throw new BudgetPeriodUnavailable("Choose an available budget period.");
+      throw new BudgetPeriodUnavailable();
     }
     const firstVisibleMonth = shiftMonth([selection, currentMonth].sort()[0], -Math.max(2, historyLength - 1, cyclesBefore));
     const lastVisibleMonth = [shiftMonth(selection > goalEnd ? selection : goalEnd, Math.max(2, cyclesAfter)), lastMonth].sort().at(-1)!;
@@ -229,7 +232,7 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
 
 export function setAllocation({ db }: BudgetDatabase, cycleId: number, categoryId: string, amount: number) {
   const category = db.select().from(categories).where(eq(categories.id, categoryId)).get();
-  if (!category || category.isIncome) throw new RangeError("Choose an expense category.");
+  if (!category || category.isIncome) throw userError("errors.budget.expenseCategory");
   db.insert(budgetAllocations).values({ cycleId, categoryId, amount: minorUnits(amount) })
     .onConflictDoUpdate({ target: [budgetAllocations.cycleId, budgetAllocations.categoryId], set: { amount } }).run();
 }
@@ -238,7 +241,7 @@ export function applyBudgetShortcut(database: BudgetDatabase, cycleId: number, m
   const { db, sqlite } = database;
   return sqlite.transaction(() => {
     const cycle = db.select().from(payCycles).where(eq(payCycles.id, cycleId)).get();
-    if (!cycle) throw new RangeError("Choose a pay cycle.");
+    if (!cycle) throw userError("errors.cycle.choosePayCycle");
     const budget = budgetWorkspace(database, cycle.nominalMonth, undefined, { visibleCycleCount: defaultComparisonCount });
     const previous = budget.visibleCycles.find(({ cycle: other }) => other.endDate < cycle.startDate);
     const previousAmounts = new Map(previous?.rows.map(({ categoryId, budgeted }) => [categoryId, budgeted]));

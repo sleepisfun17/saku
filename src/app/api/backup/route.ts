@@ -5,6 +5,9 @@ import { backupSizeLimit, exportBudgetBackup, previewBudgetBackup, restoreBudget
 import { localDate } from "@/domain/cycleEngine";
 
 import { uploadError, uploadForm } from "../upload";
+import { userError } from "@/i18n/errors";
+import { getMessages } from "@/i18n";
+import { getServerLocale } from "@/i18n/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,22 +22,26 @@ export function GET() {
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host");
-  if (origin && origin !== `https://${host}` && origin !== `http://${host}`) return Response.json({ error: "Open the form on this Saku instance." }, { status: 403 });
+  if (origin && origin !== `https://${host}` && origin !== `http://${host}`) {
+    return Response.json({ error: getMessages(await getServerLocale()).errors.upload.wrongOrigin }, { status: 403 });
+  }
   try {
     const form = await uploadForm(request, backupSizeLimit + 65536, ["backup","operation","digest","confirm"]);
     const file = form.get("backup");
-    if (!(file instanceof File) || !file.size || file.size > backupSizeLimit) throw new RangeError("Choose a Saku backup smaller than 128 MB.");
+    if (!(file instanceof File) || !file.size || file.size > backupSizeLimit) throw userError("errors.backup.chooseFile");
     const source = await file.text();
     const digest = createHash("sha256").update(source).digest("hex");
     const database = budgetDatabase();
     if (form.get("operation") === "preview") return Response.json({ digest, counts: previewBudgetBackup(database, source) });
     if (form.get("operation") !== "restore" || form.get("digest") !== digest || form.get("confirm") !== "RESTORE") {
-      throw new RangeError("Review the backup and type RESTORE to confirm.");
+      throw userError("errors.backup.confirmRestore");
     }
     restoreBudgetBackup(database, source);
     revalidatePath("/", "layout");
     return Response.json({ restored: true });
   } catch (error) {
-    return uploadError(error, "backup processing", "Choose a backup smaller than 128 MB.", "The backup could not be processed.");
+    const locale = await getServerLocale();
+    const { errors } = getMessages(locale);
+    return uploadError(error, "backup processing", errors.backup.tooLarge, errors.backup.failed, 400, locale);
   }
 }

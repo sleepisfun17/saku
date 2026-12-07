@@ -4,6 +4,7 @@ import { readBankStatement } from "../domain/bankStatement";
 import { readSettings, type BudgetDatabase } from ".";
 import { saveLedgerEntry } from "./ledger";
 import { accounts, payees, statementMatches, transactions } from "./schema";
+import { userError } from "../i18n/errors";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const normalize = (value: string) => value.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
@@ -13,7 +14,7 @@ const fallbackKey = /^row:([0-9a-f]{64}):[1-9]\d*(?::([0-9a-f]{64}))?$/;
 export function previewStatement(database: BudgetDatabase, accountId: string, input: string) {
   const { db } = database;
   const account = db.select().from(accounts).where(and(eq(accounts.id, accountId), eq(accounts.closed, false))).get();
-  if (!account) throw new RangeError("Choose an open account for this statement.");
+  if (!account) throw userError("errors.statement.chooseAccount");
   const { currencyDecimals: decimals, currencySymbol: symbol } = readSettings(database);
   const source = readBankStatement(input, decimals);
   const fileHash = hash(input);
@@ -27,7 +28,7 @@ export function previewStatement(database: BudgetDatabase, accountId: string, in
     repetitions.set(base, count);
     const key = entry.sourceId ? `id:${hash(entry.sourceId)}` : `row:${base}:${count}:${fileHash}`;
     if (entry.sourceId && seenIds.has(key)) {
-      if (seenIds.get(key) !== identity) throw new RangeError("A statement transaction ID is attached to different rows.");
+      if (seenIds.get(key) !== identity) throw userError("errors.statement.idConflict");
       return [];
     }
     seenIds.set(key, identity);
@@ -73,7 +74,7 @@ export function commitStatement(database: BudgetDatabase, accountId: string, inp
   const { db, sqlite } = database;
   return sqlite.transaction(() => {
     const preview = previewStatement(database, accountId, input);
-    if (preview.token !== token) throw new RangeError("The account or statement changed. Preview the statement again.");
+    if (preview.token !== token) throw userError("errors.statement.changed");
     let added = 0;
     let matched = 0;
     let skipped = 0;
@@ -88,7 +89,7 @@ export function commitStatement(database: BudgetDatabase, accountId: string, inp
         added++;
       } else {
         if (used.has(selected) || !row.candidates.some(({ id }) => id === selected)) {
-          throw new RangeError("Each ledger transaction may be matched only once per import.");
+          throw userError("errors.statement.matchedOnce");
         }
         transactionId = selected;
         used.add(transactionId);

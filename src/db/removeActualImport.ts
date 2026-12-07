@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BudgetDatabase } from ".";
 import { accounts, actualAllocationReferences, actualAllocations, categories, categoryGroups, payees, transactions } from "./schema";
+import { userError } from "../i18n/errors";
 
 type Entry = typeof transactions.$inferSelect;
 type ImportedRow = { id: string; externalId: string | null };
@@ -113,7 +114,7 @@ export function removeActualImport(database: BudgetDatabase, expectedToken: stri
   const { sqlite } = database;
   return sqlite.transaction(() => {
     const { records, counts, token } = removalPlan(database);
-    if (token !== expectedToken) throw new RangeError("The import data changed. Preview the removal again.");
+    if (token !== expectedToken) throw userError("errors.import.removalChanged");
 
     const removeTransaction = sqlite.prepare("DELETE FROM transactions WHERE id = ?");
     for (const { id } of records.transactions.remove) removeTransaction.run(id);

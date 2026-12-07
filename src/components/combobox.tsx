@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useLocale } from "@/i18n/client";
 
 export type ComboboxOption = { value: string; label: string; meta?: string };
@@ -44,9 +44,12 @@ export function Combobox({
   const [query, setQuery] = useState(displayValue);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  useEffect(() => {
+  // Re-sync the typed text with the selected label whenever the list closes or the label changes.
+  const [syncedLabel, setSyncedLabel] = useState({ displayValue, open });
+  if (syncedLabel.displayValue !== displayValue || syncedLabel.open !== open) {
+    setSyncedLabel({ displayValue, open });
     if (!open) setQuery(displayValue);
-  }, [displayValue, open]);
+  }
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -65,9 +68,11 @@ export function Combobox({
 
   const flatOptions = useMemo(() => filteredGroups.flatMap((group) => group.options), [filteredGroups]);
 
-  useEffect(() => {
+  const [syncedQuery, setSyncedQuery] = useState({ query, open });
+  if (syncedQuery.query !== query || syncedQuery.open !== open) {
+    setSyncedQuery({ query, open });
     setActiveIndex(0);
-  }, [query, open]);
+  }
 
   const commitTextOrSelected = () => {
     const trimmed = query.trim();

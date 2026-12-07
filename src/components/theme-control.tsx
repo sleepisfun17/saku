@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useLocale } from "@/i18n/client";
-import { themePreference, themePreferences, themeStorageKey, type ThemePreference } from "./theme-preference";
+import { applyTheme, themePreference, themePreferences, themeStorageKey, type ThemePreference } from "./theme-preference";
 
 const modeIcons = {
   system: Monitor,
@@ -57,9 +57,7 @@ export function ThemeControl() {
   }, [open]);
 
   const choose = (next: ThemePreference) => {
-    const root = document.documentElement;
-    root.dataset.themePreference = next;
-    root.dataset.theme = next === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : next;
+    applyTheme(next);
     setPreference(next);
     setOpen(false);
     try {
