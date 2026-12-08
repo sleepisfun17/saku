@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ArrowLeftRight, CalendarClock, ChevronRight, CircleHelp, Layers3, Plus, Settings2, UsersRound, Wallet } from "lucide-react";
+import { Activity, ArrowLeftRight, BookOpen, CalendarClock, ChevronRight, CircleHelp, Layers3, Plus, Settings2, UsersRound, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
@@ -13,13 +13,14 @@ import { Modal } from "./forms";
 import { QuickTransactionForm } from "./quick-transaction-form";
 import { ThemeControl } from "./theme-control";
 
-type NavKey = "budget" | "transactions" | "forecast" | "loans" | "analytics" | "settings";
+type NavKey = "budget" | "transactions" | "forecast" | "loans" | "analytics" | "guide" | "settings";
 const navigation: { key: NavKey; href: string; icon: typeof Layers3 }[] = [
   { key: "budget", href: "/", icon: Layers3 },
   { key: "transactions", href: "/ledger", icon: ArrowLeftRight },
   { key: "forecast", href: "/forecast", icon: CalendarClock },
   { key: "loans", href: "/utang", icon: UsersRound },
   { key: "analytics", href: "/analytics", icon: Activity },
+  { key: "guide", href: "/guide", icon: BookOpen },
   { key: "settings", href: "/settings", icon: Settings2 },
 ];
 

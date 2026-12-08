@@ -10,6 +10,7 @@ import { CustomSelect } from "./custom-select";
 import type { CycleAlignment } from "@/db/budget";
 import type { categoryRules } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
+import { HelpTip } from "./help-tip";
 
 type ComparisonOption<T extends string = string> = { value: T; label: string };
 
@@ -116,7 +117,7 @@ function RuleForm({ rule, name, id, targets, decimals, close }: {
   return <ActionForm operation="category-rule" onSuccess={close} label={t.budget.saveRules}>
     <input type="hidden" name="categoryId" value={id} />
     <p className="muted">{name} — {t.budget.rulesNote}</p>
-    <Field label={t.budget.rolloverAtClose}><CustomSelect name="rolloverMode" ariaLabel={t.budget.rolloverAtClose} value={rollover}
+    <Field label={t.budget.rolloverAtClose} help={<HelpTip topic="rollover" />}><CustomSelect name="rolloverMode" ariaLabel={t.budget.rolloverAtClose} value={rollover}
       options={[
         { value: "carry_over", label: t.budget.carryForward },
         { value: "reset_zero", label: t.budget.resetToZero },
@@ -126,7 +127,7 @@ function RuleForm({ rule, name, id, targets, decimals, close }: {
     {rollover === "sweep_to_category" && <Field label={t.budget.sweepToLabel}><CustomSelect name="sweepTargetId" ariaLabel={t.budget.sweepToLabel}
       defaultValue={rule?.sweepTargetId ?? ""}
       options={[{ value: "", label: t.budget.chooseCategory }, ...targets.map((target) => ({ value: target.id, label: target.name }))]} /></Field>}
-    <Field label={t.budget.fundingGoal}><CustomSelect name="fundingGoalType" ariaLabel={t.budget.fundingGoal} value={goal}
+    <Field label={t.budget.fundingGoal} help={<HelpTip topic="fundingGoal" />}><CustomSelect name="fundingGoalType" ariaLabel={t.budget.fundingGoal} value={goal}
       options={[
         { value: "none", label: t.budget.goalNone },
         { value: "fixed_per_cycle", label: t.budget.goalFixed },

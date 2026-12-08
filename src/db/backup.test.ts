@@ -67,6 +67,39 @@ describe("Saku v1 backup settings and historical layouts", () => {
     } finally { database.sqlite.close(); }
   });
 
+  it("treats an older backup with accounts as already set up, and one without as new", () => {
+    for (const withAccount of [true, false]) {
+      const database = openBudgetDatabase(":memory:");
+      try {
+        const backup = JSON.parse(backupAtMigration(12)); // before the setup flags existed
+        const columns = (database.sqlite.pragma("table_info(accounts)") as { name: string }[]).map(({ name }) => name);
+        if (withAccount) {
+          backup.tables.accounts = [Object.fromEntries(columns.map((column) => [column,
+            column === "id" ? "wallet" : column === "name" ? "Wallet" : column === "type" ? "cash" : column === "on_budget" ? 1 : column === "closed" ? 0 : column === "sort_order" ? 0 : null]))];
+        }
+        const source = JSON.stringify(backup);
+        previewBudgetBackup(database, source);
+        restoreBudgetBackup(database, source);
+        expect(readSettings(database)).toMatchObject({ settingsReviewed: withAccount, setupDismissed: false });
+      } finally { database.sqlite.close(); }
+    }
+  });
+
+  it("migration 0013 marks existing budgets with accounts as already set up", () => {
+    for (const withAccount of [true, false]) {
+      const sqlite = new Database(":memory:");
+      try {
+        const migrations = readMigrationFiles({ migrationsFolder: "drizzle" });
+        for (const { sql } of migrations.slice(0, 13)) for (const statement of sql) sqlite.exec(statement);
+        sqlite.exec("insert into cycle_settings (id) values (1)");
+        if (withAccount) sqlite.exec("insert into accounts (id, name, type) values ('a', 'Wallet', 'cash')");
+        for (const statement of migrations[13].sql) sqlite.exec(statement);
+        expect(sqlite.prepare("select settings_reviewed, setup_dismissed from cycle_settings").get())
+          .toEqual({ settings_reviewed: withAccount ? 1 : 0, setup_dismissed: 0 });
+      } finally { sqlite.close(); }
+    }
+  });
+
   it("rejects a missing settings row in preview", () => {
     const database = openBudgetDatabase(":memory:");
     try {

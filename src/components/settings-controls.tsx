@@ -9,6 +9,7 @@ import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
 import { CustomSelect } from "./custom-select";
 import { DateField } from "./date-field";
+import { HelpTip } from "./help-tip";
 
 type Settings = typeof cycleSettings.$inferSelect;
 export const accountTypeLabels = {
@@ -37,13 +38,13 @@ export function CycleSettingsFields({ settings, scaleLocked }: { settings: Setti
   return <ActionForm operation="settings" className="form-stack panel-body" label={t.settings.saveSettings}>
     <div className="form-grid">
       <Field label={t.settings.paydayOfMonth} hint={t.settings.paydayHint}><input name="paydayDay" type="number" min={1} max={31} required defaultValue={settings.paydayDay} /></Field>
-      <Field label={t.settings.weekendPayday}><CustomSelect name="weekendRule" ariaLabel={t.settings.weekendPayday} defaultValue={settings.weekendRule}
+      <Field label={t.settings.weekendPayday} help={<HelpTip topic="weekendHoliday" />}><CustomSelect name="weekendRule" ariaLabel={t.settings.weekendPayday} defaultValue={settings.weekendRule}
         options={[
           { value: "exact", label: t.settings.keepExact },
           { value: "previous_friday", label: t.settings.prevFriday },
           { value: "next_monday", label: t.settings.nextMonday },
         ]} /></Field>
-      <Field label={t.settings.holidayPayday}><CustomSelect name="holidayRule" ariaLabel={t.settings.holidayPayday} defaultValue={settings.holidayRule}
+      <Field label={t.settings.holidayPayday} help={<HelpTip topic="weekendHoliday" />}><CustomSelect name="holidayRule" ariaLabel={t.settings.holidayPayday} defaultValue={settings.holidayRule}
         options={[
           { value: "exact", label: t.settings.keepScheduled },
           { value: "previous_business_day", label: t.settings.prevBusiness },
@@ -94,7 +95,7 @@ export function CycleSettingsFields({ settings, scaleLocked }: { settings: Setti
       </Field>
       <Field label={t.settings.currencySymbol}><input name="currencySymbol" maxLength={8} required value={symbol}
         onChange={(event) => { setSymbol(event.target.value); setPreset("custom"); }} /></Field>
-      <Field label={t.settings.decimalPlaces}>
+      <Field label={t.settings.decimalPlaces} help={<HelpTip topic="currencyDecimals" />}>
         <CustomSelect name={scaleLocked ? undefined : "currencyDecimals"} ariaLabel={t.settings.decimalPlaces}
           value={String(decimals)} disabled={scaleLocked}
           options={[

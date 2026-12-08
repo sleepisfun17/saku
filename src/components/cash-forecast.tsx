@@ -9,6 +9,7 @@ import type { Locale } from "@/i18n";
 import { useLocale } from "@/i18n/client";
 import { localizeError } from "@/i18n/errors";
 import { Field } from "./forms";
+import { HelpTip } from "./help-tip";
 import { dayLabel, EmptyState } from "./page";
 
 function readAmount(input: string, decimals: number, locale: Locale, minimum?: number) {
@@ -49,11 +50,11 @@ export function CashForecast({ today, cycle, balance, clearedBalance, events, sy
     <section className="metrics forecast-metrics" aria-label="Account balances">
       <article className="metric"><div className="metric-icon lavender"><Wallet size={19} /></div><p>{t.forecast.ledgerBalance}</p>
         <strong className="number">{money(balance)}</strong><small>{dayLabel(today, true, locale, dateFormat)}</small></article>
-      <article className="metric"><div className="metric-icon mint"><CheckCheck size={19} /></div><p>{t.forecast.clearedBalance}</p>
+      <article className="metric"><div className="metric-icon mint"><CheckCheck size={19} /></div><p>{t.forecast.clearedBalance}<HelpTip topic="forecastBalances" /></p>
         <strong className="number">{money(clearedBalance)}</strong><small>{locale === "id" ? "Transaksi kliring & terekonsiliasi" : "Cleared and reconciled transactions"}</small></article>
       <article className="metric hero-metric"><div className="metric-icon"><CalendarClock size={19} /></div><p>{t.forecast.projectedEnd}</p>
         <strong className="number">{money(base.projectedBalance)}</strong><small>{locale === "id" ? "Hingga" : "Through"} {dayLabel(cycle.endDate, true, locale, dateFormat)}</small></article>
-      <article className="metric"><div className="metric-icon mint"><ShieldCheck size={19} /></div><p>{t.forecast.safeToSpend}</p>
+      <article className="metric"><div className="metric-icon mint"><ShieldCheck size={19} /></div><p>{t.forecast.safeToSpend}<HelpTip topic="safeToSpend" /></p>
         <strong className="number">{money(base.safeToSpend)}</strong><small>{t.forecast.safeHint}</small></article>
     </section>
 

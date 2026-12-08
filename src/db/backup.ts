@@ -10,7 +10,7 @@ const identifier = (value: string) => `"${value.replaceAll('"', '""')}"`;
 type Cell = string | number | null;
 type Column = { name: string; type: string; notnull: number };
 const legacyColumns = new Map<string, Record<string, Cell>>([
-  ["cycle_settings", { holiday_country: "manual", public_holidays: "[]", date_format: "yyyy/MM/dd" }],
+  ["cycle_settings", { holiday_country: "manual", public_holidays: "[]", date_format: "yyyy/MM/dd", settings_reviewed: 0, setup_dismissed: 0 }],
   ["actual_allocations", { source_carryover: null }],
   ["categories", { actual_rollover_through_cycle_id: null }],
   ["planned_cash_entries", { due_date_end: null }],
@@ -72,7 +72,11 @@ function readBackup(database: BudgetDatabase, source: string) {
     const rows = parsed.tables![name];
     if (!Array.isArray(rows)) throw invalid();
     if (name === "cycle_settings" && rows.length !== 1) throw userError("errors.backup.oneSettingsRow");
-    const defaults = legacyColumns.get(name);
+    const legacy = legacyColumns.get(name);
+    // A budget that already has accounts was set up before the checklist existed.
+    const defaults = legacy && name === "cycle_settings"
+      ? { ...legacy, settings_reviewed: Array.isArray(parsed.tables!.accounts) && parsed.tables!.accounts.length > 0 ? 1 : 0 }
+      : legacy;
     const legacyKeys = defaults ? Object.keys(defaults) : [];
     const values = rows.map((input: Record<string, unknown> | null) => {
       if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid();

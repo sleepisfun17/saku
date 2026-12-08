@@ -8,6 +8,7 @@ import { useLocale } from "@/i18n/client";
 import { localizeError } from "@/i18n/errors";
 import { ActionForm, Field, FormModal } from "./forms";
 import { DateField } from "./date-field";
+import { HelpTip } from "./help-tip";
 import { dayLabel } from "./page";
 
 type ReviewEntry = Parameters<typeof statementBalance>[0][number] & { label: string };
@@ -62,7 +63,7 @@ function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: P
 
 export function ReconcileAccount(props: Props) {
   const { t } = useLocale();
-  return <FormModal className="button secondary" title={`${t.reconcile.title} ${props.accountName}`} trigger={<><CheckCheck size={16} /> {t.reconcile.button}</>}>
+  return <><FormModal className="button secondary" title={`${t.reconcile.title} ${props.accountName}`} trigger={<><CheckCheck size={16} /> {t.reconcile.button}</>}>
     {(close) => <ReconcileForm {...props} close={close} />}
-  </FormModal>;
+  </FormModal><HelpTip topic="reconcile" /></>;
 }

@@ -47,7 +47,7 @@ function rebuildCycleDates({ db }: BudgetDatabase, settings: CycleSettings, toda
 }
 
 type HolidaySettingsFields = "holidays" | "holidayRule" | "holidayCountry" | "publicHolidays" | "dateFormat";
-type SettingsInput = Omit<typeof cycleSettings.$inferSelect, "id" | HolidaySettingsFields> &
+type SettingsInput = Omit<typeof cycleSettings.$inferSelect, "id" | "settingsReviewed" | "setupDismissed" | HolidaySettingsFields> &
   Partial<Pick<typeof cycleSettings.$inferSelect, HolidaySettingsFields>>;
 
 export function saveSettings(database: BudgetDatabase, input: SettingsInput,
@@ -68,7 +68,7 @@ export function saveSettings(database: BudgetDatabase, input: SettingsInput,
     if (holidayCountry !== "manual" && !publicHolidays.length) throw userError("errors.settings.loadHolidays");
     const dateFormat = input.dateFormat ?? existing.dateFormat;
     if (!isDateFormat(dateFormat)) throw userError("errors.settings.dateFormat");
-    const values = { ...input, holidayRule, holidays, holidayCountry, publicHolidays, currencySymbol, dateFormat };
+    const values = { ...input, settingsReviewed: true, holidayRule, holidays, holidayCountry, publicHolidays, currencySymbol, dateFormat };
     cycleForDate(today, values);
     const holidayMonths = new Set([...holidays, ...publicHolidays].map((date) => date.slice(0, 7)));
     for (const month of holidayRule === "exact" ? [] : holidayMonths) {

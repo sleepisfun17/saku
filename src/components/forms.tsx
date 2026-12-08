@@ -26,10 +26,10 @@ export function ActionForm({ operation, children, label, onSuccess, className, e
   </form>;
 }
 
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+export function Field({ label, children, hint, help }: { label: string; children: ReactNode; hint?: string; help?: ReactNode }) {
   const id = useId();
   const hintId = `${id}-hint`;
-  return <div className="field"><label htmlFor={id}>{label}</label>
+  return <div className="field">{help ? <span className="field-label"><label htmlFor={id}>{label}</label>{help}</span> : <label htmlFor={id}>{label}</label>}
     {Children.map(children, (child) => {
       if (!isValidElement<{ type?: string; id?: string; "aria-describedby"?: string; ariaDescribedBy?: string }>(child)) return child;
       if (typeof child.type === "string" && ["input", "select", "textarea"].includes(child.type) && child.props.type !== "hidden") {

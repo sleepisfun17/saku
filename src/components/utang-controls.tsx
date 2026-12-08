@@ -7,6 +7,7 @@ import { DateField } from "./date-field";
 import type { UtangDirection } from "@/domain/utangEngine";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
+import { HelpTip } from "./help-tip";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 
@@ -57,7 +58,7 @@ export function TrackAccount({ account, contacts, linked, symbol, decimals }: {
 }) {
   const { locale, t } = useLocale();
   const title = linked ? t.loans.editLoanLink : t.loans.trackAsLoan;
-  return <FormModal className="button secondary track-account" title={title} trigger={title} aria-label={`${title} ${account.name}`}>
+  return <><FormModal className="button secondary track-account" title={title} trigger={title} aria-label={`${title} ${account.name}`}>
     {(close) => <div className="form-stack">
       <ActionForm operation="link-utang-account" label={linked ? t.loans.saveLink : t.loans.trackAccount} onSuccess={close}>
         <input type="hidden" name="accountId" value={account.id} />
@@ -81,7 +82,7 @@ export function TrackAccount({ account, contacts, linked, symbol, decimals }: {
         <div className="form-footer"><button type="submit" className="button secondary">{t.loans.stopTracking}</button></div>
       </ActionForm>}
     </div>}
-  </FormModal>;
+  </FormModal><HelpTip topic="trackAsUtang" /></>;
 }
 
 export function NewLoan({ today, accountGroups, contacts }: { today: string; accountGroups: AccountPickerGroup[]; contacts: Option[] }) {

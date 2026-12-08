@@ -1,0 +1,85 @@
+"use client";
+
+import Link from "next/link";
+import { CircleHelp } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLocale } from "@/i18n/client";
+import type { Messages } from "@/i18n";
+import type { GuideAnchor } from "@/i18n/guide";
+
+type Topic = keyof Messages["help"]["tips"];
+
+const anchors: Record<Topic, GuideAnchor> = {
+  availableToBudget: "available-to-budget",
+  activity: "envelope-budgeting",
+  rollover: "leftovers",
+  fundingGoal: "envelope-budgeting",
+  shortcuts: "envelope-budgeting",
+  weekendHoliday: "pay-cycles",
+  currencyDecimals: "glossary",
+  forecastBalances: "forecast",
+  safeToSpend: "forecast",
+  reconcile: "transactions-and-reconciling",
+  trackAsUtang: "utang",
+};
+
+const popoverWidth = 280;
+
+export function HelpTip({ topic, learnMore = true }: { topic: Topic; learnMore?: boolean }) {
+  const { t } = useLocale();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [style, setStyle] = useState<CSSProperties>();
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const height = popoverRef.current?.offsetHeight ?? 120;
+      const openUp = window.innerHeight - rect.bottom - 8 < height && rect.top - 8 > window.innerHeight - rect.bottom - 8;
+      const width = Math.min(popoverWidth, window.innerWidth - 16);
+      setStyle({
+        position: "fixed", zIndex: 60, width,
+        ...(openUp ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+        left: Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8)),
+      });
+    };
+    place();
+    const onScroll = (event: Event) => {
+      if (popoverRef.current && event.target instanceof Node && popoverRef.current.contains(event.target)) return;
+      setOpen(false);
+    };
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", onScroll, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", onScroll, true); };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node | null)) setOpen(false); };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  return <span className="help-tip" ref={rootRef} onKeyDown={(event) => {
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      buttonRef.current?.focus();
+    }
+  }}>
+    <button ref={buttonRef} type="button" className="help-tip-button" aria-label={t.help.label} aria-expanded={open}
+      aria-describedby={open ? id : undefined} onClick={() => setOpen((value) => !value)}>
+      <CircleHelp size={14} aria-hidden="true" />
+    </button>
+    {open && <div ref={popoverRef} id={id} role="tooltip" className="help-popover" style={style}>
+      <p>{t.help.tips[topic]}</p>
+      {learnMore && <Link href={`/guide#${anchors[topic]}`} className="text-link" onClick={() => setOpen(false)}>{t.help.learnMore}</Link>}
+    </div>}
+  </span>;
+}

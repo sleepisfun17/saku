@@ -19,6 +19,8 @@ export const cycleSettings = sqliteTable("cycle_settings", {
   holidayCountry: text("holiday_country", { enum: holidayCountries }).notNull().default("manual"),
   publicHolidays: text("public_holidays", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   dateFormat: text("date_format", { enum: dateFormats }).notNull().default("yyyy/MM/dd"),
+  settingsReviewed: integer("settings_reviewed", { mode: "boolean" }).notNull().default(false),
+  setupDismissed: integer("setup_dismissed", { mode: "boolean" }).notNull().default(false),
 }, (t) => [
   check("single_settings_row", sql`${t.id} = 1`),
   check("valid_payday", sql`typeof(${t.paydayDay}) = 'integer' and ${t.paydayDay} between 1 and 31`),

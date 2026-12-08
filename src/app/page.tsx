@@ -9,6 +9,10 @@ import { MultiCycleBudget } from "@/components/multi-cycle-budget";
 import { cycleLabel, CycleNavigation, dayLabel, EmptyState, monthLabel, PageHeader } from "@/components/page";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
+import { SetupChecklist } from "@/components/setup-checklist";
+import { budgetDatabase } from "@/db";
+import { setupProgress } from "@/db/setup";
+import { HelpTip } from "@/components/help-tip";
 import { budgetForPage, budgetMonth } from "./budget-query";
 
 const comparisonCounts = Array.from({ length: maxComparisonCount - 1 }, (_, index) => String(index + 2));
@@ -35,6 +39,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const budget = budgetForPage(selectedMonth, {
     visibleCycleCount: multiView ? Number(comparisonCount) : 1, cycleAlignment: comparisonRange, includeCalendar: monthly,
   });
+  const setup = setupProgress(budgetDatabase());
   const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } } = budget;
   const summary = calendar ?? budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
@@ -55,7 +60,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   };
   return <>
     <PageHeader title={t.nav.budget} description={t.budget.description}
-      actions={calendar ? undefined : <>{rows.length > 0 && <BudgetShortcuts cycleId={cycle.id} />}<BudgetCreation groups={groups} /></>} />
+      actions={calendar ? undefined : <>{rows.length > 0 && <><BudgetShortcuts cycleId={cycle.id} /><HelpTip topic="shortcuts" /></>}<BudgetCreation groups={groups} /></>} />
+    {!setup.complete && !setup.dismissed && <SetupChecklist steps={setup.steps} groups={groups} />}
     <div className="budget-toolbar">
       <CycleNavigation page="/" cycle={calendar ?? cycle} activeMonth={calendar ? budget.today.slice(0, 7) : budget.currentMonth}
         view={budgetView} period={monthly ? "month" : "cycle"} navigation={budget.navigation} locale={locale} dateFormat={dateFormat} {...{ cycleCount, cycleRange }} />
@@ -67,11 +73,11 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       </nav>
     </div>
     {!multiView && <section className="metrics" aria-label={t.nav.budget}>
-      <article className="metric hero-metric"><div className="metric-icon"><Wallet size={20} /></div><p>{t.budget.availableToBudget}</p><strong className="number">{money(summary.available)}</strong><small>{t.budget.availableHint}</small></article>
+      <article className="metric hero-metric"><div className="metric-icon"><Wallet size={20} /></div><p>{t.budget.availableToBudget}<HelpTip topic="availableToBudget" /></p><strong className="number">{money(summary.available)}</strong><small>{t.budget.availableHint}</small></article>
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong className="number">{money(summary.budgeted)}</strong><small>{summary.rows.filter(({ budgeted }) => budgeted !== 0).length} {t.budget.categoryCol.toLowerCase()}</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{t.budget.spentThisCycle}</p><strong className="number">{money(summary.spent)}</strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
     </section>}
-    {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} /> : <section className="panel envelopes"><header className="panel-header"><div>
+    {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} /> : <section className="panel envelopes" id="envelopes"><header className="panel-header"><div>
       <h2>{monthly ? t.budget.calendarView : t.budget.envelopes}</h2>
       <p>{locale === "id" ? "Edit alokasi atau lihat detail aktivitas kategori." : "Edit assignments or open activity for a category."}</p></div>
       <div className="header-actions">
@@ -86,7 +92,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       {rows.length === 0 ? <EmptyState title={t.budget.emptyTitle}>{t.budget.emptyHint}</EmptyState> :
         multiView ? <MultiCycleBudget budget={budget} budgetHref={budgetHref} calendar={monthly} /> :
         <div className="table-scroll"><table className="envelope-table">
-          <thead><tr><th scope="col">{t.budget.categoryCol}</th><th scope="col">{t.budget.rolloverCol}</th><th scope="col">{t.budget.budgetedCol}</th><th scope="col">{t.budget.activityCol}</th><th scope="col">{t.budget.balanceCol}</th><th scope="col"><span className="sr-only">Rules</span></th></tr></thead>
+          <thead><tr><th scope="col">{t.budget.categoryCol}</th><th scope="col">{t.budget.rolloverCol}<HelpTip topic="rollover" /></th><th scope="col">{t.budget.budgetedCol}</th><th scope="col">{t.budget.activityCol}<HelpTip topic="activity" /></th><th scope="col">{t.budget.balanceCol}</th><th scope="col"><span className="sr-only">Rules</span></th></tr></thead>
           {groups.filter(({ isIncome }) => !isIncome).map((group) => {
             const entries = rows.filter((row) => row.category.groupId === group.id && (!row.category.hidden || row.available !== 0 || row.budgeted !== 0 || row.activity !== 0));
             if (!entries.length) return null;

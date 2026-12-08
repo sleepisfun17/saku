@@ -14,6 +14,7 @@ import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "@/
 import { accountTypes, contacts, recurrenceIntervals, transactionStatuses } from "@/db/schema";
 import { dateFormats } from "@/domain/dateFormat";
 import { saveCategoryRule, saveSettings } from "@/db/settings";
+import { setSetupDismissed } from "@/db/setup";
 import { createUtang, logUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
 import { fundingGoalTypes, rolloverModes } from "@/domain/envelopeEngine";
@@ -236,6 +237,12 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         break;
       case "category":
         createCategory(database, { name: required("name", "categoryName"), groupId: field("groupId") });
+        break;
+      case "setup-dismiss":
+        setSetupDismissed(database, true);
+        break;
+      case "setup-show":
+        setSetupDismissed(database, false);
         break;
       case "payee-rule":
         savePayeeRule(database, field("payeeId"), field("categoryId") || null);
