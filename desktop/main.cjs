@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, screen, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -82,6 +82,47 @@ function waitForServer(url, child, stderrLines, timeoutMs = 30000) {
   });
 }
 
+const defaultSize = { width: 1280, height: 840 };
+const minimumSize = { width: 920, height: 620 };
+
+function windowStatePath() {
+  return path.join(app.getPath("userData"), "window-state.json");
+}
+
+// Restore the last size, position, and maximized state, unless the saved window would be
+// unreachable (for example, it was on a monitor that is no longer connected).
+function loadWindowState() {
+  const { workArea } = screen.getPrimaryDisplay();
+  const fallback = {
+    width: Math.min(defaultSize.width, workArea.width),
+    height: Math.min(defaultSize.height, workArea.height),
+    maximized: false,
+  };
+  try {
+    const saved = JSON.parse(fs.readFileSync(windowStatePath(), "utf8"));
+    const { x, y, width, height } = saved;
+    if (![x, y, width, height].every(Number.isFinite)) return fallback;
+    if (width < minimumSize.width || height < minimumSize.height) return fallback;
+    const reachable = screen.getAllDisplays().some(({ workArea: area }) =>
+      Math.min(x + width, area.x + area.width) - Math.max(x, area.x) >= 100 &&
+      Math.min(y + height, area.y + area.height) - Math.max(y, area.y) >= 50);
+    if (!reachable) return fallback;
+    return { x, y, width, height, maximized: saved.maximized === true };
+  } catch {
+    return fallback;
+  }
+}
+
+function saveWindowState(window) {
+  if (!window || window.isDestroyed() || window.isMinimized()) return;
+  try {
+    const state = { ...window.getNormalBounds(), maximized: window.isMaximized() };
+    fs.writeFileSync(windowStatePath(), JSON.stringify(state));
+  } catch {
+    // Remembering the layout must never get in the way of using or closing the app.
+  }
+}
+
 function stopServer() {
   shuttingDown = true;
   if (serverProcess && !serverProcess.killed) {
@@ -149,11 +190,12 @@ async function startApp() {
     return;
   }
 
+  const { maximized, ...bounds } = loadWindowState();
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 840,
-    minWidth: 920,
-    minHeight: 620,
+    ...bounds,
+    minWidth: minimumSize.width,
+    minHeight: minimumSize.height,
+    show: false,
     title: "Saku",
     autoHideMenuBar: true,
     icon: path.join(__dirname, "icon.png"),
@@ -171,6 +213,22 @@ async function startApp() {
       void shell.openExternal(targetUrl);
     }
     return { action: "deny" };
+  });
+
+  const window = mainWindow;
+  window.once("ready-to-show", () => {
+    if (maximized) window.maximize();
+    window.show();
+  });
+  let saveTimer = null;
+  const scheduleSave = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveWindowState(window), 500);
+  };
+  for (const event of ["resize", "move", "maximize", "unmaximize"]) window.on(event, scheduleSave);
+  window.on("close", () => {
+    clearTimeout(saveTimer);
+    saveWindowState(window);
   });
 
   mainWindow.on("closed", () => {
