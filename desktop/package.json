@@ -35,10 +35,17 @@
     "extraResources": [
       {
         "from": "app-server",
-        "to": "app-server"
+        "to": "app-server",
+        "filter": [
+          "**/*",
+          ".next/**/*",
+          "node_modules/**/*",
+          "!data{,/**/*}"
+        ]
       }
     ],
     "asar": true,
+    "afterPack": "scripts/after-pack.cjs",
     "win": {
       "icon": "icon.png",
       "signAndEditExecutable": false,

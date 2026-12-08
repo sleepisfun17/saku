@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,6 +29,10 @@ mkdirSync(addonDirectory, { recursive: true });
 cpSync(addon, fileURLToPath(new URL(addonName, addonDirectory)));
 const StagedDatabase = require(fileURLToPath(sqlitePackage));
 new StagedDatabase(":memory:").close();
+
+// Next traces the default database path (./data/budget.db) and copies it into the build.
+// Next's outputFileTracingExcludes doesn't match on Windows, so drop it here: never ship user data.
+rmSync(new URL("data/", standalone), { recursive: true, force: true });
 
 for (const [source, destination] of [[".next/static", ".next/static"], ["public", "public"], ["drizzle", "drizzle"]]) {
   cpSync(fileURLToPath(new URL(source, root)), fileURLToPath(new URL(destination, standalone)), { recursive: true });

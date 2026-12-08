@@ -20,7 +20,12 @@ if (!existsSync(iconSrc)) {
 
 console.log("Staging Next.js standalone server into desktop/app-server...");
 rmSync(appServerDir, { recursive: true, force: true });
-cpSync(standaloneSrc, appServerDir, { recursive: true });
+// Never package a database: the desktop app keeps its own in the user's AppData folder.
+const isDatabaseFile = (source) => /\.db(-wal|-shm|-journal)?$/i.test(source);
+cpSync(standaloneSrc, appServerDir, {
+  recursive: true,
+  filter: (source) => path.relative(standaloneSrc, source).split(path.sep)[0] !== "data" && !isDatabaseFile(source),
+});
 cpSync(iconSrc, iconDest);
 
 const require = createRequire(import.meta.url);
