@@ -85,6 +85,16 @@ try {
 
 $wasRunning = $task -and $task.State -eq 'Running'
 if ($wasRunning -and $PublishOnly) { throw "Stop the task '$TaskName' before using -PublishOnly." }
+
+# Changing the task's Node executable (for example after a Node upgrade) needs administrator rights.
+# Do it before stopping anything, so a declined or failed change leaves the running Saku untouched.
+$taskInstaller = Join-Path $PSScriptRoot 'install-windows-task.ps1'
+$previousNode = $null
+if ($task -and -not $PublishOnly -and $task.Actions[0].Execute -ine $node) {
+    $previousNode = $task.Actions[0].Execute
+    Write-Output "The '$TaskName' task runs '$previousNode'; switching it to '$node'."
+    & $taskInstaller -TaskName $TaskName -NodePath $node -PublishedPath $target -UpdateExisting
+}
 if ($wasRunning) {
     Stop-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop
     for ($attempt = 0; $attempt -lt 40; $attempt++) {
@@ -102,6 +112,14 @@ try {
         Add-Content -LiteralPath $config -Value "`nSAKU_PORT=$effectivePort" -Encoding utf8
     }
 } catch {
+    # The publish rolled back to the previous runtime, which was built for the previous Node.
+    if ($previousNode -and (Test-Path -LiteralPath $previousNode -PathType Leaf)) {
+        try {
+            & $taskInstaller -TaskName $TaskName -NodePath $previousNode -PublishedPath $target -UpdateExisting
+        } catch {
+            Write-Warning "The '$TaskName' task still runs '$node'. $($_.Exception.Message)"
+        }
+    }
     if ($wasRunning) { Start-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop }
     throw
 }
@@ -113,13 +131,9 @@ if ($PublishOnly) {
 }
 
 if ($task) {
-    if ($task.Actions[0].Execute -ine $node) {
-        $action = New-ScheduledTaskAction -Execute $node -Argument ('"{0}"' -f $launcher) -WorkingDirectory $runtime
-        Set-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $action -ErrorAction Stop | Out-Null
-    }
     Start-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop
 } else {
-    & (Join-Path $PSScriptRoot 'install-windows-task.ps1') -TaskName $TaskName -NodePath $node -PublishedPath $target
+    & $taskInstaller -TaskName $TaskName -NodePath $node -PublishedPath $target
 }
 
 for ($attempt = 0; $attempt -lt 30; $attempt++) {

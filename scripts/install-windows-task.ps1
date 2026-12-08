@@ -3,7 +3,9 @@ param(
     [ValidatePattern('^[^"\\/\r\n]+$')] [string]$TaskName = 'Saku',
     [string]$NodePath,
     [string]$PublishedPath,
-    [string]$ExpectedUserSid
+    [string]$ExpectedUserSid,
+    # Point an existing Saku task at a different Node executable instead of registering a new task.
+    [switch]$UpdateExisting
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,9 +32,17 @@ if (-not (Test-Path -LiteralPath $NodePath -PathType Leaf)) {
     throw "Node.js executable not found at '$NodePath'."
 }
 $node = (Resolve-Path -LiteralPath $NodePath).Path
-if (-not $PSCmdlet.ShouldProcess($TaskName, 'Register and start the Saku scheduled task')) { return }
+$operation = if ($UpdateExisting) { 'Point the Saku scheduled task at a different Node executable' } else { 'Register and start the Saku scheduled task' }
+if (-not $PSCmdlet.ShouldProcess($TaskName, $operation)) { return }
 
-if (Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction SilentlyContinue) {
+$existing = Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction SilentlyContinue |
+    Where-Object { $_.TaskName -eq $TaskName }
+if ($UpdateExisting) {
+    if (-not $existing) { throw "The scheduled task '$TaskName' does not exist, so its Node executable cannot be updated." }
+    if (@($existing.Actions).Count -ne 1 -or $existing.Actions[0].Arguments -ine ('"{0}"' -f $launcher)) {
+        throw "The task '$TaskName' does not launch $launcher. Choose a different task name."
+    }
+} elseif ($existing) {
     throw "A scheduled task called '$TaskName' already exists. Choose another name or restart the existing Saku task."
 }
 
@@ -43,21 +53,26 @@ if ($ExpectedUserSid -and $identity.User.Value -ne $ExpectedUserSid) {
 $currentPrincipal = [System.Security.Principal.WindowsPrincipal]::new($identity)
 $isAdministrator = $currentPrincipal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdministrator) {
-    if ($ExpectedUserSid) { throw 'Windows did not grant administrator rights to register the startup task.' }
+    if ($ExpectedUserSid) { throw 'Windows did not grant administrator rights to change the startup task.' }
     $shell = (Get-Process -Id $PID).Path
     $arguments = '-NoProfile -NonInteractive -File "{0}" -TaskName "{1}" -NodePath "{2}" -ExpectedUserSid "{3}"' -f `
         $PSCommandPath, $TaskName, $node, $identity.User.Value
     if ($PublishedPath) { $arguments += ' -PublishedPath "{0}"' -f $PublishedPath }
-    Write-Host 'Approve the Windows administrator prompt to register the Saku startup task.'
+    if ($UpdateExisting) { $arguments += ' -UpdateExisting' }
+    $purpose = if ($UpdateExisting) { "point the Saku startup task at $node" } else { 'register the Saku startup task' }
+    Write-Host "Approve the Windows administrator prompt to $purpose."
     try {
         $registration = Start-Process -FilePath $shell -ArgumentList $arguments -Verb RunAs `
             -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
     } catch {
-        throw "Could not open the administrator prompt for the Saku startup task. $($_.Exception.Message)"
+        throw "Could not open the administrator prompt for the Saku startup task. Run deployment in an Administrator PowerShell under your usual Windows account. $($_.Exception.Message)"
     }
     if ($registration.ExitCode -ne 0) {
-        throw 'Windows could not register or start the task. Run deployment in an Administrator PowerShell under your usual Windows account to see the Task Scheduler error.'
+        throw 'Windows could not change the Saku startup task. Run deployment in an Administrator PowerShell under your usual Windows account to see the Task Scheduler error.'
     }
+} elseif ($UpdateExisting) {
+    $action = New-ScheduledTaskAction -Execute $node -Argument ('"{0}"' -f $launcher) -WorkingDirectory $root -ErrorAction Stop
+    Set-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $action -ErrorAction Stop | Out-Null
 } else {
     $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType S4U -RunLevel Limited -ErrorAction Stop
     $action = New-ScheduledTaskAction -Execute $node -Argument ('"{0}"' -f $launcher) -WorkingDirectory $root -ErrorAction Stop
@@ -69,6 +84,10 @@ if (-not $isAdministrator) {
         -Principal $principal -Settings $settings -Description 'Run the Saku personal budget server at startup.' -ErrorAction Stop | Out-Null
 }
 
+if ($UpdateExisting) {
+    Write-Output "Saku task '$TaskName' now runs $node."
+    return
+}
 if (-not (Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction Stop)) {
     throw "Windows did not create the startup task '$TaskName'."
 }

@@ -46,6 +46,8 @@ Set-Location C:\DEV\saku
 
 The script builds before stopping the managed task. The database and `.env.saku` live outside the published runtime and persist across updates. If the checkout predates the batch launchers, run `git pull --ff-only` once to get them.
 
+If the Node.js executable changed since the last deploy, for example after a Node upgrade or switching versions with a version manager, the script asks for administrator approval to point the `Saku` task at the new executable. It does this before stopping the running task, so declining the prompt leaves the current version running. Over SSH or another session without a desktop, the prompt cannot appear: run the launcher from an Administrator PowerShell under the same Windows account instead.
+
 The updater retains the previous runtime until the replacement passes its startup check. If startup fails, the script prints the retained runtime path. Check database compatibility before restarting an older runtime, since the replacement may already have migrated the database. Keep the pre-update backup available for recovery.
 
 ### Diagnose a Windows startup error
@@ -56,7 +58,7 @@ Get-ScheduledTaskInfo -TaskName Saku
 Invoke-WebRequest http://127.0.0.1:7140/
 ```
 
-- If registration was denied after a successful build, open PowerShell 7 as administrator under the intended Windows account and run `.\scripts\deploy-windows.bat -UseExistingBuild` from the checkout.
+- If registration or the Node update of the task was denied after a successful build, open PowerShell 7 as administrator under the intended Windows account and run `.\scripts\deploy-windows.bat -UseExistingBuild` from the checkout.
 - If startup reports that the `better-sqlite3` binding is missing, run the current update launcher. It installs the native dependency and verifies that it loads in the staged runtime. Confirm the scheduled task uses the Node executable selected by deploy.
 - If the task starts but the local URL fails, run the Node and launcher paths printed by the deploy error in a PowerShell window. Close any running Saku process on that port first, or set `SAKU_PORT` to a free test port in that window and open the corresponding URL to reproduce the error.
 
