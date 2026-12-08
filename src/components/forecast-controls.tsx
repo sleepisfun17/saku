@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import type { plannedCashEntries, recurringCashEntries } from "@/db/schema";
 import { shiftDate } from "@/domain/cycleEngine";
 import { formatMoney } from "@/domain/money";
+import { DateField } from "./date-field";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
 import { dayLabel } from "./page";
@@ -40,7 +41,7 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
   categories: Category[];
   recurring?: { interval?: Schedule["interval"]; endDate?: string | null; windowDays?: number; businessDayRule?: Schedule["businessDayRule"] };
 }) {
-  const { locale, t } = useLocale();
+  const { locale, t, dateFormat } = useLocale();
   const [kind, setKind] = useState(plan && plan.amount > 0 ? "income" : "payment");
   const [interval, setInterval] = useState<string>(recurring?.interval ?? "monthly");
   const [startDate, setStartDate] = useState(plan?.dueDate ?? today);
@@ -54,7 +55,7 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
     parsedWindowDays > 0 &&
     parsedWindowDays <= 28 &&
     /^\d{4}-\d{2}-\d{2}$/.test(startDate)
-      ? `${t.forecast.windowPreview}: ${dayLabel(startDate, false, locale)} – ${dayLabel(shiftDate(startDate, parsedWindowDays), false, locale)}`
+      ? `${t.forecast.windowPreview}: ${dayLabel(startDate, false, locale, dateFormat)} – ${dayLabel(shiftDate(startDate, parsedWindowDays), false, locale, dateFormat)}`
       : t.forecast.windowDaysHint;
 
   return (
@@ -78,17 +79,16 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
           />
         </Field>
         <Field label={recurring ? t.forecast.startDateLabel : t.forecast.dueDateLabel}>
-          <input
+          <DateField
             name={recurring ? "startDate" : "dueDate"}
-            type="date"
             value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
+            onChange={setStartDate}
             required
           />
         </Field>
         {!recurring && (
           <Field label={t.forecast.dueDateEndLabel} hint={t.forecast.dueDateEndHint}>
-            <input name="dueDateEnd" type="date" defaultValue={plan?.dueDateEnd ?? ""} />
+            <DateField name="dueDateEnd" defaultValue={plan?.dueDateEnd ?? ""} />
           </Field>
         )}
         <Field label={t.common.amount}>
@@ -149,7 +149,7 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
               />
             </Field>
             <Field label={t.forecast.stopRepeatingLabel} hint={t.forecast.stopRepeatingHint}>
-              <input name="endDate" type="date" defaultValue={recurring.endDate ?? ""} />
+              <DateField name="endDate" defaultValue={recurring.endDate ?? ""} />
             </Field>
           </>
         )}
@@ -200,7 +200,7 @@ function LinkExistingSection({
   symbol: string;
   decimals: number;
 }) {
-  const { t } = useLocale();
+  const { t, formatDate } = useLocale();
   if (!transactions.length) {
     return <p className="muted">{t.forecast.noLinkableTx}</p>;
   }
@@ -212,7 +212,7 @@ function LinkExistingSection({
         defaultValue={transactions[0]?.id ?? ""}
         options={transactions.map((tx) => ({
           value: tx.id,
-          label: `${tx.date} · ${tx.label} (${formatMoney(tx.amount, symbol, decimals)})`,
+          label: `${formatDate(tx.date)} · ${tx.label} (${formatMoney(tx.amount, symbol, decimals)})`,
         }))}
       />
     </Field>
@@ -257,7 +257,7 @@ function ResolveRecurringBody({
           {keys}
           <div className="form-grid">
             <Field label={t.forecast.txDateLabel}>
-              <input name="date" type="date" defaultValue={occurrence.dueDate > today ? occurrence.dueDate : today} required />
+              <DateField name="date" defaultValue={occurrence.dueDate > today ? occurrence.dueDate : today} required />
             </Field>
             <Field label={t.forecast.actualAmountLabel} hint={t.forecast.actualAmountHint}>
               <input name="amount" inputMode="decimal" defaultValue={formatMoney(Math.abs(occurrence.amount), "", decimals, false)} required />
@@ -376,7 +376,7 @@ function RecordPlanBody({
           <input type="hidden" name="id" value={plan.id} />
           <div className="form-grid">
             <Field label={t.forecast.txDateLabel}>
-              <input name="date" type="date" defaultValue={today} required />
+              <DateField name="date" defaultValue={today} required />
             </Field>
             <Field label={t.forecast.actualAmountLabel} hint={t.forecast.actualAmountHint}>
               <input name="amount" inputMode="decimal" defaultValue={formatMoney(Math.abs(plan.amount), "", decimals, false)} required />

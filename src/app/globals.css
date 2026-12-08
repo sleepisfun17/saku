@@ -278,7 +278,22 @@ table tr > :last-child { padding-right: 19px; }
 .field small { color: var(--muted); font-size: .78rem; font-weight: 500; }
 input:not([type="checkbox"], [type="hidden"], [type="file"]), select, textarea { min-height: 38px; min-width: 0; padding: 7px 9px; border: 1px solid var(--control-line); border-radius: 7px; color: var(--ink); background: var(--surface); font-size: .88rem; font-weight: 510; transition: border-color .12s; }
 input:not([type="checkbox"], [type="hidden"], [type="file"]):hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--muted); }
-input[type="date"] { font-variant-numeric: tabular-nums; }
+.date-field { position: relative; min-width: 0; }
+.date-field-input { width: 100%; padding-right: 34px; font-variant-numeric: tabular-nums; box-sizing: border-box; }
+.date-field-input[aria-invalid="true"] { border-color: var(--red); }
+.date-field-button { position: absolute; top: 50%; right: 4px; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; transform: translateY(-50%); border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.date-field-button:hover:not(:disabled), .date-field.is-open .date-field-button { background: var(--panel-hover); color: var(--primary-dark); }
+.date-field-button:disabled { opacity: .5; cursor: default; }
+.date-popover { padding: 8px; border: 1px solid var(--control-line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #15102133; box-sizing: border-box; }
+.date-popover-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.date-popover-header strong { font-size: .88rem; font-weight: 700; }
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.date-weekday { padding: 4px 0; color: var(--muted); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.date-day { min-height: 32px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); font-size: .83rem; font-weight: 540; font-variant-numeric: tabular-nums; cursor: pointer; }
+.date-day:not(:disabled):hover { background: var(--panel-hover); }
+.date-day.today { border-color: var(--control-line); }
+.date-day.selected { color: var(--primary-dark); background: var(--selected-head); font-weight: 700; }
+.date-day:disabled { color: var(--muted); opacity: .4; cursor: default; }
 input[type="file"] { min-width: 0; font-size: .85rem; color: var(--muted); }
 input[type="file"]::file-selector-button { min-height: 34px; margin-right: 10px; padding: 0 12px; border: 1px solid var(--control-line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; font-size: .84rem; font-weight: 640; cursor: pointer; transition: background-color .12s, border-color .12s; }
 input[type="file"]::file-selector-button:hover { background: var(--panel-hover); border-color: var(--primary); }

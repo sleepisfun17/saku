@@ -34,7 +34,7 @@ export function Ledger({
   decimals: number;
   reconciledDates: Record<string, string | null>;
 }) {
-  const { locale, t } = useLocale();
+  const { locale, t, dateFormat, formatDate } = useLocale();
   const statuses = useMemo(
     () => ({ uncleared: t.ledger.uncleared, cleared: t.ledger.cleared, reconciled: t.ledger.reconciled }),
     [t],
@@ -172,7 +172,7 @@ export function Ledger({
         sortingFn: (left, right) => left.original.date.localeCompare(right.original.date) || left.original.id.localeCompare(right.original.id),
         cell: ({ row }) => (
           <>
-            <time dateTime={row.original.date}>{row.original.date}</time>
+            <time dateTime={row.original.date}>{formatDate(row.original.date)}</time>
             {row.original.date >= today && (
               <small className="ledger-date-hint">{row.original.date === today ? t.common.today : t.common.upcoming}</small>
             )}
@@ -277,14 +277,14 @@ export function Ledger({
               className="icon-button ledger-edit"
               type="button"
               onClick={() => setEditing(editing === row.original.id ? null : row.original.id)}
-              aria-label={`${t.common.edit} ${row.original.payeeName || ""} ${row.original.date}`}
+              aria-label={`${t.common.edit} ${row.original.payeeName || ""} ${formatDate(row.original.date)}`}
             >
               {t.common.edit}
             </button>
           ),
       },
     ],
-    [decimals, editing, expanded, running, selected, statuses, symbol, t, today, toggling, toggleAction],
+    [decimals, editing, expanded, formatDate, running, selected, statuses, symbol, t, today, toggling, toggleAction],
   );
 
   const table = useReactTable({
@@ -334,7 +334,7 @@ export function Ledger({
                   </>
                 )}
               </p>
-              {lastReconciled && <p>{t.ledger.lastReconciled} {dayLabel(lastReconciled, true, locale)}</p>}
+              {lastReconciled && <p>{t.ledger.lastReconciled} {dayLabel(lastReconciled, true, locale, dateFormat)}</p>}
             </>
           ) : (
             <p>{t.ledger.subtitleAll}</p>

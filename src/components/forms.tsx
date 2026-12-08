@@ -4,6 +4,7 @@ import { Children, cloneElement, isValidElement, startTransition, useActionState
 import { X } from "lucide-react";
 import { applyChange, type FormState } from "@/app/actions";
 import { useLocale } from "@/i18n/client";
+import { DateField } from "./date-field";
 
 export function ActionForm({ operation, children, label, onSuccess, className, embedded = false }: {
   operation: string; children: ReactNode; label?: string; onSuccess?: () => void; className?: string; embedded?: boolean;
@@ -34,6 +35,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
       if (typeof child.type === "string" && ["input", "select", "textarea"].includes(child.type) && child.props.type !== "hidden") {
         return cloneElement(child, { id, "aria-describedby": hint ? hintId : undefined });
       }
+      if (child.type === DateField) return cloneElement(child, { id, ariaDescribedBy: hint ? hintId : undefined });
       if (typeof child.type === "function" && (child.type as { name?: string }).name === "CustomSelect") {
         return cloneElement(child, { id, ariaDescribedBy: hint ? hintId : undefined });
       }

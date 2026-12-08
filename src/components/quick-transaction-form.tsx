@@ -10,6 +10,7 @@ import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
+import { DateField } from "./date-field";
 
 type LedgerData = ReturnType<typeof ledgerWorkspace>;
 type Entry = LedgerData["entries"][number];
@@ -450,7 +451,7 @@ export function QuickTransactionForm({
       <div className="form-grid">
         {!protectedSplit && (
           <Field label={t.common.date}>
-            <input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+            <DateField value={date} onChange={setDate} required />
           </Field>
         )}
         <Field label={t.common.notes}>

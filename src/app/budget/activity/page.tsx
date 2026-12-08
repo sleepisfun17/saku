@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatMoney, sumMoney } from "@/domain/money";
-import { cycleLabel, EmptyState, PageHeader } from "@/components/page";
+import { cycleLabel, dayLabel, EmptyState, PageHeader } from "@/components/page";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
 import { budgetForPage, budgetMonth } from "../../budget-query";
@@ -34,7 +34,7 @@ export default async function BudgetActivityPage({ searchParams }: {
   const budgetHref = typeof back === "string" && back.startsWith("/?") ? back : "/";
 
   return <>
-    <PageHeader title={context ? `${context}` : t.budget.activityTitle} description={cycleLabel(range.startDate, range.endDate, locale)}
+    <PageHeader title={context ? `${context}` : t.budget.activityTitle} description={cycleLabel(range.startDate, range.endDate, locale, budget.settings.dateFormat)}
       actions={<Link className="button secondary" href={budgetHref}>{t.budget.activityBack}</Link>} />
     <section className="panel" aria-labelledby="activity-transactions">
       <header className="panel-header"><h2 id="activity-transactions">{t.nav.transactions}</h2><p>{t.budget.activityCol}: <strong className="number">{money(total)}</strong></p></header>
@@ -43,7 +43,7 @@ export default async function BudgetActivityPage({ searchParams }: {
           <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.common.payee}</th><th scope="col">{t.common.account}</th>
             <th scope="col">{t.common.category}</th><th scope="col">{t.common.amount}</th></tr></thead>
           <tbody>{entries.map(({ id, date, payeeName, notes, accountName, categoryId, amount, parentTransactionId }) => <tr key={id}>
-            <td><time dateTime={date}>{date}</time></td>
+            <td><time dateTime={date}>{dayLabel(date, true, locale, budget.settings.dateFormat)}</time></td>
             <td>{payeeName || "—"}{(notes || parentTransactionId) && <small className="activity-note muted">
               {parentTransactionId ? `${t.ledger.splitItem}${notes ? ` · ${notes}` : ""}` : notes}</small>}</td>
             <td>{accountName}</td><td>{categories.get(categoryId)}</td>

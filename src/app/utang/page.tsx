@@ -7,7 +7,7 @@ import { contacts, transactions, utangPayments, utangRecords } from "@/db/schema
 import { localDate } from "@/domain/cycleEngine";
 import { formatMoney } from "@/domain/money";
 import { summarizeUtang } from "@/domain/utangEngine";
-import { EmptyState, PageHeader } from "@/components/page";
+import { dayLabel, EmptyState, PageHeader } from "@/components/page";
 import { NewLoan, Repayment } from "@/components/utang-controls";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
@@ -22,7 +22,7 @@ export default async function UtangPage() {
   const t = getMessages(locale);
   const database = budgetDatabase();
   const { db } = database;
-  const { currencySymbol, currencyDecimals: decimals, timeZone } = readSettings(database);
+  const { currencySymbol, currencyDecimals: decimals, timeZone, dateFormat } = readSettings(database);
   const today = localDate(timeZone);
   const tracked = accountUtangLoans(database);
   const trackedIds = new Set(tracked.map(({ accountId }) => accountId));
@@ -71,12 +71,12 @@ export default async function UtangPage() {
             return <article className="loan-row" key={loan.account ? `account:${loan.id}` : loan.id}>
               <div className="loan-info"><div><h3>{loan.title}</h3><span className={`pill status ${loan.status}`}>{statusLabel(loan.status)}</span></div>
                 <p>{loan.account ? <>{direction} · <Link className="text-link" href={`/ledger?account=${encodeURIComponent(loan.account.id)}`}>{locale === "id" ? "Akun tertaut" : "Linked account"}</Link></>
-                  : `${direction} ${money(loan.principalAmount)} · ${loan.createdDate}`}{loan.dueDate ? ` · ${t.loans.due} ${loan.dueDate}` : ""}</p>
+                  : `${direction} ${money(loan.principalAmount)} · ${dayLabel(loan.createdDate, true, locale, dateFormat)}`}{loan.dueDate ? ` · ${t.loans.due} ${dayLabel(loan.dueDate, true, locale, dateFormat)}` : ""}</p>
                 {loan.notes && <p>{loan.notes}</p>}</div>
               <div className="loan-balance"><strong className="number">{money(loan.remainingAmount)}</strong><span>{t.ledger.remaining}</span></div>
               {canRepay && <div className="loan-actions"><Repayment {...controls} /><Repayment {...controls} settle /></div>}
               {history.length > 0 && <details className="payments"><summary>{history.length} {locale === "id" ? "pembayaran" : (history.length === 1 ? "repayment" : "repayments")}</summary>
-                <ul>{history.map((payment) => <li key={payment.id}><span>{payment.date}{payment.notes ? ` · ${payment.notes}` : ""}</span><strong className="number">{money(payment.amount)}</strong></li>)}</ul>
+                <ul>{history.map((payment) => <li key={payment.id}><span><time dateTime={payment.date}>{dayLabel(payment.date, true, locale, dateFormat)}</time>{payment.notes ? ` · ${payment.notes}` : ""}</span><strong className="number">{money(payment.amount)}</strong></li>)}</ul>
               </details>}
             </article>;
           })}

@@ -85,6 +85,13 @@
       "when": 1796622112803,
       "tag": "0011_yummy_power_man",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796691735790,
+      "tag": "0012_square_quentin_quire",
+      "breakpoints": true
     }
   ]
 }

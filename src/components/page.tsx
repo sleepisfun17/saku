@@ -1,30 +1,29 @@
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { shiftMonth } from "@/domain/cycleEngine";
-import { dateLocaleTag, type Locale } from "@/i18n";
+import { formatDate, formatMonth, type DateFormat } from "@/domain/dateFormat";
+import type { Locale } from "@/i18n";
 import type { ReactNode } from "react";
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return <header className="page-header"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="header-actions">{actions}</div>}</header>;
 }
 
-export function dayLabel(date: string, year = false, locale: Locale = "en") {
-  return new Intl.DateTimeFormat(dateLocaleTag(locale), { timeZone: "UTC", month: "short", day: "numeric", ...(year && { year: "numeric" }) })
-    .format(new Date(`${date}T00:00:00Z`));
+export function dayLabel(date: string, year = false, locale: Locale = "en", dateFormat?: DateFormat) {
+  return formatDate(date, dateFormat, { withYear: year, locale });
 }
 
-export function cycleLabel(startDate: string, endDate: string, locale: Locale = "en") {
-  return `${dayLabel(startDate, startDate.slice(0, 4) !== endDate.slice(0, 4), locale)} – ${dayLabel(endDate, true, locale)}`;
+export function cycleLabel(startDate: string, endDate: string, locale: Locale = "en", dateFormat?: DateFormat) {
+  return `${dayLabel(startDate, startDate.slice(0, 4) !== endDate.slice(0, 4), locale, dateFormat)} – ${dayLabel(endDate, true, locale, dateFormat)}`;
 }
 
-export function monthLabel(nominalMonth: string, locale: Locale = "en") {
-  return new Intl.DateTimeFormat(dateLocaleTag(locale), { timeZone: "UTC", month: "long", year: "numeric" })
-    .format(new Date(`${nominalMonth}-01T00:00:00Z`));
+export function monthLabel(nominalMonth: string, locale: Locale = "en", dateFormat?: DateFormat) {
+  return formatMonth(nominalMonth, dateFormat, locale);
 }
 
-export function CycleNavigation({ page, cycle, activeMonth, view, period = "cycle", cycleCount, cycleRange, navigation, locale = "en" }: {
+export function CycleNavigation({ page, cycle, activeMonth, view, period = "cycle", cycleCount, cycleRange, navigation, locale = "en", dateFormat }: {
   page: string; cycle: { nominalMonth: string; startDate: string; endDate: string }; activeMonth: string; view?: string; period?: "cycle" | "month";
-  cycleCount?: string; cycleRange?: string; navigation: { first: string; last: string }; locale?: Locale;
+  cycleCount?: string; cycleRange?: string; navigation: { first: string; last: string }; locale?: Locale; dateFormat?: DateFormat;
 }) {
   const href = (month?: string) => {
     const parameters = new URLSearchParams();
@@ -48,7 +47,7 @@ export function CycleNavigation({ page, cycle, activeMonth, view, period = "cycl
   return <div className="cycle-nav">
     <div className="cycle-controls">
       {neighbor(-1, prevTitle, <ChevronLeft size={19} />)}
-      <span className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate, locale)}</span>
+      <span className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate, locale, dateFormat)}</span>
       {neighbor(1, nextTitle, <ChevronRight size={19} />)}
     </div>
     <Link className={`button ${current ? "subtle" : "secondary"}`} href={href()} aria-current={current ? "date" : undefined}>{currentTitle}</Link>

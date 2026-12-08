@@ -39,7 +39,7 @@ describe("Saku v1 backup settings and historical layouts", () => {
       expect(previewBudgetBackup(database, source)).toMatchObject({ categories: 1, actual_allocations: 1 });
       restoreBudgetBackup(database, source);
       expect(readSettings(database)).toMatchObject({ timeZone: "Asia/Tokyo", holidays: ["2026-12-25"],
-        holidayCountry: revision >= 8 ? "JP" : "manual", publicHolidays: revision >= 8 ? ["2026-11-23"] : [] });
+        holidayCountry: revision >= 8 ? "JP" : "manual", publicHolidays: revision >= 8 ? ["2026-11-23"] : [], dateFormat: "yyyy/MM/dd" });
       expect(database.db.select().from(schema.categories).get()).toMatchObject({ id: "food",
         actualRolloverThroughCycleId: revision >= 9 ? 7 : null });
       expect(database.db.select().from(schema.actualAllocations).get()).toMatchObject({ cycleId: 7,
@@ -52,6 +52,7 @@ describe("Saku v1 backup settings and historical layouts", () => {
     ["invalid time zone", { time_zone: "Unknown/Nowhere" }, /time zone/],
     ["invalid holiday data", { holidays: "[42]" }, /holiday settings/],
     ["invalid payday", { payday_day: 32 }, /pay cycle/],
+    ["invalid date format", { date_format: "dd.mm.yy" }, /pay cycle/],
   ] as const)("rejects %s in preview and before replacing data", (_, settings, message) => {
     const database = openBudgetDatabase(":memory:");
     try {
@@ -73,5 +74,38 @@ describe("Saku v1 backup settings and historical layouts", () => {
       backup.tables.cycle_settings = [];
       expect(() => previewBudgetBackup(database, JSON.stringify(backup))).toThrow(/one budget settings row/);
     } finally { database.sqlite.close(); }
+  });
+
+  it("defaults the date format and round-trips a chosen one", () => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      expect(readSettings(database).dateFormat).toBe("yyyy/MM/dd");
+      database.sqlite.exec("update cycle_settings set date_format = 'dd/MM/yyyy'");
+      const source = exportBudgetBackup(database);
+      expect(JSON.parse(source).tables.cycle_settings[0].date_format).toBe("dd/MM/yyyy");
+      database.sqlite.exec("update cycle_settings set date_format = 'locale'");
+      restoreBudgetBackup(database, source);
+      expect(readSettings(database).dateFormat).toBe("dd/MM/yyyy");
+    } finally { database.sqlite.close(); }
+  });
+
+  it("migration 0012 keeps existing settings and adds the default date format", () => {
+    const sqlite = new Database(":memory:");
+    try {
+      const migrations = readMigrationFiles({ migrationsFolder: "drizzle" });
+      const apply = (from: number, to: number) => {
+        for (const { sql } of migrations.slice(from, to)) for (const statement of sql) sqlite.exec(statement);
+      };
+      apply(0, 12);
+      sqlite.exec("insert into cycle_settings (id) values (1)");
+      sqlite.exec(`update cycle_settings set payday_day = 10, weekend_rule = 'next_monday', currency_symbol = 'Rp',
+        currency_decimals = 2, time_zone = 'Asia/Jakarta', holiday_rule = 'next_business_day', holidays = '["2026-12-25"]',
+        holiday_country = 'JP', public_holidays = '["2026-11-23"]'`);
+      const before = sqlite.prepare("select * from cycle_settings").get() as Record<string, unknown>;
+      expect(before.date_format).toBeUndefined();
+      apply(12, 13);
+      expect(sqlite.prepare("select * from cycle_settings").get()).toEqual({ ...before, date_format: "yyyy/MM/dd" });
+      expect(() => sqlite.exec("update cycle_settings set date_format = 'bogus'")).toThrow();
+    } finally { sqlite.close(); }
   });
 });

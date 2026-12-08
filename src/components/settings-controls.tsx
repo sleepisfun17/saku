@@ -4,9 +4,11 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import type { cycleSettings } from "@/db/schema";
 import type { HolidayCountry } from "@/domain/cycleEngine";
+import { dateFormats, formatDate } from "@/domain/dateFormat";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
 import { CustomSelect } from "./custom-select";
+import { DateField } from "./date-field";
 
 type Settings = typeof cycleSettings.$inferSelect;
 export const accountTypeLabels = {
@@ -104,6 +106,11 @@ export function CycleSettingsFields({ settings, scaleLocked }: { settings: Setti
         {scaleLocked && <input type="hidden" name="currencyDecimals" value={decimals} />}
       </Field>
       <Field label={t.settings.timeZone}><input name="timeZone" required defaultValue={settings.timeZone} placeholder="Asia/Tokyo" /></Field>
+      <Field label={t.settings.dateFormat}><CustomSelect name="dateFormat" ariaLabel={t.settings.dateFormat} defaultValue={settings.dateFormat}
+        options={dateFormats.map((value) => ({
+          value,
+          label: value === "locale" ? `${t.settings.dateFormatLocale} · ${formatDate("2026-12-08", value, { locale })}` : `${value} · ${formatDate("2026-12-08", value)}`,
+        }))} /></Field>
     </div>
   </ActionForm>;
 }
@@ -118,7 +125,7 @@ export function AddAccount({ today }: { today: string }) {
       <Field label={t.settings.budgetScope}><CustomSelect name="scope" ariaLabel={t.settings.budgetScope} defaultValue="on"
         options={[{ value: "on", label: t.settings.onBudget }, { value: "off", label: t.settings.offBudget }]} /></Field>
       <Field label={t.settings.openingAmount}><input name="openingAmount" inputMode="decimal" /></Field>
-      <Field label={t.settings.openingDate}><input name="openingDate" type="date" defaultValue={today} /></Field>
+      <Field label={t.settings.openingDate}><DateField name="openingDate" defaultValue={today} /></Field>
     </ActionForm>}
   </FormModal>;
 }

@@ -4,7 +4,7 @@ import { BudgetActivityLink } from "./budget-activity-link";
 import { cycleLabel, EmptyState } from "./page";
 
 export function CalendarBudget({ budget, budgetHref }: { budget: ReturnType<typeof budgetWorkspace>; budgetHref: string }) {
-  const { calendar, cycle, groups, rows, settings: { currencySymbol, currencyDecimals } } = budget;
+  const { calendar, cycle, groups, rows, settings: { currencySymbol, currencyDecimals, dateFormat } } = budget;
   if (!calendar) return null;
   const money = (value: number) => formatMoney(value, currencySymbol, currencyDecimals);
   const monthly = new Map(calendar.rows.map((row) => [row.categoryId, row]));
@@ -15,7 +15,7 @@ export function CalendarBudget({ budget, budgetHref }: { budget: ReturnType<type
   return <section className="panel" aria-labelledby="calendar-comparison"><header className="panel-header"><div>
     <h2 id="calendar-comparison">Calendar comparison</h2>
     <p>Months run from the 1st through the last day. The comparison uses imported Actual rollover settings where available and Saku rules for other periods.</p>
-    <p>The matching payday cycle runs {cycleLabel(cycle.startDate, cycle.endDate)}.</p>
+    <p>The matching payday cycle runs {cycleLabel(cycle.startDate, cycle.endDate, "en", dateFormat)}.</p>
   </div></header>
     {entries.length ? <div className="table-scroll" role="region" aria-label="Calendar and pay-cycle comparison" tabIndex={0}>
       <table className="calendar-budget-table">
@@ -30,10 +30,10 @@ export function CalendarBudget({ budget, budgetHref }: { budget: ReturnType<type
               <th scope="row">{category.name}</th><td className="number muted">{imported === undefined ? "—" : money(imported)}</td>
               <td className={`number ${imported !== undefined && imported !== month.budgeted ? "calendar-assignment-changed" : ""}`}>{money(month.budgeted)}</td>
               <td className="number"><BudgetActivityLink period={calendar} calendar categoryId={category.id} label={category.name}
-                value={money(month.activity)} budgetHref={budgetHref} /></td>
+                value={money(month.activity)} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
               <td className={`number ${month.available < 0 ? "color-negative" : ""}`}>{money(month.available)}</td>
               <td className="number"><BudgetActivityLink period={cycle} categoryId={category.id} label={category.name}
-                value={money(activity)} budgetHref={budgetHref} /></td>
+                value={money(activity)} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
               <td className={`number ${available < 0 ? "color-negative" : ""}`}>{money(available)}</td>
             </tr>)}
           </tbody>;
@@ -42,10 +42,10 @@ export function CalendarBudget({ budget, budgetHref }: { budget: ReturnType<type
           <td className="number muted">{calendar.imported.size ? money(sumMoney(entries.map(({ imported }) => imported ?? 0))) : "—"}</td>
           <td className="number">{money(sumMoney(entries.map(({ month }) => month.budgeted)))}</td>
           <td className="number"><BudgetActivityLink period={calendar} calendar label="All categories"
-            value={money(sumMoney(entries.map(({ month }) => month.activity)))} budgetHref={budgetHref} /></td>
+            value={money(sumMoney(entries.map(({ month }) => month.activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
           <td className="number">{money(sumMoney(entries.map(({ month }) => month.available)))}</td>
           <td className="number"><BudgetActivityLink period={cycle} label="All categories"
-            value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} /></td>
+            value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
           <td className="number">{money(sumMoney(entries.map(({ available }) => available)))}</td>
         </tr></tfoot>
       </table>

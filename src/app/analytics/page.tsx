@@ -19,7 +19,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const { cycle: query, view } = await searchParams;
   const periods = ["3", "6", "12"].find((value) => view === value) ?? "6";
   const budget = budgetForPage(budgetMonth(query), { historyLength: Number(periods) });
-  const { cycle, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
+  const { cycle, settings: { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } } = budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   const daily = new Map(budget.daily.map((entry) => [entry.date, entry]));
   const data: typeof budget.daily = [];
@@ -32,7 +32,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const history = budget.history.slice(-Number(periods));
   return <>
     <PageHeader title={t.analytics.title} description={t.analytics.description} />
-    <CycleNavigation page="/analytics" cycle={cycle} activeMonth={budget.currentMonth} view={periods} navigation={budget.navigation} locale={locale} />
+    <CycleNavigation page="/analytics" cycle={cycle} activeMonth={budget.currentMonth} view={periods} navigation={budget.navigation} locale={locale} dateFormat={dateFormat} />
     <section className="metrics" aria-label={t.analytics.title}>
       <article className="metric"><div className="metric-icon mint"><ArrowUpCircle size={20} /></div><p>{t.analytics.income}</p><strong className="number">{money(budget.income)}</strong></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{t.analytics.spending}</p><strong className="number">{money(budget.spent)}</strong></article>
@@ -62,7 +62,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <thead><tr><th scope="col">{t.budget.payCycleView}</th><th scope="col">{t.analytics.income}</th><th scope="col">{t.analytics.spending}</th>
           <th scope="col">{t.analytics.netFlow}</th><th scope="col">{t.analytics.loanFlow}</th><th scope="col">{t.analytics.endingBalance}</th></tr></thead>
         <tbody>{history.map(({ cycle: period, income, spent, utang, onBudgetBalance }) => <tr key={period.id}>
-          <th scope="row"><Link className="text-link" href={`/analytics?cycle=${period.nominalMonth}&view=${periods}`}>{cycleLabel(period.startDate, period.endDate, locale)}</Link></th>
+          <th scope="row"><Link className="text-link" href={`/analytics?cycle=${period.nominalMonth}&view=${periods}`}>{cycleLabel(period.startDate, period.endDate, locale, dateFormat)}</Link></th>
           <td className="number">{money(income)}</td><td className="number">{money(spent)}</td>
           <td className="number">{money(sumMoney([income, -spent]))}</td><td className="number">{money(utang)}</td>
           <td className="number">{money(onBudgetBalance)}</td>

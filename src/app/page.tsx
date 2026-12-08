@@ -6,7 +6,7 @@ import { AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory, MultiCyc
 import { BudgetActivityLink } from "@/components/budget-activity-link";
 import { CalendarBudget } from "@/components/calendar-budget";
 import { MultiCycleBudget } from "@/components/multi-cycle-budget";
-import { cycleLabel, CycleNavigation, EmptyState, monthLabel, PageHeader } from "@/components/page";
+import { cycleLabel, CycleNavigation, dayLabel, EmptyState, monthLabel, PageHeader } from "@/components/page";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
 import { budgetForPage, budgetMonth } from "./budget-query";
@@ -35,7 +35,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const budget = budgetForPage(selectedMonth, {
     visibleCycleCount: multiView ? Number(comparisonCount) : 1, cycleAlignment: comparisonRange, includeCalendar: monthly,
   });
-  const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
+  const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } } = budget;
   const summary = calendar ?? budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   const viewLink = (nextView?: typeof budgetView) => {
@@ -58,7 +58,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       actions={calendar ? undefined : <>{rows.length > 0 && <BudgetShortcuts cycleId={cycle.id} />}<BudgetCreation groups={groups} /></>} />
     <div className="budget-toolbar">
       <CycleNavigation page="/" cycle={calendar ?? cycle} activeMonth={calendar ? budget.today.slice(0, 7) : budget.currentMonth}
-        view={budgetView} period={monthly ? "month" : "cycle"} navigation={budget.navigation} locale={locale} {...{ cycleCount, cycleRange }} />
+        view={budgetView} period={monthly ? "month" : "cycle"} navigation={budget.navigation} locale={locale} dateFormat={dateFormat} {...{ cycleCount, cycleRange }} />
       <nav className="budget-view-switch" aria-label={t.nav.budget}>
         <Link href={viewLink()} className="button" aria-current={!budgetView ? "page" : undefined}><CalendarDays size={16} /> {t.budget.payCycleView}</Link>
         <Link href={viewLink("multi")} className="button" aria-current={budgetView === "multi" ? "page" : undefined}><Columns3 size={16} /> {t.budget.multiCycleView}</Link>
@@ -79,7 +79,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           currentSelection={cycle.nominalMonth} range={comparisonRange}
           rangeOptions={comparisonRanges.map((value) => ({ value, label: `${rangeVerb(value)} ${monthly ? t.budget.monthLabel.toLowerCase() : t.budget.cycleLabel.toLowerCase()}` }))}
           cycleOptions={budget.cycles.map(({ nominalMonth, startDate, endDate }) => ({ value: nominalMonth,
-            label: monthly ? monthLabel(nominalMonth, locale) : cycleLabel(startDate, endDate, locale) }))} />}
+            label: monthly ? monthLabel(nominalMonth, locale, dateFormat) : cycleLabel(startDate, endDate, locale, dateFormat) }))} />}
         {!monthly && <Link className="button secondary" href={`/analytics?cycle=${cycle.nominalMonth}`}>{locale === "id" ? "Laporan siklus" : "Cycle report"}</Link>}
       </div>
     </header>
@@ -93,16 +93,16 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
             return <tbody key={group.id}><tr className="group-row"><th scope="rowgroup">{group.name}</th><td />
               <td className="number">{money(sumMoney(entries.map(({ budgeted }) => budgeted)))}</td>
               <td className="number"><BudgetActivityLink period={cycle} groupId={group.id} label={group.name}
-                value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} /></td>
+                value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
               <td className="number">{money(sumMoney(entries.map(({ available }) => available)))}</td><td /></tr>
               {entries.map((row) => <tr key={row.categoryId}>
-                <th scope="row"><span className="category-name">{row.category.name}{row.rule?.isFixedBill && <span title={row.dueDate ? `${t.loans.due} ${row.dueDate}` : t.budget.fixedBill}><CalendarCheck2 size={15} /></span>}</span>
+                <th scope="row"><span className="category-name">{row.category.name}{row.rule?.isFixedBill && <span title={row.dueDate ? `${t.loans.due} ${dayLabel(row.dueDate, true, locale, dateFormat)}` : t.budget.fixedBill}><CalendarCheck2 size={15} /></span>}</span>
                   <span className={`pill rollover mobile-rollover ${row.rolloverMode}`}>{rollovers[row.rolloverMode]}</span>
                   {row.suggestedFunding > 0 && <small className="funding-hint">{locale === "id" ? "Saran" : "Suggested"} {money(row.suggestedFunding)}</small>}</th>
                 <td><span className={`pill rollover ${row.rolloverMode}`} title={row.carried ? `${money(row.carried)}` : undefined}>{rollovers[row.rolloverMode]}</span></td>
                 <td><AllocationCell cycleId={cycle.id} categoryId={row.categoryId} name={row.category.name} amount={row.budgeted} {...{ symbol, decimals }} /></td>
                 <td className="number"><BudgetActivityLink period={cycle} categoryId={row.categoryId} label={row.category.name}
-                  value={money(row.activity)} budgetHref={budgetHref} /></td>
+                  value={money(row.activity)} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
                 <td><span className={`balance number ${row.available < 0 ? "negative" : row.available > 0 ? "positive" : ""}`}>{money(row.available)}</span></td>
                 <td><EditCategory rule={row.editableRule} id={row.categoryId} name={row.category.name} decimals={decimals}
                   targets={rows.filter(({ categoryId }) => categoryId !== row.categoryId).map(({ category }) => category)} /></td>

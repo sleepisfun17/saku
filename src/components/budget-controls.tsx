@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Plus, Settings2 } from "lucide-react";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
+import { DateField } from "./date-field";
 import { CustomSelect } from "./custom-select";
 import type { CycleAlignment } from "@/db/budget";
 import type { categoryRules } from "@/db/schema";
@@ -135,7 +136,7 @@ function RuleForm({ rule, name, id, targets, decimals, close }: {
       onChange={setGoal} /></Field>
     {goal !== "none" && <Field label={t.budget.goalAmount}><input name="fundingGoalAmount" inputMode="decimal" required
       defaultValue={rule?.fundingGoalAmount != null ? formatMoney(rule.fundingGoalAmount, "", decimals, false) : ""} /></Field>}
-    {goal === "target_by_date" && <Field label={t.budget.targetDate}><input type="date" name="fundingTargetDate" required defaultValue={rule?.fundingTargetDate ?? ""} /></Field>}
+    {goal === "target_by_date" && <Field label={t.budget.targetDate}><DateField name="fundingTargetDate" required defaultValue={rule?.fundingTargetDate ?? ""} /></Field>}
     <label className="checkbox-label"><input type="checkbox" name="isFixedBill" checked={bill} onChange={(event) => setBill(event.target.checked)} /> {t.budget.fixedBill}</label>
     {bill && <Field label={t.budget.dueDayOfMonth}><input name="dueDay" type="number" min={1} max={31} defaultValue={rule?.dueDay ?? ""} /></Field>}
   </ActionForm>;

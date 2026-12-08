@@ -15,7 +15,7 @@ type Preview = ReturnType<typeof previewStatement>;
 
 export function StatementImport({ accountGroups, initial }: { accountGroups: AccountPickerGroup[]; initial?: string }) {
   const router = useRouter();
-  const { locale, t } = useLocale();
+  const { locale, t, formatDate } = useLocale();
   const [account, setAccount] = useState(initial ?? accountGroups[0]?.accounts[0]?.id ?? "");
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState<Preview>();
@@ -78,7 +78,7 @@ export function StatementImport({ accountGroups, initial }: { accountGroups: Acc
       <div className="table-scroll statement-review" role="region" aria-label={t.imports.previewBtn} tabIndex={0}><table className="forecast-table">
         <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.common.payee}</th><th scope="col">{t.common.amount}</th><th scope="col">{locale === "id" ? "Aksi impor" : "Import action"}</th></tr></thead>
         <tbody>{preview.rows.map((row, index) => <tr key={row.key}>
-          <td><time dateTime={row.date}>{row.date}</time></td><th scope="row">{row.payee || row.memo || "Unnamed transaction"}</th>
+          <td><time dateTime={row.date}>{formatDate(row.date)}</time></td><th scope="row">{row.payee || row.memo || "Unnamed transaction"}</th>
           <td className="number">{formatMoney(row.amount, preview.symbol, preview.decimals)}</td>
           <td>{row.suggested === "imported" ? t.imports.alreadyImported : <CustomSelect compact ariaLabel={`Import action for row ${index + 1}`} disabled={busy}
             value={choices[row.key] ?? row.suggested}

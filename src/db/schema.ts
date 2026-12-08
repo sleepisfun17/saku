@@ -1,6 +1,7 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { holidayCountries, holidayRules, weekendRules } from "../domain/cycleEngine";
+import { dateFormats } from "../domain/dateFormat";
 import { fundingGoalTypes, rolloverModes } from "../domain/envelopeEngine";
 import { utangDirections, utangStatuses } from "../domain/utangEngine";
 
@@ -17,11 +18,13 @@ export const cycleSettings = sqliteTable("cycle_settings", {
   holidays: text("holidays", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   holidayCountry: text("holiday_country", { enum: holidayCountries }).notNull().default("manual"),
   publicHolidays: text("public_holidays", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  dateFormat: text("date_format", { enum: dateFormats }).notNull().default("yyyy/MM/dd"),
 }, (t) => [
   check("single_settings_row", sql`${t.id} = 1`),
   check("valid_payday", sql`typeof(${t.paydayDay}) = 'integer' and ${t.paydayDay} between 1 and 31`),
   check("valid_weekend_rule", sql`${t.weekendRule} in ('exact', 'previous_friday', 'next_monday')`),
   check("valid_currency_decimals", sql`${t.currencyDecimals} in (0, 1, 2)`),
+  check("valid_date_format", sql`${t.dateFormat} in ('yyyy/MM/dd', 'yyyy-MM-dd', 'yyyyMMdd', 'dd/MM/yyyy', 'MM/dd/yyyy', 'locale')`),
 ]);
 
 export const payCycles = sqliteTable("pay_cycles", {

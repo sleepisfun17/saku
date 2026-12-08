@@ -7,13 +7,14 @@ import { formatMoney, parseMoney, sumMoney } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { localizeError } from "@/i18n/errors";
 import { ActionForm, Field, FormModal } from "./forms";
+import { DateField } from "./date-field";
 import { dayLabel } from "./page";
 
 type ReviewEntry = Parameters<typeof statementBalance>[0][number] & { label: string };
 type Props = { accountId: string; accountName: string; entries: ReviewEntry[]; today: string; symbol: string; decimals: number };
 
 function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: Props & { close: () => void }) {
-  const { locale, t } = useLocale();
+  const { locale, t, dateFormat } = useLocale();
   const [date, setDate] = useState(today);
   const [bank, setBank] = useState("");
   const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -31,8 +32,8 @@ function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: P
   return <ActionForm operation="reconcile-account" embedded onSuccess={close}>
     <input type="hidden" name="accountId" value={accountId} />
     <div className="form-grid">
-      <Field label={t.reconcile.statementDate}><input name="date" type="date" required max={today} value={date}
-        onChange={(event) => { setDate(event.target.value); setOverrides(new Map()); }} /></Field>
+      <Field label={t.reconcile.statementDate}><DateField name="date" required max={today} value={date}
+        onChange={(next) => { setDate(next); setOverrides(new Map()); }} /></Field>
       <Field label={t.reconcile.statementBalance}><input name="balance" inputMode="decimal" required value={bank}
         aria-invalid={Boolean(inputError)} onChange={(event) => setBank(event.target.value)} /></Field>
     </div>
@@ -46,12 +47,12 @@ function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: P
         <thead><tr><th scope="col">{locale === "id" ? "Cocok" : "Matched"}</th><th scope="col">{t.common.date}</th><th scope="col">{t.ledger.newTransactionBtn}</th><th scope="col">{t.common.amount}</th></tr></thead>
         <tbody>{review.map((entry) => <tr key={entry.id}>
           <td><input type="checkbox" name="clearedId" value={entry.id} checked={checked.has(entry.id)}
-            aria-label={`${entry.label} ${dayLabel(entry.date, true, locale)}`}
+            aria-label={`${entry.label} ${dayLabel(entry.date, true, locale, dateFormat)}`}
             onChange={(event) => {
               const marked = event.target.checked;
               setOverrides((previous) => new Map(previous).set(entry.id, marked));
             }} />{entry.status === "cleared" && !checked.has(entry.id) && <input type="hidden" name="uncheckedId" value={entry.id} />}</td>
-          <td><time dateTime={entry.date}>{dayLabel(entry.date, false, locale)}</time></td><th scope="row">{entry.label}</th><td className="number">{money(entry.amount)}</td>
+          <td><time dateTime={entry.date}>{dayLabel(entry.date, false, locale, dateFormat)}</time></td><th scope="row">{entry.label}</th><td className="number">{money(entry.amount)}</td>
         </tr>)}</tbody>
       </table>
     </div> : <p className="muted">{t.reconcile.noEntries}</p>}

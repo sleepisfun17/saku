@@ -8,6 +8,7 @@ import { formatMoney, sumMoney, tryEvaluateMoneyExpression } from "@/domain/mone
 import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "../combobox";
 import { accountSelectGroups, CustomSelect } from "../custom-select";
+import { DateField } from "../date-field";
 import { SplitEditor } from "./split-editor";
 import type { Entry, LedgerData, SplitDraft } from "./types";
 
@@ -312,12 +313,11 @@ export function InlineEntryRow({
     <>
       <tr className="inline-entry-row" onKeyDown={handleKeyDown}>
         <td>
-          <input
-            type="date"
-            aria-label={t.common.date}
+          <DateField
+            ariaLabel={t.common.date}
             value={date}
             disabled={protectedSplit}
-            onChange={(event) => setDate(event.target.value)}
+            onChange={setDate}
           />
         </td>
         <td>

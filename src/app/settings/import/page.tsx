@@ -17,7 +17,7 @@ export default async function ImportPage() {
   const locale = await getServerLocale();
   const t = getMessages(locale);
   const database = budgetDatabase();
-  const { currencySymbol } = readSettings(database);
+  const { currencySymbol, dateFormat } = readSettings(database);
   const references = importedAllocationReferences(database);
   return <>
     <PageHeader title={t.imports.actualTitle} description={t.imports.actualDesc}
@@ -30,7 +30,7 @@ export default async function ImportPage() {
         <thead><tr><th scope="col">{t.budget.categoryCol}</th><th scope="col">{t.budget.payCycleView}</th><th scope="col">{locale === "id" ? "Alasan" : "Reason"}</th><th scope="col">{t.common.amount}</th></tr></thead>
         <tbody>{references.map(({ allocation, cycle, categoryName }) => <tr key={allocation.externalId}>
           <th scope="row">{allocation.sourceCategoryName || categoryName || allocation.sourceCategoryId || t.common.uncategorized}</th>
-          <td>{cycleLabel(cycle.startDate, cycle.endDate, locale)}</td>
+          <td>{cycleLabel(cycle.startDate, cycle.endDate, locale, dateFormat)}</td>
           <td>{allocation.reason === "income" ? t.budget.income : (locale === "id" ? "Kategori hilang" : "Missing category")}</td>
           <td className="number">{formatMoney(allocation.sourceAmount, currencySymbol, 2)}</td>
         </tr>)}</tbody>

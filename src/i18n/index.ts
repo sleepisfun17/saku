@@ -10,25 +10,6 @@ export function dateLocaleTag(locale: Locale): string {
   return locale === "id" ? "id-ID" : "en-US";
 }
 
-export function formatDayLabel(date: string, withYear = false, locale: Locale = "en"): string {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Intl.DateTimeFormat(dateLocaleTag(locale), {
-    month: "short",
-    day: "numeric",
-    ...(withYear ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day)));
-}
-
-export function formatMonthLabel(nominalMonth: string, locale: Locale = "en"): string {
-  const [year, month] = nominalMonth.split("-").map(Number);
-  return new Intl.DateTimeFormat(dateLocaleTag(locale), {
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, 1)));
-}
-
 const en = {
   nav: {
     brandSubtitle: "Personal budget",
@@ -374,6 +355,15 @@ const en = {
     categoryTitle: "Spending by category",
     categoryEmpty: "No spending recorded in this cycle.",
   },
+  dateField: {
+    invalid: "Enter a valid date, for example {example}.",
+    beforeMin: "Choose a date on or after {date}.",
+    afterMax: "Choose a date on or before {date}.",
+    openCalendar: "Open calendar",
+    calendar: "Calendar",
+    previousMonth: "Previous month",
+    nextMonth: "Next month",
+  },
   settings: {
     title: "Settings",
     description: "Configure your pay cycle, currency, accounts, and payee rules.",
@@ -402,6 +392,8 @@ const en = {
     currencySymbol: "Currency symbol",
     decimalPlaces: "Decimal places",
     timeZone: "Time zone",
+    dateFormat: "Date format",
+    dateFormatLocale: "Language default",
     saveSettings: "Save settings",
     accountsTitle: "Accounts",
     newAccountBtn: "Account",
@@ -541,6 +533,7 @@ const en = {
     settings: {
       currencySymbol: "Enter a currency symbol or code up to eight characters.",
       holidayRule: "Choose a valid holiday rule.",
+      dateFormat: "Choose a valid date format.",
       holidayCalendar: "Choose a valid holiday calendar.",
       loadHolidays: "Load the public holiday dates before saving this calendar.",
       setPrecision: "Set currency precision before recording amounts.",
@@ -633,6 +626,7 @@ const en = {
       fields: {
         active: "active",
         businessDayRule: "businessDayRule",
+        dateFormat: "date format",
         direction: "direction",
         fundingGoalType: "fundingGoalType",
         holidayCountry: "holidayCountry",
@@ -1011,6 +1005,15 @@ const id: Messages = {
     categoryTitle: "Pengeluaran per kategori",
     categoryEmpty: "Belum ada pengeluaran pada siklus ini.",
   },
+  dateField: {
+    invalid: "Masukkan tanggal yang valid, misalnya {example}.",
+    beforeMin: "Pilih tanggal pada atau setelah {date}.",
+    afterMax: "Pilih tanggal pada atau sebelum {date}.",
+    openCalendar: "Buka kalender",
+    calendar: "Kalender",
+    previousMonth: "Bulan sebelumnya",
+    nextMonth: "Bulan berikutnya",
+  },
   settings: {
     title: "Pengaturan",
     description: "Atur hari gajian, mata uang, akun, dan aturan penerima otomatis.",
@@ -1039,6 +1042,8 @@ const id: Messages = {
     currencySymbol: "Simbol mata uang",
     decimalPlaces: "Angka desimal",
     timeZone: "Zona waktu",
+    dateFormat: "Format tanggal",
+    dateFormatLocale: "Mengikuti bahasa",
     saveSettings: "Simpan pengaturan",
     accountsTitle: "Akun",
     newAccountBtn: "Akun",
@@ -1178,6 +1183,7 @@ const id: Messages = {
     settings: {
       currencySymbol: "Masukkan simbol atau kode mata uang maksimal delapan karakter.",
       holidayRule: "Pilih aturan hari libur yang valid.",
+      dateFormat: "Pilih format tanggal yang valid.",
       holidayCalendar: "Pilih kalender hari libur yang valid.",
       loadHolidays: "Muat tanggal hari libur nasional sebelum menyimpan kalender ini.",
       setPrecision: "Atur presisi mata uang sebelum mencatat jumlah.",
@@ -1270,6 +1276,7 @@ const id: Messages = {
       fields: {
         active: "status aktif",
         businessDayRule: "aturan hari kerja",
+        dateFormat: "format tanggal",
         direction: "arah",
         fundingGoalType: "jenis target pendanaan",
         holidayCountry: "negara hari libur",

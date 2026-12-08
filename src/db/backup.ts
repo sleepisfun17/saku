@@ -1,4 +1,5 @@
 import { assertDate, holidayCountries, holidayRules, localDate, weekendRules } from "../domain/cycleEngine";
+import { isDateFormat } from "../domain/dateFormat";
 import type { BudgetDatabase } from ".";
 import { userError } from "../i18n/errors";
 
@@ -9,7 +10,7 @@ const identifier = (value: string) => `"${value.replaceAll('"', '""')}"`;
 type Cell = string | number | null;
 type Column = { name: string; type: string; notnull: number };
 const legacyColumns = new Map<string, Record<string, Cell>>([
-  ["cycle_settings", { holiday_country: "manual", public_holidays: "[]" }],
+  ["cycle_settings", { holiday_country: "manual", public_holidays: "[]", date_format: "yyyy/MM/dd" }],
   ["actual_allocations", { source_carryover: null }],
   ["categories", { actual_rollover_through_cycle_id: null }],
   ["planned_cash_entries", { due_date_end: null }],
@@ -33,7 +34,7 @@ export function exportBudgetBackup(database: BudgetDatabase) {
 function validateSettings(row: Record<string, unknown>) {
   if (row.id !== 1 || typeof row.payday_day !== "number" || !Number.isInteger(row.payday_day) ||
     row.payday_day < 1 || row.payday_day > 31 || !weekendRules.some((rule) => rule === row.weekend_rule) ||
-    ![0, 1, 2].some((precision) => precision === row.currency_decimals)) {
+    ![0, 1, 2].some((precision) => precision === row.currency_decimals) || !isDateFormat(row.date_format)) {
     throw userError("errors.backup.invalidSettings");
   }
   const invalidTimeZone = () => userError("errors.backup.invalidTimeZone");

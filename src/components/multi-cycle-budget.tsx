@@ -9,12 +9,12 @@ type Budget = ReturnType<typeof budgetWorkspace>;
 
 export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { budget: Budget; budgetHref: string; calendar?: boolean }) {
   const { rows, groups, cycle: selected, visibleCycles, visibleCalendarMonths,
-    settings: { currencySymbol: symbol, currencyDecimals: decimals } } = budget;
+    settings: { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } } = budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   const columns = (calendar ? visibleCalendarMonths.map(({ nominalMonth, rows, available, imported, startDate, endDate }) => ({
-    period: { nominalMonth, startDate, endDate }, label: monthLabel(nominalMonth), rows, available, imported, cycleId: undefined,
+    period: { nominalMonth, startDate, endDate }, label: monthLabel(nominalMonth, "en", dateFormat), rows, available, imported, cycleId: undefined,
   })) : visibleCycles.map(({ cycle, rows, available }) => ({
-    period: cycle, label: cycleLabel(cycle.startDate, cycle.endDate), rows, available, imported: undefined, cycleId: cycle.id,
+    period: cycle, label: cycleLabel(cycle.startDate, cycle.endDate, "en", dateFormat), rows, available, imported: undefined, cycleId: cycle.id,
   }))).map(({ rows, ...column }) => ({ ...column, byCategory: new Map(rows.map((row) => [row.categoryId, row])) }));
   const visibleRows = rows.filter(({ category, categoryId }) => !category.hidden || columns.some(({ byCategory, imported }) => {
     const { activity, budgeted, available } = byCategory.get(categoryId)!;
@@ -57,7 +57,7 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
               return <Fragment key={period.nominalMonth}>
                 <td className="multi-first number" title={budgeted}>{budgeted}</td>
                 <td className="number"><BudgetActivityLink period={period} calendar={calendar} groupId={group.id} label={group.name}
-                  value={money(sumMoney(amounts.map(({ activity }) => activity)))} budgetHref={budgetHref} /></td>
+                  value={money(sumMoney(amounts.map(({ activity }) => activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
                 <td className="number" title={balance}>{balance}</td>
               </Fragment>;
             })}
@@ -76,7 +76,7 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
                       name={`${category.name}, ${label}`} amount={budgeted} {...{ symbol, decimals }} />}
                 </td>
                 <td className="number"><BudgetActivityLink period={period} calendar={calendar} categoryId={categoryId} label={category.name}
-                  value={money(activity)} budgetHref={budgetHref} /></td>
+                  value={money(activity)} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
                 <td><span title={money(available)} className={`balance number ${available < 0 ? "negative" : available > 0 ? "positive" : ""}`}>{money(available)}</span></td>
               </Fragment>;
             })}

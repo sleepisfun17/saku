@@ -12,6 +12,7 @@ import { createLedgerAccount, deleteLedgerEntry, saveLedgerEntry, toggleLedgerSt
 import { reconcileAccount } from "@/db/reconciliation";
 import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "@/db/recurrence";
 import { accountTypes, contacts, recurrenceIntervals, transactionStatuses } from "@/db/schema";
+import { dateFormats } from "@/domain/dateFormat";
 import { saveCategoryRule, saveSettings } from "@/db/settings";
 import { createUtang, logUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
@@ -181,6 +182,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         saveSettings(database, { paydayDay: integer("paydayDay", "paydayDay", { min: 1, max: 31 }), weekendRule: choice("weekendRule", weekendRules),
           currencySymbol: field("currencySymbol"), currencyDecimals: integer("currencyDecimals", "currencyDecimals", { min: 0, max: 2 }), timeZone: field("timeZone"),
           holidayCountry, publicHolidays,
+          dateFormat: form.has("dateFormat") ? choice("dateFormat", dateFormats) : undefined,
           holidayRule: form.has("holidayRule") ? choice("holidayRule", holidayRules) : undefined,
           holidays: form.has("holidays") ? field("holidays").split(/[\s,]+/).filter(Boolean) : undefined },
           undefined, field("cycleScope") === "all" ? "all" : "transition");

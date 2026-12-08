@@ -29,12 +29,12 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
   </>;
 
   const { account, today, cycle, balance, clearedBalance, events, plans, recurring, categoryList, linkableTransactions } = forecast;
-  const { currencySymbol: symbol, currencyDecimals: decimals } = settings;
+  const { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } = settings;
   const missingHolidayYear = missingPublicHolidayYear(settings, shiftDate(cycle.endDate, 1));
   const planProps = { accountId: account.id, today, decimals, categories: categoryList };
 
   const formatDueRange = (start: string, end: string | null) =>
-    end && end !== start ? `${dayLabel(start, true, locale)} – ${dayLabel(end, true, locale)}` : dayLabel(start, true, locale);
+    end && end !== start ? `${dayLabel(start, true, locale, dateFormat)} – ${dayLabel(end, true, locale, dateFormat)}` : dayLabel(start, true, locale, dateFormat);
 
   const dueStatusBadge = (start: string, end: string | null) => {
     const deadline = end ?? start;
@@ -132,7 +132,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
     <PageHeader title={t.forecast.title} description={t.forecast.description} />
     <div className="forecast-toolbar">
       <ForecastAccountPicker accountGroups={accountGroups} selected={account.id} />
-      <div className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate, locale)}</div>
+      <div className="cycle-range"><CalendarDays size={16} />{cycleLabel(cycle.startDate, cycle.endDate, locale, dateFormat)}</div>
       <Link className="button secondary" href={`/ledger?account=${encodeURIComponent(account.id)}`}>
         {locale === "id" ? "Buka transaksi" : "Open ledger"}
       </Link>

@@ -1,5 +1,6 @@
 import { eq, isNotNull, max, min } from "drizzle-orm";
 import { assertDate, cycleForDate, generateCycles, holidayCountries, holidayRules, localDate, paydayForMonth, shiftDate, shiftMonth, type CycleSettings } from "../domain/cycleEngine";
+import { isDateFormat } from "../domain/dateFormat";
 import { minorUnits } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { accountReconciliations, actualAllocations, budgetAllocations, categories, categoryRuleHistory, categoryRules, cycleSettings, payCycles,
@@ -45,7 +46,7 @@ function rebuildCycleDates({ db }: BudgetDatabase, settings: CycleSettings, toda
   }
 }
 
-type HolidaySettingsFields = "holidays" | "holidayRule" | "holidayCountry" | "publicHolidays";
+type HolidaySettingsFields = "holidays" | "holidayRule" | "holidayCountry" | "publicHolidays" | "dateFormat";
 type SettingsInput = Omit<typeof cycleSettings.$inferSelect, "id" | HolidaySettingsFields> &
   Partial<Pick<typeof cycleSettings.$inferSelect, HolidaySettingsFields>>;
 
@@ -65,7 +66,9 @@ export function saveSettings(database: BudgetDatabase, input: SettingsInput,
     const publicHolidays = holidayCountry === "manual" ? [] : [...new Set((input.publicHolidays ??
       (holidayCountry === existing.holidayCountry ? existing.publicHolidays : [])).map(assertDate))].sort();
     if (holidayCountry !== "manual" && !publicHolidays.length) throw userError("errors.settings.loadHolidays");
-    const values = { ...input, holidayRule, holidays, holidayCountry, publicHolidays, currencySymbol };
+    const dateFormat = input.dateFormat ?? existing.dateFormat;
+    if (!isDateFormat(dateFormat)) throw userError("errors.settings.dateFormat");
+    const values = { ...input, holidayRule, holidays, holidayCountry, publicHolidays, currencySymbol, dateFormat };
     cycleForDate(today, values);
     const holidayMonths = new Set([...holidays, ...publicHolidays].map((date) => date.slice(0, 7)));
     for (const month of holidayRule === "exact" ? [] : holidayMonths) {

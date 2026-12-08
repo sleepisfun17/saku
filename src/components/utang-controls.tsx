@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { formatMoney } from "@/domain/money";
+import { DateField } from "./date-field";
 import type { UtangDirection } from "@/domain/utangEngine";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
@@ -43,8 +44,8 @@ function LoanFields({ today, accountGroups, contacts }: { today: string; account
     <div className="form-grid"><DirectionField /><ContactFields contacts={contacts} /></div>
     <div className="form-grid"><Field label={t.loans.loanTitle}><input name="title" required /></Field>
       <Field label={t.loans.principal}><input name="amount" inputMode="decimal" required /></Field></div>
-    <div className="form-grid"><Field label={t.loans.loanDate}><input name="date" type="date" defaultValue={today} required /></Field>
-      <Field label={t.loans.dueDate}><input name="dueDate" type="date" /></Field></div>
+    <div className="form-grid"><Field label={t.loans.loanDate}><DateField name="date" defaultValue={today} required /></Field>
+      <Field label={t.loans.dueDate}><DateField name="dueDate" /></Field></div>
     <AccountField accountGroups={accountGroups} />
     <Field label={t.common.notes}><textarea name="notes" rows={2} /></Field>
   </>;
@@ -73,7 +74,7 @@ export function TrackAccount({ account, contacts, linked, symbol, decimals }: {
             : "This account’s balance stays outside envelope funds. You can still forecast it while the account is open.")}</p>
         <div className="form-grid"><DirectionField initial={linked?.direction ?? (account.balance < 0 ? "borrowed" : "lent")} />
           <ContactFields contacts={contacts} initial={linked?.contactId} /></div>
-        <Field label={t.loans.dueDate}><input name="dueDate" type="date" defaultValue={linked?.dueDate ?? ""} /></Field>
+        <Field label={t.loans.dueDate}><DateField name="dueDate" defaultValue={linked?.dueDate ?? ""} /></Field>
       </ActionForm>
       {linked && <ActionForm operation="unlink-utang-account" embedded onSuccess={close}>
         <input type="hidden" name="accountId" value={account.id} />
@@ -102,7 +103,7 @@ export function Repayment({ id, title, today, accountGroups, accountId, remainin
       <p className="muted">{title}</p>
       <div className="form-grid"><Field label={t.common.amount}><input name="amount" inputMode="decimal" required readOnly={settle}
         defaultValue={settle ? formatMoney(remaining, "", decimals, false) : ""} /></Field>
-        <Field label={t.loans.paymentDate}><input name="date" type="date" required defaultValue={today} /></Field></div>
+        <Field label={t.loans.paymentDate}><DateField name="date" required defaultValue={today} /></Field></div>
       <AccountField accountGroups={accountGroups} accountId={accountId} required={trackedAccount} />
       <Field label={t.common.notes}><input name="notes" /></Field>
     </ActionForm>}

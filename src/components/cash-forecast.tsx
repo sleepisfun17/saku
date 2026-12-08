@@ -25,7 +25,7 @@ function readAmount(input: string, decimals: number, locale: Locale, minimum?: n
 export function CashForecast({ today, cycle, balance, clearedBalance, events, symbol, decimals }: {
   today: string; cycle: PayCycle; balance: number; clearedBalance: number; events: ForecastEvent[]; symbol: string; decimals: number;
 }) {
-  const { locale, t } = useLocale();
+  const { locale, t, dateFormat } = useLocale();
   const [spending, setSpending] = useState("");
   const [bank, setBank] = useState("");
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
@@ -48,11 +48,11 @@ export function CashForecast({ today, cycle, balance, clearedBalance, events, sy
   return <>
     <section className="metrics forecast-metrics" aria-label="Account balances">
       <article className="metric"><div className="metric-icon lavender"><Wallet size={19} /></div><p>{t.forecast.ledgerBalance}</p>
-        <strong className="number">{money(balance)}</strong><small>{dayLabel(today, true, locale)}</small></article>
+        <strong className="number">{money(balance)}</strong><small>{dayLabel(today, true, locale, dateFormat)}</small></article>
       <article className="metric"><div className="metric-icon mint"><CheckCheck size={19} /></div><p>{t.forecast.clearedBalance}</p>
         <strong className="number">{money(clearedBalance)}</strong><small>{locale === "id" ? "Transaksi kliring & terekonsiliasi" : "Cleared and reconciled transactions"}</small></article>
       <article className="metric hero-metric"><div className="metric-icon"><CalendarClock size={19} /></div><p>{t.forecast.projectedEnd}</p>
-        <strong className="number">{money(base.projectedBalance)}</strong><small>{locale === "id" ? "Hingga" : "Through"} {dayLabel(cycle.endDate, true, locale)}</small></article>
+        <strong className="number">{money(base.projectedBalance)}</strong><small>{locale === "id" ? "Hingga" : "Through"} {dayLabel(cycle.endDate, true, locale, dateFormat)}</small></article>
       <article className="metric"><div className="metric-icon mint"><ShieldCheck size={19} /></div><p>{t.forecast.safeToSpend}</p>
         <strong className="number">{money(base.safeToSpend)}</strong><small>{t.forecast.safeHint}</small></article>
     </section>
@@ -80,15 +80,15 @@ export function CashForecast({ today, cycle, balance, clearedBalance, events, sy
     </div>
 
     {forecast.shortfall && <p className="form-error forecast-alert" role="status"><CircleAlert size={18} />
-      <span>{t.forecast.shortfallAlert} <strong>{dayLabel(forecast.shortfall.date, true, locale)}</strong> ({money(-forecast.shortfall.balance)})</span>
+      <span>{t.forecast.shortfallAlert} <strong>{dayLabel(forecast.shortfall.date, true, locale, dateFormat)}</strong> ({money(-forecast.shortfall.balance)})</span>
     </p>}
 
     <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.timelineTitle}</h2>
-      <p>{locale === "id" ? `Proyeksi saldo harian hingga ${dayLabel(cycle.endDate, true, locale)}.` : `Daily balances through ${dayLabel(cycle.endDate, true, locale)}. Past-due or in-window items are counted today.`}</p></div></header>
+      <p>{locale === "id" ? `Proyeksi saldo harian hingga ${dayLabel(cycle.endDate, true, locale, dateFormat)}.` : `Daily balances through ${dayLabel(cycle.endDate, true, locale, dateFormat)}. Past-due or in-window items are counted today.`}</p></div></header>
       {forecast.timeline.length ? <div className="table-scroll"><table className="forecast-table">
         <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{locale === "id" ? "Aktivitas" : "Activity"}</th><th scope="col">{locale === "id" ? "Perubahan" : "Net change"}</th><th scope="col">{t.forecast.projectedEnd}</th></tr></thead>
         <tbody>{forecast.timeline.map(({ date, entries, change, balance }) => <tr key={date}>
-          <th scope="row"><time dateTime={date}>{dayLabel(date, false, locale)}</time></th>
+          <th scope="row"><time dateTime={date}>{dayLabel(date, false, locale, dateFormat)}</time></th>
           <td>{entries.map(({ id, label }) => <div key={id}>{label}</div>)}</td><td className="number">{money(change)}</td>
           <td className={`number ${balance < 0 ? "color-negative" : ""}`}><strong>{money(balance)}</strong></td>
         </tr>)}</tbody>

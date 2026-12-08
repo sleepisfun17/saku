@@ -22,13 +22,13 @@ export const dynamic = "force-dynamic";
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const locale = await getServerLocale();
   const database = budgetDatabase();
-  const { currencySymbol, currencyDecimals, timeZone } = readSettings(database);
+  const { currencySymbol, currencyDecimals, timeZone, dateFormat } = readSettings(database);
   const accounts = ledgerAccounts(database);
   const accountGroups = accountPickerGroups(database, { accountList: accounts, includeClosed: false });
   const { payees, categories, categoryGroups, payeeRules } = ledgerPayeesAndCategories(database);
   const today = localDate(timeZone);
   return <html lang={locale} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: initializeTheme }} /></head><body>
-    <LocaleProvider initialLocale={locale}>
+    <LocaleProvider initialLocale={locale} dateFormat={dateFormat}>
       <div className="app-shell">
         <Sidebar
           accountLayout={sidebarAccountLayout(database, accounts)}
