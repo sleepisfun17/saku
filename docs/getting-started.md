@@ -20,11 +20,20 @@ Saku is a personal budget built around payday. You give each paycheck a job, one
 
 Saku is not signed with a paid publisher certificate yet, so Windows SmartScreen may show **Windows protected your PC** with an unknown publisher. If you trust the download, select **More info**, then **Run anyway**.
 
-The app runs entirely on your computer. It has no account and no sign-in, and it does not send your budget anywhere.
+The app runs entirely on your computer. It has no account and no sign-in, and it does not send your budget anywhere. The only thing it asks the internet for is whether a newer Saku release exists on GitHub.
+
+### Updates
+
+- **Installed app:** Saku checks for a new release when it starts and every few hours, and downloads it in the background. When it is ready, Saku asks whether to restart now. If you choose **Later**, the update installs the next time you close Saku.
+- **Portable app:** it can't replace itself, so it tells you once when a new version is out and offers to open the download page. Download the new portable file and run it instead of the old one. Your budget stays where it is.
+
+Version 0.1.2 is the first with automatic updates. If you have 0.1.0 or 0.1.1, download and install the newest release once by hand.
 
 ### Where your data lives
 
-Your whole budget is one file, `budget.db`. The desktop app keeps it in `%AppData%\saku-desktop`. Paste that path into the File Explorer address bar to open it. [Make a backup](#back-up-your-budget) before you update or reinstall Saku.
+Your whole budget is one file, `budget.db`. The desktop app keeps it in `%AppData%\saku-desktop`. Paste that path into the File Explorer address bar to open it.
+
+The first time a new version of Saku starts, it copies your budget to the `backups` folder there before opening it, keeping the five most recent copies. To roll back an update, close Saku and copy one of those files over `budget.db`. Downloading your own backup is still a good habit. See [Back up your budget](#back-up-your-budget).
 
 ### Self-hosting
 

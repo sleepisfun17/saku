@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   title: { default: "Saku · Personal budget", template: "%s · Saku" },
   description: "Envelope budgeting around your payday, with an account ledger and personal loan tracking.",
   manifest: "/manifest.json",
-  icons: { icon: "/icons/saku-192.png", apple: "/icons/saku-192.png" },
+  icons: { icon: "/icons/saku-192.png", apple: "/icons/saku-apple-180.png" },
   appleWebApp: { capable: true, title: "Saku", statusBarStyle: "default" },
 };
 export const viewport: Viewport = { themeColor: "#171727" };

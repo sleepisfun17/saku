@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:seed": "tsx src/db/seed.ts",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "icons": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",
@@ -40,6 +41,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.1",
     "postcss": "^8.5.0",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.1.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",

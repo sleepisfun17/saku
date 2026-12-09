@@ -1,6 +1,6 @@
 {
   "name": "saku-desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "allowScripts": {
     "better-sqlite3@12.11.1": true,
@@ -10,11 +10,12 @@
   "main": "main.cjs",
   "scripts": {
     "prepare:server": "node scripts/prepare.mjs",
-    "build:win": "node scripts/prepare.mjs && electron-builder --win --x64",
+    "build:win": "node scripts/prepare.mjs && electron-builder --win --x64 --publish never",
     "dev": "node scripts/prepare.mjs && electron ."
   },
   "dependencies": {
-    "better-sqlite3": "^12.4.1"
+    "better-sqlite3": "^12.4.1",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@electron/rebuild": "^3.7.2",
@@ -29,8 +30,9 @@
     },
     "files": [
       "main.cjs",
+      "updates.cjs",
       "package.json",
-      "icon.png"
+      "build/icon.png"
     ],
     "extraResources": [
       {
@@ -46,9 +48,16 @@
     ],
     "asar": true,
     "afterPack": "scripts/after-pack.cjs",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "sleepisfun17",
+        "repo": "saku"
+      }
+    ],
     "win": {
-      "icon": "icon.png",
-      "signAndEditExecutable": false,
+      "icon": "build/icon.ico",
+      "signExecutable": false,
       "target": [
         {
           "target": "nsis",

@@ -87,4 +87,13 @@ Saku uses Next.js App Router, TypeScript, and Tailwind CSS. Drizzle and `better-
 - [`src/db`](src/db) contains the schema and database workflows. Run `npm run db:generate` after schema changes. Saku applies the [committed migrations](drizzle) when it opens the database.
 - [`scripts`](scripts) contains deployment and service launchers. Use `npm run deploy:build` to stage the standalone production runtime.
 
+### Release the desktop app
+
+`desktop/` wraps the standalone server in an Electron app for Windows. To publish a version:
+
+1. Bump `version` in `desktop/package.json`, for example to `0.1.3`, and commit it to `main`.
+2. Push a matching tag: `git tag -a v0.1.3 -m "Saku 0.1.3"` then `git push origin v0.1.3`.
+
+The **Build Windows Desktop App** workflow builds the installer and portable app and attaches them to the GitHub release along with `latest.yml` and the `.blockmap` files, which installed copies use to update themselves. It fails if the tag and the version differ. To change the app icon, edit `scripts/generate-icons.mjs` and run `npm run icons`.
+
 Store money as integer minor units and anchor budgeting logic to payday cycles. Run Vitest and TypeScript checks after changing domain logic or the schema. [Project rules](AGENTS.md)

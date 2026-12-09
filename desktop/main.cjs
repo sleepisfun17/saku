@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
+const { setupUpdates } = require("./updates.cjs");
 
 let mainWindow = null;
 let serverProcess = null;
@@ -123,6 +124,43 @@ function saveWindowState(window) {
   }
 }
 
+const keptBackups = 5;
+
+// The first time a version runs (after an update or reinstall), copy the budget before the server
+// opens it and applies migrations, so a bad update can be undone. The server isn't running yet, so
+// copying the database file and its WAL is consistent.
+function backupBeforeNewVersion(userDataDir, dbPath) {
+  const version = app.getVersion();
+  const marker = path.join(userDataDir, "last-version.txt");
+  let previous = null;
+  try {
+    previous = fs.readFileSync(marker, "utf8").trim();
+  } catch {
+    // First run, or a version from before this marker existed.
+  }
+  if (previous === version) return;
+  try {
+    if (fs.existsSync(dbPath)) {
+      const backupDir = path.join(userDataDir, "backups");
+      fs.mkdirSync(backupDir, { recursive: true });
+      const target = path.join(backupDir, `budget-before-${version}-${new Date().toISOString().slice(0, 10)}.db`);
+      for (const suffix of ["", "-wal", "-shm"]) {
+        if (fs.existsSync(dbPath + suffix)) fs.copyFileSync(dbPath + suffix, target + suffix);
+      }
+      const backups = fs.readdirSync(backupDir)
+        .filter((name) => /^budget-before-.+\.db$/.test(name))
+        .map((name) => ({ name, time: fs.statSync(path.join(backupDir, name)).mtimeMs }))
+        .sort((a, b) => b.time - a.time);
+      for (const { name } of backups.slice(keptBackups)) {
+        for (const suffix of ["", "-wal", "-shm"]) fs.rmSync(path.join(backupDir, name + suffix), { force: true });
+      }
+    }
+    fs.writeFileSync(marker, version);
+  } catch (error) {
+    console.error("Could not back up the budget before this version:", error);
+  }
+}
+
 function stopServer() {
   shuttingDown = true;
   if (serverProcess && !serverProcess.killed) {
@@ -149,6 +187,7 @@ async function startApp() {
   const userDataDir = app.getPath("userData");
   fs.mkdirSync(userDataDir, { recursive: true });
   const dbPath = path.join(userDataDir, "budget.db");
+  backupBeforeNewVersion(userDataDir, dbPath);
 
   const port = await findAvailablePort(3211);
   const url = `http://127.0.0.1:${port}`;
@@ -198,7 +237,7 @@ async function startApp() {
     show: false,
     title: "Saku",
     autoHideMenuBar: true,
-    icon: path.join(__dirname, "icon.png"),
+    icon: path.join(__dirname, "build", "icon.png"),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -219,6 +258,7 @@ async function startApp() {
   window.once("ready-to-show", () => {
     if (maximized) window.maximize();
     window.show();
+    setupUpdates(() => mainWindow);
   });
   let saveTimer = null;
   const scheduleSave = () => {

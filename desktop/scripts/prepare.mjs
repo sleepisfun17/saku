@@ -8,14 +8,13 @@ const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const repoRoot = path.resolve(desktopDir, "..");
 const standaloneSrc = path.join(repoRoot, ".next", "standalone");
 const appServerDir = path.join(desktopDir, "app-server");
-const iconSrc = path.join(repoRoot, "public", "icons", "saku-512.png");
-const iconDest = path.join(desktopDir, "icon.png");
+const appIcon = path.join(desktopDir, "build", "icon.ico");
 
 if (!existsSync(path.join(standaloneSrc, "server.js"))) {
   throw new Error('Missing ".next/standalone/server.js". Run "npm run deploy:build" from the repository root first.');
 }
-if (!existsSync(iconSrc)) {
-  throw new Error(`Missing app icon at "${iconSrc}".`);
+if (!existsSync(appIcon)) {
+  throw new Error(`Missing app icon at "${appIcon}". Run "npm run icons" from the repository root.`);
 }
 
 console.log("Staging Next.js standalone server into desktop/app-server...");
@@ -26,7 +25,6 @@ cpSync(standaloneSrc, appServerDir, {
   recursive: true,
   filter: (source) => path.relative(standaloneSrc, source).split(path.sep)[0] !== "data" && !isDatabaseFile(source),
 });
-cpSync(iconSrc, iconDest);
 
 const require = createRequire(import.meta.url);
 const electronPkg = require("electron/package.json");
