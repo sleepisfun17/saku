@@ -44,8 +44,8 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
     return null;
   };
 
-  const intervalLabel = (interval: "weekly" | "monthly" | "payday") =>
-    interval === "payday" ? t.forecast.payday : interval === "weekly" ? t.forecast.weekly : t.forecast.monthly;
+  const intervalLabel = (interval: "weekly" | "monthly" | "yearly" | "payday") =>
+    interval === "payday" ? t.forecast.payday : interval === "weekly" ? t.forecast.weekly : interval === "yearly" ? t.forecast.yearly : t.forecast.monthly;
 
   const businessRuleLabel = (rule: "exact" | "previous_business_day" | "next_business_day") =>
     rule === "next_business_day" ? ` · ${t.forecast.ruleNextBusiness}` : rule === "previous_business_day" ? ` · ${t.forecast.rulePrevBusiness}` : "";

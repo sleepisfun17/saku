@@ -1,6 +1,7 @@
 import { eq, isNotNull, max, min } from "drizzle-orm";
 import { assertDate, cycleForDate, generateCycles, holidayCountries, holidayRules, localDate, paydayForMonth, shiftDate, shiftMonth, type CycleSettings } from "../domain/cycleEngine";
 import { isDateFormat } from "../domain/dateFormat";
+import { maxFundingRepeatMonths } from "../domain/envelopeEngine";
 import { minorUnits } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { accountReconciliations, actualAllocations, budgetAllocations, categories, categoryRuleHistory, categoryRules, cycleSettings, payCycles,
@@ -118,6 +119,10 @@ export function saveCategoryRule(database: BudgetDatabase, input: typeof categor
     }
     if (input.fundingGoalAmount !== null) minorUnits(input.fundingGoalAmount);
     if (input.fundingTargetDate) assertDate(input.fundingTargetDate);
+    if (input.fundingRepeatMonths != null && (input.fundingGoalType !== "target_by_date" || !Number.isInteger(input.fundingRepeatMonths)
+      || input.fundingRepeatMonths < 1 || input.fundingRepeatMonths > maxFundingRepeatMonths)) {
+      throw userError("errors.budget.goalRepeat", { max: maxFundingRepeatMonths });
+    }
     const settings = readSettings(database);
     const today = date ?? localDate(settings.timeZone);
     const month = cycleForDate(today, settings).nominalMonth;
@@ -125,7 +130,7 @@ export function saveCategoryRule(database: BudgetDatabase, input: typeof categor
     const active = [...known.values()].find(({ startDate, endDate }) => startDate <= today && today <= endDate)!;
     const previous = db.select().from(categoryRules).where(eq(categoryRules.categoryId, input.categoryId)).get() ?? {
       categoryId: input.categoryId, rolloverMode: "carry_over" as const, sweepTargetId: null,
-      fundingGoalType: "none" as const, fundingGoalAmount: null, fundingTargetDate: null, isFixedBill: false, dueDay: null,
+      fundingGoalType: "none" as const, fundingGoalAmount: null, fundingTargetDate: null, fundingRepeatMonths: null, isFixedBill: false, dueDay: null,
     };
     db.insert(categoryRuleHistory).values({ ...previous, endingBefore: active.startDate }).onConflictDoNothing().run();
     db.insert(categoryRules).values(input).onConflictDoUpdate({ target: categoryRules.categoryId, set: input }).run();

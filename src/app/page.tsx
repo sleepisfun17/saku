@@ -104,7 +104,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
               {entries.map((row) => <tr key={row.categoryId}>
                 <th scope="row"><span className="category-name">{row.category.name}{row.rule?.isFixedBill && <span title={row.dueDate ? `${t.loans.due} ${dayLabel(row.dueDate, true, locale, dateFormat)}` : t.budget.fixedBill}><CalendarCheck2 size={15} /></span>}</span>
                   <span className={`pill rollover mobile-rollover ${row.rolloverMode}`}>{rollovers[row.rolloverMode]}</span>
-                  {row.suggestedFunding > 0 && <small className="funding-hint">{locale === "id" ? "Saran" : "Suggested"} {money(row.suggestedFunding)}</small>}</th>
+                  {row.suggestedFunding > 0 && <small className="funding-hint">{locale === "id" ? "Saran" : "Suggested"} {money(row.suggestedFunding)}
+                    {row.goalDate && ` ${t.budget.goalDue} ${dayLabel(row.goalDate, true, locale, dateFormat)}`}</small>}</th>
                 <td><span className={`pill rollover ${row.rolloverMode}`} title={row.carried ? `${money(row.carried)}` : undefined}>{rollovers[row.rolloverMode]}</span></td>
                 <td><AllocationCell cycleId={cycle.id} categoryId={row.categoryId} name={row.category.name} amount={row.budgeted} {...{ symbol, decimals }} /></td>
                 <td className="number"><BudgetActivityLink period={cycle} categoryId={row.categoryId} label={row.category.name}

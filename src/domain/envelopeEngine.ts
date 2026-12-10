@@ -1,4 +1,4 @@
-import { assertDate, type PayCycle } from "./cycleEngine";
+import { addMonths, assertDate, type PayCycle } from "./cycleEngine";
 import { minorUnits, sumMoney } from "./money";
 import { userError } from "../i18n/errors";
 
@@ -6,6 +6,9 @@ export const rolloverModes = ["carry_over", "reset_zero", "sweep_to_category"] a
 export const fundingGoalTypes = ["none", "fixed_per_cycle", "target_by_date", "cap_max"] as const;
 export type RolloverMode = (typeof rolloverModes)[number];
 export type FundingGoalType = (typeof fundingGoalTypes)[number];
+/** Repeat intervals (in months) offered for a target-by-date goal. */
+export const fundingRepeatOptions = [1, 3, 6, 12] as const;
+export const maxFundingRepeatMonths = 24;
 
 export interface Envelope {
   categoryId: string;
@@ -55,7 +58,25 @@ export function availableToBudget(onBudgetBalance: number, envelopes: readonly {
   return sumMoney([onBudgetBalance, ...envelopes.map(({ available }) => -available)]);
 }
 
-type FundingGoal = { type: FundingGoalType; amount?: number | null; targetDate?: string | null };
+type FundingGoal = { type: FundingGoalType; amount?: number | null; targetDate?: string | null; repeatMonths?: number | null };
+
+/**
+ * The due date a target-by-date goal works toward during a cycle. A repeating goal keeps an
+ * occurrence through the cycle that contains it, then moves on to the next occurrence.
+ */
+export function goalTargetDate(targetDate: string, repeatMonths: number | null | undefined, cycle: Pick<PayCycle, "startDate">): string {
+  assertDate(targetDate);
+  if (!repeatMonths || targetDate >= cycle.startDate) return targetDate;
+  if (!Number.isInteger(repeatMonths) || repeatMonths < 1 || repeatMonths > maxFundingRepeatMonths) {
+    throw userError("errors.budget.goalRepeat", { max: maxFundingRepeatMonths });
+  }
+  // Count whole steps from the original date so a day like the 31st is not worn down by short months.
+  const [fromYear, fromMonth] = targetDate.split("-").map(Number);
+  const [toYear, toMonth] = cycle.startDate.split("-").map(Number);
+  let step = Math.max(1, Math.floor(((toYear - fromYear) * 12 + toMonth - fromMonth) / repeatMonths));
+  while (addMonths(targetDate, step * repeatMonths) < cycle.startDate) step++;
+  return addMonths(targetDate, step * repeatMonths);
+}
 
 export function suggestedFunding(
   goal: FundingGoal,
@@ -71,7 +92,7 @@ export function suggestedFunding(
 
   const shortfall = Math.max(0, sumMoney([amount, -available]));
   if (goal.type === "cap_max") return shortfall;
-  const target = assertDate(goal.targetDate ?? "");
+  const target = goalTargetDate(goal.targetDate ?? "", goal.repeatMonths, currentCycle);
   if (!shortfall) return 0;
   const cycles = 1 + laterCycles.filter(({ startDate }) => startDate > currentCycle.startDate && startDate <= target).length;
   const thisCycle = BigInt(budgeted);

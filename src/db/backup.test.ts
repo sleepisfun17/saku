@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -98,6 +101,74 @@ describe("Saku v1 backup settings and historical layouts", () => {
           .toEqual({ settings_reviewed: withAccount ? 1 : 0, setup_dismissed: 0 });
       } finally { sqlite.close(); }
     }
+  });
+
+  const seedRulesAndSchedules = (sqlite: Database.Database) => sqlite.exec(`
+    insert or ignore into cycle_settings (id) values (1);
+    insert into category_groups (id, name) values ('bills', 'Bills');
+    insert into categories (id, group_id, name) values ('prime', 'bills', 'Amazon Prime');
+    insert into category_rules (category_id, funding_goal_type, funding_goal_amount, funding_target_date) values ('prime', 'target_by_date', 5900, '2027-03-01');
+    insert into category_rule_history (category_id, ending_before, rollover_mode, funding_goal_type, is_fixed_bill) values ('prime', '2026-11-25', 'carry_over', 'none', 0);
+    insert into accounts (id, name, type) values ('wallet', 'Wallet', 'cash');
+    insert into recurring_cash_entries (id, account_id, title, start_date, amount, interval) values ('rent', 'wallet', 'Rent', '2026-01-27', -85000, 'monthly');
+    insert into recurring_cash_resolutions (schedule_id, due_date) values ('rent', '2026-01-27');
+  `);
+
+  it("migration 0014 keeps rules, schedules and their resolutions when the app opens an older budget", () => {
+    const folder = mkdtempSync(path.join(tmpdir(), "saku-migrate-"));
+    const file = path.join(folder, "budget.db");
+    try {
+      const sqlite = new Database(file);
+      sqlite.pragma("foreign_keys = ON");
+      const migrations = readMigrationFiles({ migrationsFolder: "drizzle" });
+      for (const { sql } of migrations.slice(0, 14)) for (const statement of sql) sqlite.exec(statement);
+      // Record the applied migrations the way drizzle does, so opening the app only runs 0014.
+      sqlite.exec("create table __drizzle_migrations (id integer primary key autoincrement, hash text not null, created_at numeric)");
+      for (const { hash, folderMillis } of migrations.slice(0, 14)) {
+        sqlite.prepare("insert into __drizzle_migrations (hash, created_at) values (?, ?)").run(hash, folderMillis);
+      }
+      seedRulesAndSchedules(sqlite);
+      sqlite.close();
+
+      const database = openBudgetDatabase(file);
+      try {
+        expect(database.db.select().from(schema.categoryRules).get()).toMatchObject({ categoryId: "prime",
+          fundingTargetDate: "2027-03-01", fundingRepeatMonths: null });
+        expect(database.db.select().from(schema.recurringCashEntries).get()).toMatchObject({ id: "rent", interval: "monthly" });
+        expect(database.db.select().from(schema.recurringCashResolutions).all()).toHaveLength(1);
+        expect(database.sqlite.pragma("foreign_key_check")).toEqual([]);
+        expect(database.sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
+        database.sqlite.exec("update category_rules set funding_repeat_months = 12; update recurring_cash_entries set interval = 'yearly'");
+        expect(() => database.sqlite.exec("update category_rules set funding_repeat_months = 25")).toThrow();
+        expect(() => database.sqlite.exec("update category_rules set funding_goal_type = 'cap_max', funding_target_date = null")).toThrow();
+      } finally { database.sqlite.close(); }
+    } finally { rmSync(folder, { recursive: true, force: true }); }
+  });
+
+  it("restores a backup made before repeating goals and yearly schedules, and round-trips the new fields", () => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      const sqlite = new Database(":memory:");
+      let source: string;
+      try {
+        sqlite.pragma("foreign_keys = ON");
+        for (const { sql } of readMigrationFiles({ migrationsFolder: "drizzle" }).slice(0, 14)) for (const statement of sql) sqlite.exec(statement);
+        seedRulesAndSchedules(sqlite);
+        source = exportBudgetBackup({ sqlite, db: drizzle(sqlite, { schema }) });
+      } finally { sqlite.close(); }
+      expect(JSON.parse(source).tables.category_rules[0]).not.toHaveProperty("funding_repeat_months");
+      restoreBudgetBackup(database, source);
+      expect(database.db.select().from(schema.categoryRules).get()).toMatchObject({ fundingRepeatMonths: null });
+      expect(database.db.select().from(schema.categoryRuleHistory).get()).toMatchObject({ fundingRepeatMonths: null });
+
+      database.sqlite.exec("update category_rules set funding_repeat_months = 12; update recurring_cash_entries set interval = 'yearly'");
+      const current = exportBudgetBackup(database);
+      database.sqlite.exec("update category_rules set funding_repeat_months = null; update recurring_cash_entries set interval = 'monthly'");
+      restoreBudgetBackup(database, current);
+      expect(database.db.select().from(schema.categoryRules).get()).toMatchObject({ fundingRepeatMonths: 12 });
+      expect(database.db.select().from(schema.recurringCashEntries).get()).toMatchObject({ interval: "yearly" });
+      expect(database.db.select().from(schema.recurringCashResolutions).all()).toHaveLength(1);
+    } finally { database.sqlite.close(); }
   });
 
   it("rejects a missing settings row in preview", () => {

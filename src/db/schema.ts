@@ -63,6 +63,7 @@ export const categoryRules = sqliteTable("category_rules", {
   fundingGoalType: text("funding_goal_type", { enum: fundingGoalTypes }).notNull().default("none"),
   fundingGoalAmount: integer("funding_goal_amount"),
   fundingTargetDate: text("funding_target_date"),
+  fundingRepeatMonths: integer("funding_repeat_months"),
   isFixedBill: integer("is_fixed_bill", { mode: "boolean" }).notNull().default(false),
   dueDay: integer("due_day"),
 }, (t) => [
@@ -70,6 +71,7 @@ export const categoryRules = sqliteTable("category_rules", {
   check("valid_goal", sql`(${t.fundingGoalType} = 'none' and ${t.fundingGoalAmount} is null and ${t.fundingTargetDate} is null) or
     (${t.fundingGoalType} in ('fixed_per_cycle', 'cap_max', 'target_by_date') and ${exactMoney(t.fundingGoalAmount)} and ${t.fundingGoalAmount} >= 0 and
       (${t.fundingGoalType} = 'target_by_date') = (${t.fundingTargetDate} is not null))`),
+  check("valid_goal_repeat", sql`${t.fundingRepeatMonths} is null or (${t.fundingGoalType} = 'target_by_date' and typeof(${t.fundingRepeatMonths}) = 'integer' and ${t.fundingRepeatMonths} between 1 and 24)`),
   check("valid_due_day", sql`${t.isFixedBill} in (0, 1) and (${t.dueDay} is null or (${t.isFixedBill} = 1 and typeof(${t.dueDay}) = 'integer' and ${t.dueDay} between 1 and 31))`),
 ]);
 
@@ -81,6 +83,7 @@ export const categoryRuleHistory = sqliteTable("category_rule_history", {
   fundingGoalType: text("funding_goal_type", { enum: fundingGoalTypes }).notNull(),
   fundingGoalAmount: integer("funding_goal_amount"),
   fundingTargetDate: text("funding_target_date"),
+  fundingRepeatMonths: integer("funding_repeat_months"),
   isFixedBill: integer("is_fixed_bill", { mode: "boolean" }).notNull(),
   dueDay: integer("due_day"),
 }, (t) => [
@@ -209,7 +212,7 @@ export const accountReconciliations = sqliteTable("account_reconciliations", {
   check("valid_statement_balance", exactMoney(t.statementBalance)),
 ]);
 
-export const recurrenceIntervals = ["weekly", "monthly", "payday"] as const;
+export const recurrenceIntervals = ["weekly", "monthly", "yearly", "payday"] as const;
 export const recurringCashEntries = sqliteTable("recurring_cash_entries", {
   id: text("id").primaryKey().notNull(),
   accountId: text("account_id").notNull().references(() => accounts.id),
@@ -224,7 +227,7 @@ export const recurringCashEntries = sqliteTable("recurring_cash_entries", {
   active: integer("active", { mode: "boolean" }).notNull().default(true),
 }, (t) => [index("recurring_cash_by_account").on(t.accountId),
   check("valid_recurring_cash_amount", sql`${exactMoney(t.amount)} and ${t.amount} <> 0`),
-  check("valid_recurrence", sql`${t.interval} in ('weekly', 'monthly', 'payday') and ${t.active} in (0, 1) and (${t.endDate} is null or ${t.endDate} >= ${t.startDate}) and typeof(${t.windowDays}) = 'integer' and ${t.windowDays} between 0 and 28 and ${t.businessDayRule} in ('exact', 'previous_business_day', 'next_business_day')`),
+  check("valid_recurrence", sql`${t.interval} in ('weekly', 'monthly', 'yearly', 'payday') and ${t.active} in (0, 1) and (${t.endDate} is null or ${t.endDate} >= ${t.startDate}) and typeof(${t.windowDays}) = 'integer' and ${t.windowDays} between 0 and 28 and ${t.businessDayRule} in ('exact', 'previous_business_day', 'next_business_day')`),
 ]);
 
 export const recurringCashResolutions = sqliteTable("recurring_cash_resolutions", {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cycleForMonth, generateCycles } from "./cycleEngine";
-import { availableToBudget, closeCycle, envelopeBalances, fixedBillDueDate, suggestedFunding, type Envelope } from "./envelopeEngine";
+import { availableToBudget, closeCycle, envelopeBalances, fixedBillDueDate, goalTargetDate, suggestedFunding, type Envelope } from "./envelopeEngine";
 import { formatMoney, parseMoney, sumMoney } from "./money";
 
 const settings = { paydayDay: 25, weekendRule: "exact" } as const;
@@ -54,6 +54,28 @@ describe("envelopes", () => {
     expect(suggestedFunding({ type: "target_by_date", amount: 101, targetDate: "2025-03-25" }, 0, 0, cycle, later)).toBe(34);
     expect(suggestedFunding({ type: "target_by_date", amount: 101, targetDate: "2025-03-25" }, 34, 34, cycle, later)).toBe(0);
     expect(suggestedFunding({ type: "target_by_date", amount: 101, targetDate: "2025-01-24" }, 0, 0, cycle, later)).toBe(101);
+  });
+
+  it("moves a repeating goal to its next date after the cycle that contains it", () => {
+    const yearly = (startDate: string) => goalTargetDate("2025-03-01", 12, { startDate });
+    expect(yearly("2025-01-25")).toBe("2025-03-01");
+    expect(yearly("2025-02-25")).toBe("2025-03-01"); // the cycle that contains the due date
+    expect(yearly("2025-03-25")).toBe("2026-03-01");
+    expect(yearly("2028-02-25")).toBe("2028-03-01");
+    expect(goalTargetDate("2025-03-01", null, { startDate: "2026-01-25" })).toBe("2025-03-01");
+    expect(goalTargetDate("2024-02-29", 12, { startDate: "2025-03-10" })).toBe("2026-02-28");
+    expect(goalTargetDate("2024-02-29", 12, { startDate: "2027-03-10" })).toBe("2028-02-29");
+    expect(goalTargetDate("2025-01-31", 1, { startDate: "2025-02-25" })).toBe("2025-02-28");
+    expect(goalTargetDate("2025-01-31", 1, { startDate: "2025-03-25" })).toBe("2025-03-31");
+    expect(goalTargetDate("2025-01-15", 6, { startDate: "2025-08-25" })).toBe("2026-01-15");
+    expect(() => goalTargetDate("2025-01-15", 25, { startDate: "2025-08-25" })).toThrow();
+
+    // After the yearly payment empties the envelope, saving restarts across the next twelve cycles.
+    const after = cycleForMonth("2025-03", settings);
+    const later = generateCycles("2025-03", "2026-04", settings);
+    expect(suggestedFunding({ type: "target_by_date", amount: 1200, targetDate: "2025-03-01", repeatMonths: 12 }, 0, 0, after, later)).toBe(100);
+    expect(suggestedFunding({ type: "target_by_date", amount: 1200, targetDate: "2025-03-01" }, 0, 0, after, later)).toBe(1200);
+    expect(suggestedFunding({ type: "target_by_date", amount: 1200, targetDate: "2025-03-01", repeatMonths: 12 }, 1200, 0, after, later)).toBe(0);
   });
 
   it("finds bills due within the selected cycle and clamps shorter months", () => {

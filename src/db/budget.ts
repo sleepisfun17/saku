@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { assertDate, cycleForDate, generateCycles, localDate, shiftMonth, type PayCycle } from "../domain/cycleEngine";
-import { availableToBudget, closeCycle, envelopeBalances, fixedBillDueDate, suggestedFunding } from "../domain/envelopeEngine";
+import { availableToBudget, closeCycle, envelopeBalances, fixedBillDueDate, goalTargetDate, suggestedFunding } from "../domain/envelopeEngine";
 import { minorUnits, sumMoney } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { accounts, actualAllocations, budgetAllocations, categories, categoryGroups, categoryRuleHistory, categoryRules, payCycles, payees, transactions, utangAccountLinks } from "./schema";
@@ -42,8 +42,10 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
     const latestTransaction = db.select({ date: transactions.date }).from(transactions).orderBy(desc(transactions.date)).get()?.date ?? asOf;
     const earliestStored = db.select({ month: payCycles.nominalMonth }).from(payCycles).orderBy(payCycles.nominalMonth).get()?.month ?? currentMonth;
     const latestStored = db.select({ month: payCycles.nominalMonth }).from(payCycles).orderBy(desc(payCycles.nominalMonth)).get()?.month ?? currentMonth;
+    // A repeating goal always has its next due date within one repeat interval of any cycle.
+    const repeatSpan = Math.max(0, ...[...rules, ...pastRules].map(({ fundingRepeatMonths }) => fundingRepeatMonths ?? 0));
     const goalEnd = [...rules, ...pastRules].reduce((end, { fundingTargetDate }) => fundingTargetDate && fundingTargetDate.slice(0, 7) > end
-      ? fundingTargetDate.slice(0, 7) : end, currentMonth);
+      ? fundingTargetDate.slice(0, 7) : end, repeatSpan ? shiftMonth(currentMonth, repeatSpan) : currentMonth);
     const firstMonth = [currentMonth, earliestTransaction.slice(0, 7)].sort()[0];
     const lastMonth = [goalEnd, latestTransaction.slice(0, 7)].sort().at(-1)!;
     const planningStart = shiftMonth(firstMonth, -maxComparisonCount);
@@ -56,7 +58,7 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
       throw new BudgetPeriodUnavailable();
     }
     const firstVisibleMonth = shiftMonth([selection, currentMonth].sort()[0], -Math.max(2, historyLength - 1, cyclesBefore));
-    const lastVisibleMonth = [shiftMonth(selection > goalEnd ? selection : goalEnd, Math.max(2, cyclesAfter)), lastMonth].sort().at(-1)!;
+    const lastVisibleMonth = [shiftMonth(selection > goalEnd ? selection : goalEnd, Math.max(2, cyclesAfter, repeatSpan + 1)), lastMonth].sort().at(-1)!;
     // Leave room for a full comparison at the planning limit. The padding stays anchored to budget data.
     const comparisonStart = [earliestStored, shiftMonth(planningStart, 1 - maxComparisonCount)].sort()[0];
     const comparisonEnd = [latestStored, shiftMonth(planningEnd, maxComparisonCount - 1)].sort().at(-1)!;
@@ -208,8 +210,10 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
         return { ...entry, category: expenseCategories[categoryIndex], rule,
           editableRule: rulesByCategory.get(entry.categoryId),
           dueDate: rule?.isFixedBill && rule.dueDay ? fixedBillDueDate(cycle, rule.dueDay) : null,
+          goalDate: rule?.fundingGoalType === "target_by_date" && rule.fundingTargetDate
+            ? goalTargetDate(rule.fundingTargetDate, rule.fundingRepeatMonths, cycle) : null,
           suggestedFunding: suggestedFunding({ type: rule?.fundingGoalType ?? "none", amount: rule?.fundingGoalAmount,
-            targetDate: rule?.fundingTargetDate }, entry.available, entry.budgeted, cycle, allCycles) };
+            targetDate: rule?.fundingTargetDate, repeatMonths: rule?.fundingRepeatMonths }, entry.available, entry.budgeted, cycle, allCycles) };
       });
       return { cycle, rows, ...totals };
     });

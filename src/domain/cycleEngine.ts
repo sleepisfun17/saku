@@ -38,6 +38,13 @@ export function shiftMonth(value: string, months: number): string {
   return iso(dateAt(year, month + months, 1)).slice(0, 7);
 }
 
+/** Moves a date by whole months, clamping the day to the end of shorter months (Jan 31 + 1 month = Feb 28). */
+export function addMonths(value: string, months: number): string {
+  const [year, month, day] = assertDate(value).split("-").map(Number);
+  const lastDay = dateAt(year, month + months + 1, 0).getUTCDate();
+  return iso(dateAt(year, month + months, Math.min(day, lastDay)));
+}
+
 export function localDate(timeZone: string, instant = new Date()): string {
   const parts = new Intl.DateTimeFormat("en", {
     timeZone, year: "numeric", month: "2-digit", day: "2-digit",

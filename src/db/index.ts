@@ -11,11 +11,15 @@ export function openBudgetDatabase(filename = process.env.SAKU_DB_PATH ?? path.j
   if (filename !== ":memory:") mkdirSync(path.dirname(filename), { recursive: true });
   const sqlite = new Database(filename);
   try {
-    sqlite.pragma("foreign_keys = ON");
     sqlite.pragma("busy_timeout = 5000");
     sqlite.pragma("journal_mode = WAL");
     const db = drizzle(sqlite, { schema });
+    // Migrations that rebuild a referenced table must run with foreign keys off: the migrator wraps them in a
+    // transaction, where their own `PRAGMA foreign_keys=OFF` is ignored. Verify the links before turning them back on.
+    sqlite.pragma("foreign_keys = OFF");
     migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+    if ((sqlite.pragma("foreign_key_check") as unknown[]).length) throw new Error("A database migration left broken links between tables.");
+    sqlite.pragma("foreign_keys = ON");
     db.insert(schema.cycleSettings).values({ id: 1 }).onConflictDoNothing().run();
     return { sqlite, db };
   } catch (error) {

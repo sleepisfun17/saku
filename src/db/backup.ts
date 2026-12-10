@@ -15,6 +15,8 @@ const legacyColumns = new Map<string, Record<string, Cell>>([
   ["categories", { actual_rollover_through_cycle_id: null }],
   ["planned_cash_entries", { due_date_end: null }],
   ["recurring_cash_entries", { window_days: 0, business_day_rule: "exact" }],
+  ["category_rules", { funding_repeat_months: null }],
+  ["category_rule_history", { funding_repeat_months: null }],
 ]);
 
 function schema({ sqlite }: BudgetDatabase) {

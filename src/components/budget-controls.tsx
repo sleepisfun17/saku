@@ -10,6 +10,7 @@ import { CustomSelect } from "./custom-select";
 import type { CycleAlignment } from "@/db/budget";
 import type { categoryRules } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
+import { fundingRepeatOptions } from "@/domain/envelopeEngine";
 import { HelpTip } from "./help-tip";
 
 type ComparisonOption<T extends string = string> = { value: T; label: string };
@@ -138,6 +139,14 @@ function RuleForm({ rule, name, id, targets, decimals, close }: {
     {goal !== "none" && <Field label={t.budget.goalAmount}><input name="fundingGoalAmount" inputMode="decimal" required
       defaultValue={rule?.fundingGoalAmount != null ? formatMoney(rule.fundingGoalAmount, "", decimals, false) : ""} /></Field>}
     {goal === "target_by_date" && <Field label={t.budget.targetDate}><DateField name="fundingTargetDate" required defaultValue={rule?.fundingTargetDate ?? ""} /></Field>}
+    {goal === "target_by_date" && <Field label={t.budget.goalRepeat} hint={t.budget.goalRepeatHint}><CustomSelect name="fundingRepeatMonths"
+      ariaLabel={t.budget.goalRepeat} defaultValue={String(rule?.fundingRepeatMonths ?? 0)}
+      options={[
+        { value: "0", label: t.budget.goalRepeatNone },
+        ...fundingRepeatOptions.map((months) => ({ value: String(months), label: t.budget.goalRepeatEvery[months] })),
+        ...(rule?.fundingRepeatMonths && !fundingRepeatOptions.some((months) => months === rule.fundingRepeatMonths)
+          ? [{ value: String(rule.fundingRepeatMonths), label: `${rule.fundingRepeatMonths}` }] : []),
+      ]} /></Field>}
     <label className="checkbox-label"><input type="checkbox" name="isFixedBill" checked={bill} onChange={(event) => setBill(event.target.checked)} /> {t.budget.fixedBill}</label>
     {bill && <Field label={t.budget.dueDayOfMonth}><input name="dueDay" type="number" min={1} max={31} defaultValue={rule?.dueDay ?? ""} /></Field>}
   </ActionForm>;

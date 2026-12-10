@@ -17,7 +17,7 @@ import { saveCategoryRule, saveSettings } from "@/db/settings";
 import { setSetupDismissed } from "@/db/setup";
 import { createUtang, logUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
-import { fundingGoalTypes, rolloverModes } from "@/domain/envelopeEngine";
+import { fundingGoalTypes, maxFundingRepeatMonths, rolloverModes } from "@/domain/envelopeEngine";
 import { parseMoney, parseMoneyExpression } from "@/domain/money";
 import { loadPublicHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
@@ -197,6 +197,8 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
           sweepTargetId: rolloverMode === "sweep_to_category" ? required("sweepTargetId", "sweepTarget") : null,
           fundingGoalType, fundingGoalAmount: fundingGoalType === "none" ? null : amount(field("fundingGoalAmount")),
           fundingTargetDate: fundingGoalType === "target_by_date" ? required("fundingTargetDate", "targetDate") : null,
+          fundingRepeatMonths: fundingGoalType === "target_by_date" && field("fundingRepeatMonths") && field("fundingRepeatMonths") !== "0"
+            ? integer("fundingRepeatMonths", "repeatMonths", { min: 1, max: maxFundingRepeatMonths }) : null,
           isFixedBill, dueDay: isFixedBill && field("dueDay") ? integer("dueDay", "dueDay", { min: 1, max: 31 }) : null });
         break;
       }

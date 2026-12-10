@@ -493,3 +493,24 @@ describe("utang ledger integration", () => {
     }
   });
 });
+
+describe("repeating funding goals", () => {
+  it("spreads a yearly bill over the cycles before its date, then starts over for next year", () => {
+    const database = fixture();
+    try {
+      const today = "2026-12-15";
+      saveCategoryRule(database, { categoryId: "food", rolloverMode: "carry_over", sweepTargetId: null, fundingGoalType: "target_by_date",
+        fundingGoalAmount: 1200, fundingTargetDate: "2027-01-31", fundingRepeatMonths: 12, isFixedBill: false, dueDay: null }, today);
+      const row = (month?: string) => budgetWorkspace(database, month, today).rows.find(({ categoryId }) => categoryId === "food")!;
+
+      expect(row()).toMatchObject({ goalDate: "2027-01-31", suggestedFunding: 400 }); // three cycles until 2027-01-31
+      expect(row("2027-01")).toMatchObject({ goalDate: "2027-01-31" }); // the cycle that contains the due date
+      expect(row("2027-02")).toMatchObject({ goalDate: "2028-01-31", suggestedFunding: 100 }); // twelve cycles to next year
+
+      expect(() => saveCategoryRule(database, { categoryId: "food", rolloverMode: "carry_over", sweepTargetId: null, fundingGoalType: "cap_max",
+        fundingGoalAmount: 1200, fundingTargetDate: null, fundingRepeatMonths: 12, isFixedBill: false, dueDay: null }, today)).toThrow(/repeat/);
+    } finally {
+      database.sqlite.close();
+    }
+  });
+});
