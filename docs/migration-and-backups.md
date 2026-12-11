@@ -30,6 +30,8 @@ Payday views use the saved payday boundaries and Saku’s category rollover rule
 
 Re-importing uses Actual’s record IDs to recognize previously imported rows. New rows and missing import references or rollover flags can be added. Existing amounts, transactions, and local edits stay in place.
 
+Use **Compare with Actual** on **Settings → Import Actual backup** to review differences in transactions and monthly assignments between Saku and a fresh Actual ZIP export, and optionally apply selected changes.
+
 Use **Remove Actual import** when you need to replace source rows that a re-import would keep.
 
 1. Download a Saku backup.
