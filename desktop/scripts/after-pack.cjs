@@ -23,11 +23,16 @@ exports.default = async function verifyPackage(context) {
     "server.js",
     ".next/BUILD_ID",
     "node_modules/next/package.json",
-    "node_modules/better-sqlite3/build/Release/better_sqlite3.node",
     "drizzle/meta/_journal.json",
     "public/manifest.json",
   ];
   const missing = required.filter((file) => !fs.existsSync(path.join(server, file)));
+  const sqliteDir = path.join(server, "node_modules", "better-sqlite3");
+  const hasAddon =
+    fs.existsSync(path.join(sqliteDir, "build", "Release", "better_sqlite3.node")) ||
+    (fs.existsSync(path.join(sqliteDir, "prebuilds")) &&
+      fs.readdirSync(path.join(sqliteDir, "prebuilds")).some((f) => f.endsWith(".node")));
+  if (!hasAddon) missing.push("node_modules/better-sqlite3 native addon");
   if (missing.length) throw new Error(`Packaged Saku server is missing: ${missing.join(", ")}`);
 
   const databases = findDatabases(server);

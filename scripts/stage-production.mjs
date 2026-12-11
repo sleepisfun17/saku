@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename } from "node:path";
+import { dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
@@ -12,21 +12,21 @@ if (!existsSync(new URL("server.js", standalone))) {
 
 // The standalone trace may omit the platform-specific SQLite addon.
 const require = createRequire(import.meta.url);
-const addonName = "better_sqlite3.node";
+const sqliteRoot = dirname(require.resolve("better-sqlite3/package.json"));
 let addon;
 try {
   const Database = require("better-sqlite3");
   new Database(":memory:").close();
-  addon = Object.keys(require.cache).find((filename) => basename(filename) === addonName);
+  addon = Object.keys(require.cache).find((filename) => filename.startsWith(sqliteRoot) && filename.endsWith(".node"));
   if (!addon) throw new Error("SQLite addon was not loaded.");
 } catch (error) {
   throw new Error("SQLite’s native binding is unavailable. Run npm ci with Saku’s project install-script approval and the same Node.js used for deployment.", { cause: error });
 }
 
 const sqlitePackage = new URL("node_modules/better-sqlite3/", standalone);
-const addonDirectory = new URL("build/Release/", sqlitePackage);
-mkdirSync(addonDirectory, { recursive: true });
-cpSync(addon, fileURLToPath(new URL(addonName, addonDirectory)));
+const targetAddon = new URL(relative(sqliteRoot, addon).replaceAll("\\", "/"), sqlitePackage);
+mkdirSync(dirname(fileURLToPath(targetAddon)), { recursive: true });
+cpSync(addon, fileURLToPath(targetAddon));
 const StagedDatabase = require(fileURLToPath(sqlitePackage));
 new StagedDatabase(":memory:").close();
 

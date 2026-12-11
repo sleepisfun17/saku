@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "engines": { "node": ">=22" },
-  "allowScripts": { "better-sqlite3@12.11.1": true },
+  "allowScripts": {
+    "better-sqlite3": true,
+    "esbuild": true
+  },
   "scripts": {
     "dev": "next dev --webpack --port 3211 --hostname 127.0.0.1",
     "build": "next build --webpack",
@@ -21,10 +24,10 @@
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",
-    "adm-zip": "^0.5.16",
-    "better-sqlite3": "^12.4.1",
+    "adm-zip": "^0.6.1",
+    "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.2",
-    "lucide-react": "^0.577.0",
+    "lucide-react": "^1.89.0",
     "next": "^16.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -33,18 +36,18 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",
     "@types/adm-zip": "^0.5.7",
-    "@types/better-sqlite3": "^7.6.13",
-    "@types/node": "^24.0.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "drizzle-kit": "^0.31.0",
-    "eslint": "^9.39.5",
+    "eslint": "^10.16.0",
     "eslint-config-next": "^16.5.1",
     "postcss": "^8.5.0",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.1.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
-    "vitest": "^4.0.0"
+    "vitest": "^5.1.2"
   }
 }

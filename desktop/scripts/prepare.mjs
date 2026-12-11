@@ -31,21 +31,49 @@ const electronPkg = require("electron/package.json");
 const electronPath = require("electron");
 const electronVersion = electronPkg.version;
 
-console.log(`Rebuilding better-sqlite3 for Electron ${electronVersion}...`);
-const rebuildCli = require.resolve("@electron/rebuild/lib/cli.js");
-execFileSync(process.execPath, [rebuildCli, "-f", "-w", "better-sqlite3", "-v", electronVersion], {
+console.log("Checking better-sqlite3 under Electron Node ABI...");
+const probeScript = [
+  'const path = require("node:path");',
+  'const Database = require("better-sqlite3");',
+  'new Database(":memory:").close();',
+  'const root = path.dirname(require.resolve("better-sqlite3/package.json"));',
+  'const addon = Object.keys(require.cache).find((f) => f.startsWith(root) && f.endsWith(".node"));',
+  'if (!addon) process.exit(2);',
+  'process.stdout.write(path.relative(root, addon));',
+].join(" ");
+
+let probe = spawnSync(electronPath, ["-e", probeScript], {
   cwd: desktopDir,
-  stdio: "inherit",
+  env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+  encoding: "utf8",
 });
 
-const rebuiltAddon = path.join(desktopDir, "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node");
-if (!existsSync(rebuiltAddon)) {
-  throw new Error(`Rebuilt SQLite addon not found at "${rebuiltAddon}".`);
+if (probe.status !== 0) {
+  console.log(`Rebuilding better-sqlite3 for Electron ${electronVersion}...`);
+  const rebuildCli = require.resolve("@electron/rebuild/lib/cli.js");
+  execFileSync(process.execPath, [rebuildCli, "-f", "-w", "better-sqlite3", "-v", electronVersion], {
+    cwd: desktopDir,
+    stdio: "inherit",
+  });
+  probe = spawnSync(electronPath, ["-e", probeScript], {
+    cwd: desktopDir,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    encoding: "utf8",
+  });
+  if (probe.status !== 0) {
+    throw new Error(`Electron better-sqlite3 probe failed:\n${probe.stderr || probe.stdout}`);
+  }
 }
 
-const targetAddonDir = path.join(appServerDir, "node_modules", "better-sqlite3", "build", "Release");
-mkdirSync(targetAddonDir, { recursive: true });
-cpSync(rebuiltAddon, path.join(targetAddonDir, "better_sqlite3.node"));
+const addonRelPath = probe.stdout.trim();
+const sourceAddon = path.join(desktopDir, "node_modules", "better-sqlite3", addonRelPath);
+if (!existsSync(sourceAddon)) {
+  throw new Error(`SQLite addon not found at "${sourceAddon}".`);
+}
+
+const targetAddon = path.join(appServerDir, "node_modules", "better-sqlite3", addonRelPath);
+mkdirSync(path.dirname(targetAddon), { recursive: true });
+cpSync(sourceAddon, targetAddon);
 
 console.log("Verifying better-sqlite3 under Electron Node ABI...");
 const smoke = spawnSync(
