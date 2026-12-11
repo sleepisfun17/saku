@@ -28,7 +28,9 @@ function loadLockedTransactionIds(database: BudgetDatabase): Map<string, string>
        UNION ALL
        SELECT transaction_id AS id, 'utang' AS reason FROM utang_payments WHERE transaction_id IS NOT NULL
        UNION ALL
-       SELECT transaction_id AS id, 'schedule' AS reason FROM schedule_occurrences WHERE transaction_id IS NOT NULL`,
+       SELECT transaction_id AS id, 'schedule' AS reason FROM recurring_cash_resolutions WHERE transaction_id IS NOT NULL
+       UNION ALL
+       SELECT transaction_id AS id, 'statement' AS reason FROM statement_matches WHERE transaction_id IS NOT NULL`,
     )
     .all() as Array<{ id: string; reason: string }>;
 
