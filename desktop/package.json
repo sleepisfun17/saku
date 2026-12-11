@@ -3,7 +3,7 @@
   "version": "0.1.3",
   "private": true,
   "allowScripts": {
-    "better-sqlite3@12.11.1": true,
+    "better-sqlite3": false,
     "electron@35.7.5": true
   },
   "description": "Standalone Windows desktop wrapper for Saku budget tracker",
@@ -24,6 +24,7 @@
   },
   "build": {
     "appId": "com.saku.budget",
+    "npmRebuild": false,
     "productName": "Saku",
     "directories": {
       "output": "dist"
