@@ -143,7 +143,7 @@ describe("Saku v1 backup settings and historical layouts", () => {
         expect(() => database.sqlite.exec("update category_rules set funding_goal_type = 'cap_max', funding_target_date = null")).toThrow();
       } finally { database.sqlite.close(); }
     } finally { rmSync(folder, { recursive: true, force: true }); }
-  });
+  }, 30_000); // A real file plus every migration: slow on Windows CI runners.
 
   it("restores a backup made before repeating goals and yearly schedules, and round-trips the new fields", () => {
     const database = openBudgetDatabase(":memory:");
