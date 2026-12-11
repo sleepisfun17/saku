@@ -33,7 +33,6 @@ function baseSakuTx(overrides: Partial<CompareSakuTransaction> = {}): CompareSak
     notes: "Lunch",
     cleared: true,
     kind: "regular",
-    transferAccountId: null,
     transferTransactionId: null,
     isSplitParent: false,
     parentTransactionId: null,
@@ -237,10 +236,10 @@ describe("compareAssignments", () => {
   it("compares monthly totals, different amounts, and missing envelopes", () => {
     const result = compareAssignments({
       sakuCategories,
-      sakuCycles: [{ id: "cyc-1", startDate: "2026-12-10", endDate: "2027-01-07" }],
+      sakuCycles: [{ id: 1, nominalMonth: "2026-12", startDate: "2026-12-10", endDate: "2027-01-07" }],
       sakuAllocations: [
-        { payCycleId: "cyc-1", categoryId: "saku-cat-1", assignedAmount: 80000 },
-        { payCycleId: "cyc-1", categoryId: "saku-cat-2", assignedAmount: 10000 },
+        { cycleId: 1, categoryId: "saku-cat-1", amount: 80000 },
+        { cycleId: 1, categoryId: "saku-cat-2", amount: 10000 },
       ],
       actualBackup: baseBackup({
         categories: [

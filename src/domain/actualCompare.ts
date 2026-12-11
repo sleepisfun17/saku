@@ -31,7 +31,6 @@ export interface CompareSakuTransaction {
   notes: string | null;
   cleared: boolean;
   kind: string;
-  transferAccountId: string | null;
   transferTransactionId: string | null;
   isSplitParent: boolean;
   parentTransactionId: string | null;
@@ -386,20 +385,21 @@ export function compareTransactions(params: {
 }
 
 export interface CompareCycleInput {
-  id: string;
+  id: number;
+  nominalMonth: string;
   startDate: string;
   endDate: string;
 }
 
 export interface CompareSakuAllocation {
-  payCycleId: string;
+  cycleId: number;
   categoryId: string;
-  assignedAmount: number;
+  amount: number;
 }
 
 export interface MonthlyAssignmentTotal {
   nominalMonth: string;
-  cycleId: string | null;
+  cycleId: number | null;
   cycleStartDate: string | null;
   cycleEndDate: string | null;
   actualTotal: number;
@@ -410,7 +410,7 @@ export interface MonthlyAssignmentTotal {
 export interface DifferentAssignmentItem {
   key: string;
   nominalMonth: string;
-  cycleId: string;
+  cycleId: number;
   cycleStartDate: string;
   cycleEndDate: string;
   categoryId: string;
@@ -449,8 +449,7 @@ export function compareAssignments(params: {
 
   const cycleByMonth = new Map<string, CompareCycleInput>();
   for (const cycle of sakuCycles) {
-    const month = cycle.startDate.slice(0, 7);
-    if (!cycleByMonth.has(month)) cycleByMonth.set(month, cycle);
+    if (!cycleByMonth.has(cycle.nominalMonth)) cycleByMonth.set(cycle.nominalMonth, cycle);
   }
 
   const fromMonth = filters?.fromDate?.slice(0, 7);
@@ -461,10 +460,10 @@ export function compareAssignments(params: {
     return true;
   };
 
-  // Index Saku allocations by `${payCycleId}:${categoryId}`
+  // Index Saku allocations by `${cycleId}:${categoryId}`
   const sakuAllocMap = new Map<string, number>();
   for (const alloc of sakuAllocations) {
-    sakuAllocMap.set(`${alloc.payCycleId}:${alloc.categoryId}`, alloc.assignedAmount);
+    sakuAllocMap.set(`${alloc.cycleId}:${alloc.categoryId}`, alloc.amount);
   }
 
   // Index Actual envelope allocations by `${nominalMonth}:${sakuCategoryId}`
@@ -497,8 +496,7 @@ export function compareAssignments(params: {
   }
 
   for (const cycle of sakuCycles) {
-    const month = cycle.startDate.slice(0, 7);
-    if (inMonthRange(month)) monthsSet.add(month);
+    if (inMonthRange(cycle.nominalMonth)) monthsSet.add(cycle.nominalMonth);
   }
 
   const months = Array.from(monthsSet).sort((a, b) => b.localeCompare(a));
@@ -512,12 +510,12 @@ export function compareAssignments(params: {
 
     if (cycle) {
       for (const alloc of sakuAllocations) {
-        if (alloc.payCycleId === cycle.id) sakuTotal += alloc.assignedAmount;
+        if (alloc.cycleId === cycle.id) sakuTotal += alloc.amount;
       }
 
       const catIds = new Set<string>();
       for (const alloc of sakuAllocations) {
-        if (alloc.payCycleId === cycle.id && alloc.assignedAmount !== 0) catIds.add(alloc.categoryId);
+        if (alloc.cycleId === cycle.id && alloc.amount !== 0) catIds.add(alloc.categoryId);
       }
       for (const key of actualAllocByMonthCat.keys()) {
         if (key.startsWith(`${month}:`)) catIds.add(key.slice(month.length + 1));

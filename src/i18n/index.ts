@@ -603,6 +603,12 @@ const en = {
       failed: "The Actual backup could not be read or imported.",
       removalFailed: "The Actual import could not be removed.",
     },
+    compare: {
+      stale: "Budget or backup changed since you compared. Compare again before applying.",
+      runImportFirst: "Run Import first: the backup has an account, category, or payee that is not in Saku yet.",
+      locked: "One of the selected transactions is locked and cannot be changed.",
+      failed: "Could not compare the Actual Budget backup.",
+    },
     statement: {
       csvQuote: "A quoted CSV field is incomplete.",
       csvHeaders: "CSV needs a Date header and either Amount or Debit/Credit headers.",
@@ -1295,6 +1301,12 @@ const id: Messages = {
       removalTooLarge: "Permintaan penghapusan terlalu besar.",
       failed: "Cadangan Actual tidak dapat dibaca atau diimpor.",
       removalFailed: "Impor Actual tidak dapat dihapus.",
+    },
+    compare: {
+      stale: "Anggaran atau cadangan berubah sejak dibandingkan. Bandingkan lagi sebelum menerapkan.",
+      runImportFirst: "Jalankan Impor terlebih dahulu: cadangan memiliki akun, kategori, atau penerima yang belum ada di Saku.",
+      locked: "Salah satu transaksi yang dipilih terkunci dan tidak dapat diubah.",
+      failed: "Gagal membandingkan cadangan Actual Budget.",
     },
     statement: {
       csvQuote: "Kolom CSV bertanda kutip tidak lengkap.",

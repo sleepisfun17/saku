@@ -1,14 +1,30 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readSettings, type BudgetDatabase } from "./index";
-import { parseActualZip, type ActualBackup } from "@/domain/actualImporter";
+import { eq } from "drizzle-orm";
+import { ensureCycleDates, readSettings, type BudgetDatabase } from "./index";
+import { setAllocation } from "./budget";
+import { deleteLedgerEntry, saveLedgerEntry } from "./ledger";
+import { assertReconciliationsUnaffected } from "./reconciliation";
+import {
+  accounts,
+  actualAllocations,
+  budgetAllocations,
+  categories,
+  payCycles,
+  payees,
+  transactions,
+} from "./schema";
+import { parseActualZip, type ActualBackup } from "../domain/actualImporter";
 import {
   compareAssignments,
   compareTransactions,
   type AssignmentCompareResult,
   type CompareFilters,
+  type CompareSakuAllocation,
   type CompareSakuTransaction,
   type TransactionCompareResult,
-} from "@/domain/actualCompare";
+} from "../domain/actualCompare";
+import { sumMoney } from "../domain/money";
+import { userError } from "../i18n/errors";
 
 export interface ActualCompareReport {
   name: string;
@@ -18,38 +34,91 @@ export interface ActualCompareReport {
   assignments: AssignmentCompareResult;
 }
 
-function loadLockedTransactionIds(database: BudgetDatabase): Map<string, string> {
-  const locked = new Map<string, string>();
-  const rows = database.sqlite
+type TxRow = typeof transactions.$inferSelect;
+
+function loadLockedTransactions({ sqlite }: BudgetDatabase, ledger: TxRow[]): Map<string, string> {
+  const links = new Map<string, Set<string>>();
+  for (const { id } of ledger) links.set(id, new Set());
+  for (const { id, parentTransactionId, transferTransactionId } of ledger) {
+    for (const linkedId of [parentTransactionId, transferTransactionId]) {
+      if (linkedId === null) continue;
+      links.get(id)?.add(linkedId);
+      links.get(linkedId)?.add(id);
+    }
+  }
+
+  const rows = sqlite
     .prepare(
-      `SELECT id, 'reconciled' AS reason FROM transactions WHERE status = 'reconciled' AND parent_transaction_id IS NULL
-       UNION ALL
-       SELECT transaction_id AS id, 'utang' AS reason FROM utang_records WHERE transaction_id IS NOT NULL
-       UNION ALL
-       SELECT transaction_id AS id, 'utang' AS reason FROM utang_payments WHERE transaction_id IS NOT NULL
-       UNION ALL
-       SELECT transaction_id AS id, 'schedule' AS reason FROM recurring_cash_resolutions WHERE transaction_id IS NOT NULL
-       UNION ALL
-       SELECT transaction_id AS id, 'statement' AS reason FROM statement_matches WHERE transaction_id IS NOT NULL`,
+      `SELECT entry.id AS id, 'reconciled' AS reason FROM transactions entry
+         WHERE entry.status = 'reconciled' AND entry.parent_transaction_id IS NULL
+           AND EXISTS (
+             SELECT 1 FROM account_reconciliations statement
+             WHERE statement.account_id = entry.account_id AND statement.statement_date >= entry.date
+           )
+       UNION ALL SELECT transaction_id AS id, 'planned' AS reason FROM planned_cash_entries WHERE transaction_id IS NOT NULL
+       UNION ALL SELECT transaction_id AS id, 'schedule' AS reason FROM recurring_cash_resolutions WHERE transaction_id IS NOT NULL
+       UNION ALL SELECT transaction_id AS id, 'statement' AS reason FROM statement_matches
+       UNION ALL SELECT transaction_id AS id, 'utang' AS reason FROM utang_records WHERE transaction_id IS NOT NULL
+       UNION ALL SELECT transaction_id AS id, 'utang' AS reason FROM utang_payments WHERE transaction_id IS NOT NULL`,
     )
     .all() as Array<{ id: string; reason: string }>;
 
+  const locked = new Map<string, string>();
   for (const row of rows) {
     if (!locked.has(row.id)) locked.set(row.id, row.reason);
+  }
+
+  // Propagate lock across split and transfer families so they stay consistent.
+  for (const [id, reason] of locked) {
+    for (const linkedId of links.get(id) ?? []) {
+      if (!locked.has(linkedId)) locked.set(linkedId, reason);
+    }
   }
   return locked;
 }
 
-function computeCompareDigest(input: Buffer, transactions: TransactionCompareResult, assignments: AssignmentCompareResult): string {
+function computeCompareDigest(
+  input: Buffer,
+  transactionsResult: TransactionCompareResult,
+  assignmentsResult: AssignmentCompareResult,
+): string {
   const hash = createHash("sha256");
   hash.update(input);
-  hash.update(JSON.stringify({
-    changed: transactions.changed.map((c) => [c.sakuId, c.actualId, c.changedFields]),
-    onlyInActual: transactions.onlyInActual.map((a) => a.actualId),
-    onlyInSaku: transactions.onlyInSaku.map((s) => s.sakuId),
-    differentAmounts: assignments.differentAmounts.map((d) => [d.cycleId, d.categoryId, d.sakuAmount, d.actualAmount]),
-  }));
+  hash.update(
+    JSON.stringify({
+      changed: transactionsResult.changed.map((c) => [c.sakuId, c.actualId, c.changedFields]),
+      onlyInActual: transactionsResult.onlyInActual.map((a) => a.actualId),
+      onlyInSaku: transactionsResult.onlyInSaku.map((s) => s.sakuId),
+      differentAmounts: assignmentsResult.differentAmounts.map((d) => [d.cycleId, d.categoryId, d.sakuAmount, d.actualAmount]),
+    }),
+  );
   return hash.digest("hex");
+}
+
+function effectiveSakuAllocations({ db }: BudgetDatabase): CompareSakuAllocation[] {
+  const merged = new Map<string, CompareSakuAllocation>();
+  const keyOf = (cycleId: number, categoryId: string) => `${cycleId}/${categoryId}`;
+
+  for (const row of db.select().from(actualAllocations).all()) {
+    const key = keyOf(row.cycleId, row.categoryId);
+    const prev = merged.get(key);
+    merged.set(key, {
+      cycleId: row.cycleId,
+      categoryId: row.categoryId,
+      amount: sumMoney([prev?.amount ?? 0, row.amount]),
+    });
+  }
+
+  for (const row of db.select().from(budgetAllocations).all()) {
+    const key = keyOf(row.cycleId, row.categoryId);
+    merged.set(key, {
+      cycleId: row.cycleId,
+      categoryId: row.categoryId,
+      amount: row.amount,
+    });
+  }
+
+  return Array.from(merged.values());
 }
 
 export function compareWithActual(
@@ -57,49 +126,32 @@ export function compareWithActual(
   input: Buffer,
   filters?: CompareFilters,
 ): ActualCompareReport {
+  const { db } = database;
   const { currencyDecimals } = readSettings(database);
   const actualBackup: ActualBackup = parseActualZip(input, currencyDecimals);
 
-  const sakuAccounts = database.sqlite
-    .prepare("SELECT id, name, external_id AS externalId FROM accounts ORDER BY sort_order, name")
-    .all() as Array<{ id: string; name: string; externalId: string | null }>;
+  const sakuAccounts = db
+    .select({ id: accounts.id, name: accounts.name, externalId: accounts.externalId })
+    .from(accounts)
+    .orderBy(accounts.sortOrder, accounts.name)
+    .all();
 
-  const sakuCategories = database.sqlite
-    .prepare("SELECT id, name, external_id AS externalId FROM categories ORDER BY sort_order, name")
-    .all() as Array<{ id: string; name: string; externalId: string | null }>;
+  const sakuCategories = db
+    .select({ id: categories.id, name: categories.name, externalId: categories.externalId })
+    .from(categories)
+    .orderBy(categories.sortOrder, categories.name)
+    .all();
 
-  const sakuPayees = database.sqlite
-    .prepare("SELECT id, name, external_id AS externalId FROM payees ORDER BY name")
-    .all() as Array<{ id: string; name: string; externalId: string | null }>;
+  const sakuPayees = db
+    .select({ id: payees.id, name: payees.name, externalId: payees.externalId })
+    .from(payees)
+    .orderBy(payees.name)
+    .all();
 
-  const lockedMap = loadLockedTransactionIds(database);
+  const ledger = db.select().from(transactions).all();
+  const lockedMap = loadLockedTransactions(database, ledger);
 
-  const rawTx = database.sqlite
-    .prepare(
-      `SELECT id, external_id AS externalId, account_id AS accountId, category_id AS categoryId,
-              payee_id AS payeeId, date, amount, notes, status, kind,
-              transfer_account_id AS transferAccountId, transfer_transaction_id AS transferTransactionId,
-              is_split_parent AS isSplitParent, parent_transaction_id AS parentTransactionId
-       FROM transactions`,
-    )
-    .all() as Array<{
-    id: string;
-    externalId: string | null;
-    accountId: string;
-    categoryId: string | null;
-    payeeId: string | null;
-    date: string;
-    amount: number;
-    notes: string | null;
-    status: string;
-    kind: string;
-    transferAccountId: string | null;
-    transferTransactionId: string | null;
-    isSplitParent: number;
-    parentTransactionId: string | null;
-  }>;
-
-  const sakuTransactions: CompareSakuTransaction[] = rawTx.map((tx) => ({
+  const sakuTransactions: CompareSakuTransaction[] = ledger.map((tx) => ({
     id: tx.id,
     externalId: tx.externalId,
     accountId: tx.accountId,
@@ -110,23 +162,27 @@ export function compareWithActual(
     notes: tx.notes,
     cleared: tx.status === "cleared" || tx.status === "reconciled",
     kind: tx.kind,
-    transferAccountId: tx.transferAccountId,
     transferTransactionId: tx.transferTransactionId,
-    isSplitParent: Boolean(tx.isSplitParent),
+    isSplitParent: tx.isSplitParent,
     parentTransactionId: tx.parentTransactionId,
     locked: lockedMap.has(tx.id),
     lockReason: lockedMap.get(tx.id) ?? null,
   }));
 
-  const sakuCycles = database.sqlite
-    .prepare("SELECT id, start_date AS startDate, end_date AS endDate FROM pay_cycles ORDER BY start_date DESC")
-    .all() as Array<{ id: string; startDate: string; endDate: string }>;
+  const sakuCycles = db
+    .select({
+      id: payCycles.id,
+      nominalMonth: payCycles.nominalMonth,
+      startDate: payCycles.startDate,
+      endDate: payCycles.endDate,
+    })
+    .from(payCycles)
+    .orderBy(payCycles.startDate)
+    .all();
 
-  const sakuAllocations = database.sqlite
-    .prepare("SELECT pay_cycle_id AS payCycleId, category_id AS categoryId, assigned_amount AS assignedAmount FROM budget_allocations")
-    .all() as Array<{ payCycleId: string; categoryId: string; assignedAmount: number }>;
+  const sakuAllocations = effectiveSakuAllocations(database);
 
-  const transactions = compareTransactions({
+  const txResult = compareTransactions({
     sakuAccounts,
     sakuCategories,
     sakuPayees,
@@ -135,7 +191,7 @@ export function compareWithActual(
     filters,
   });
 
-  const assignments = compareAssignments({
+  const assignResult = compareAssignments({
     sakuCategories,
     sakuCycles,
     sakuAllocations,
@@ -143,23 +199,23 @@ export function compareWithActual(
     filters,
   });
 
-  const digest = computeCompareDigest(input, transactions, assignments);
+  const digest = computeCompareDigest(input, txResult, assignResult);
 
   return {
     name: actualBackup.name,
     digest,
     currencyDecimals,
-    transactions,
-    assignments,
+    transactions: txResult,
+    assignments: assignResult,
   };
 }
 
 export interface CompareApplySelections {
-  useActualChanged?: string[]; // sakuId[]
-  addFromActual?: string[]; // actualId[]
+  useActualChanged?: string[];
+  addFromActual?: string[];
   linkDuplicate?: Array<{ actualId: string; sakuId: string }>;
-  deleteFromSaku?: string[]; // sakuId[]
-  useActualAssignments?: Array<{ cycleId: string; categoryId: string; amount: number }>;
+  deleteFromSaku?: string[];
+  useActualAssignments?: Array<{ cycleId: number; categoryId: string }>;
 }
 
 export function applyActualCompare(
@@ -171,139 +227,230 @@ export function applyActualCompare(
 ): ActualCompareReport {
   const current = compareWithActual(database, input, filters);
   if (current.digest !== expectedDigest) {
-    throw new Error("Budget or backup changed since you compared. Please compare again before applying.");
+    throw userError("errors.compare.stale");
   }
 
+  const { db, sqlite } = database;
   const { currencyDecimals } = readSettings(database);
   const actualBackup = parseActualZip(input, currencyDecimals);
   const actualTxById = new Map(actualBackup.transactions.map((t) => [t.id, t]));
-  const lockedMap = loadLockedTransactionIds(database);
+  const actualPayeeById = new Map(actualBackup.payees.map((p) => [p.id, p]));
+
+  const ledger = db.select().from(transactions).all();
+  const lockedMap = loadLockedTransactions(database, ledger);
+  const existingByExternalId = new Map(
+    ledger.filter((t) => t.externalId).map((t) => [t.externalId!, t.id]),
+  );
 
   const accountByExt = new Map(
-    (database.sqlite.prepare("SELECT id, external_id AS ext FROM accounts WHERE external_id IS NOT NULL").all() as Array<{ id: string; ext: string }>)
-      .map((r) => [r.ext, r.id]),
+    db
+      .select({ id: accounts.id, externalId: accounts.externalId })
+      .from(accounts)
+      .all()
+      .filter((r) => r.externalId)
+      .map((r) => [r.externalId!, r.id]),
   );
   const categoryByExt = new Map(
-    (database.sqlite.prepare("SELECT id, external_id AS ext FROM categories WHERE external_id IS NOT NULL").all() as Array<{ id: string; ext: string }>)
-      .map((r) => [r.ext, r.id]),
+    db
+      .select({ id: categories.id, externalId: categories.externalId })
+      .from(categories)
+      .all()
+      .filter((r) => r.externalId)
+      .map((r) => [r.externalId!, r.id]),
   );
   const payeeByExt = new Map(
-    (database.sqlite.prepare("SELECT id, external_id AS ext FROM payees WHERE external_id IS NOT NULL").all() as Array<{ id: string; ext: string }>)
-      .map((r) => [r.ext, r.id]),
+    db
+      .select({ id: payees.id, externalId: payees.externalId })
+      .from(payees)
+      .all()
+      .filter((r) => r.externalId)
+      .map((r) => [r.externalId!, r.id]),
   );
 
-  const tx = database.sqlite.transaction(() => {
-    const now = new Date().toISOString();
+  const requireMappedAccount = (extAccountId: string) => {
+    const id = accountByExt.get(extAccountId);
+    if (!id) throw userError("errors.compare.runImportFirst");
+    return id;
+  };
+  const requireMappedCategory = (extCategoryId: string | null | undefined) => {
+    if (!extCategoryId) return null;
+    const id = categoryByExt.get(extCategoryId);
+    if (!id) throw userError("errors.compare.runImportFirst");
+    return id;
+  };
+  const requireMappedPayee = (extPayeeId: string | null | undefined) => {
+    if (!extPayeeId) return null;
+    const id = payeeByExt.get(extPayeeId);
+    if (!id) throw userError("errors.compare.runImportFirst");
+    return id;
+  };
 
-    // 1. Changed transactions: use Actual's version
-    const updateTxStmt = database.sqlite.prepare(
-      `UPDATE transactions
-       SET date = ?, amount = ?, category_id = ?, payee_id = ?, notes = ?, status = ?, updated_at = ?
-       WHERE id = ?`,
-    );
-    for (const sakuId of selections.useActualChanged ?? []) {
-      if (lockedMap.has(sakuId)) {
-        throw new Error(`Transaction ${sakuId} is locked (${lockedMap.get(sakuId)}) and cannot be modified.`);
+  sqlite
+    .transaction(() => {
+      // 1. Changed transactions: use Actual's version via saveLedgerEntry
+      for (const sakuId of selections.useActualChanged ?? []) {
+        if (lockedMap.has(sakuId)) throw userError("errors.compare.locked");
+        const item = current.transactions.changed.find((c) => c.sakuId === sakuId);
+        if (!item) continue;
+        const act = actualTxById.get(item.actualId);
+        if (!act) continue;
+
+        const mappedAccountId = requireMappedAccount(act.accountId);
+        const status = act.status ?? "uncleared";
+
+        if (act.kind === "transfer" && act.transferTransactionId) {
+          const counterpart = actualTxById.get(act.transferTransactionId);
+          if (!counterpart) throw userError("errors.compare.runImportFirst");
+          const targetAccountId = requireMappedAccount(counterpart.accountId);
+          saveLedgerEntry(database, {
+            id: sakuId,
+            accountId: mappedAccountId,
+            date: act.date,
+            amount: act.amount,
+            categoryId: requireMappedCategory(act.categoryId),
+            notes: act.notes ?? "",
+            status,
+            transferAccountId: targetAccountId,
+          });
+          continue;
+        }
+
+        if (act.isSplitParent) {
+          const actChildren = actualBackup.transactions.filter((c) => c.parentTransactionId === act.id);
+          const payeeName = act.payeeId ? (actualPayeeById.get(act.payeeId)?.name ?? undefined) : undefined;
+          saveLedgerEntry(database, {
+            id: sakuId,
+            accountId: mappedAccountId,
+            date: act.date,
+            amount: act.amount,
+            payeeName,
+            notes: act.notes ?? "",
+            status,
+            splits: actChildren.map((c) => ({
+              amount: c.amount,
+              categoryId: requireMappedCategory(c.categoryId),
+              notes: c.notes ?? "",
+            })),
+          });
+          continue;
+        }
+
+        const payeeName = act.payeeId ? (actualPayeeById.get(act.payeeId)?.name ?? undefined) : undefined;
+        saveLedgerEntry(database, {
+          id: sakuId,
+          accountId: mappedAccountId,
+          date: act.date,
+          amount: act.amount,
+          payeeName,
+          categoryId: requireMappedCategory(act.categoryId),
+          notes: act.notes ?? "",
+          status,
+        });
       }
-      const item = current.transactions.changed.find((c) => c.sakuId === sakuId);
-      if (!item) continue;
-      const act = actualTxById.get(item.actualId);
-      if (!act) continue;
-      updateTxStmt.run(
-        act.date,
-        act.amount,
-        act.categoryId ? (categoryByExt.get(act.categoryId) ?? null) : null,
-        act.payeeId ? (payeeByExt.get(act.payeeId) ?? null) : null,
-        act.notes ?? null,
-        act.status ?? "uncleared",
-        now,
-        sakuId,
-      );
-    }
 
-    // 2. Link duplicates
-    const linkStmt = database.sqlite.prepare("UPDATE transactions SET external_id = ?, updated_at = ? WHERE id = ?");
-    for (const pair of selections.linkDuplicate ?? []) {
-      if (lockedMap.has(pair.sakuId)) {
-        throw new Error(`Transaction ${pair.sakuId} is locked (${lockedMap.get(pair.sakuId)}) and cannot be linked.`);
+      // 2. Link duplicates
+      for (const pair of selections.linkDuplicate ?? []) {
+        if (lockedMap.has(pair.sakuId)) throw userError("errors.compare.locked");
+        db.update(transactions)
+          .set({ externalId: pair.actualId })
+          .where(eq(transactions.id, pair.sakuId))
+          .run();
       }
-      linkStmt.run(pair.actualId, now, pair.sakuId);
-    }
 
-    // 3. Add from Actual
-    const insertTxStmt = database.sqlite.prepare(
-      `INSERT INTO transactions (
-        id, external_id, account_id, category_id, payee_id, date, amount, notes, status, kind,
-        is_split_parent, parent_transaction_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const actualId of selections.addFromActual ?? []) {
-      const act = actualTxById.get(actualId);
-      if (!act || act.parentTransactionId) continue;
-      const mappedAccountId = accountByExt.get(act.accountId);
-      if (!mappedAccountId) continue;
-      const newParentId = randomUUID();
-      insertTxStmt.run(
-        newParentId,
-        act.id,
-        mappedAccountId,
-        act.categoryId ? (categoryByExt.get(act.categoryId) ?? null) : null,
-        act.payeeId ? (payeeByExt.get(act.payeeId) ?? null) : null,
-        act.date,
-        act.amount,
-        act.notes ?? null,
-        act.status ?? "uncleared",
-        act.kind,
-        act.isSplitParent ? 1 : 0,
-        null,
-        now,
-        now,
-      );
-      if (act.isSplitParent) {
-        const children = actualBackup.transactions.filter((c) => c.parentTransactionId === act.id);
-        for (const child of children) {
-          insertTxStmt.run(
-            randomUUID(),
-            child.id,
-            mappedAccountId,
-            child.categoryId ? (categoryByExt.get(child.categoryId) ?? null) : null,
-            child.payeeId ? (payeeByExt.get(child.payeeId) ?? null) : null,
-            child.date,
-            child.amount,
-            child.notes ?? null,
-            child.status ?? "uncleared",
-            child.kind,
-            0,
-            newParentId,
-            now,
-            now,
-          );
+      // 3. Add from Actual (keeping splits and transfer pairs together)
+      const toAddIds = new Set<string>();
+      for (const actualId of selections.addFromActual ?? []) {
+        if (existingByExternalId.has(actualId)) continue;
+        const act = actualTxById.get(actualId);
+        if (!act || act.parentTransactionId) continue;
+        toAddIds.add(act.id);
+        if (act.isSplitParent) {
+          for (const child of actualBackup.transactions) {
+            if (child.parentTransactionId === act.id && !existingByExternalId.has(child.id)) {
+              toAddIds.add(child.id);
+            }
+          }
+        }
+        if (act.transferTransactionId && !existingByExternalId.has(act.transferTransactionId)) {
+          const other = actualTxById.get(act.transferTransactionId);
+          if (other) toAddIds.add(other.id);
         }
       }
-    }
 
-    // 4. Delete from Saku
-    const deleteChildrenStmt = database.sqlite.prepare("DELETE FROM transactions WHERE parent_transaction_id = ?");
-    const deleteTxStmt = database.sqlite.prepare("DELETE FROM transactions WHERE id = ?");
-    for (const sakuId of selections.deleteFromSaku ?? []) {
-      if (lockedMap.has(sakuId)) {
-        throw new Error(`Transaction ${sakuId} is locked (${lockedMap.get(sakuId)}) and cannot be deleted.`);
+      if (toAddIds.size > 0) {
+        const rowsToAdd = actualBackup.transactions
+          .filter((t) => toAddIds.has(t.id))
+          .sort((a, b) => Number(Boolean(a.parentTransactionId)) - Number(Boolean(b.parentTransactionId)));
+
+        const idMap = new Map<string, string>(existingByExternalId);
+        for (const row of rowsToAdd) {
+          if (!idMap.has(row.id)) idMap.set(row.id, randomUUID());
+        }
+
+        const reconciledChecks = rowsToAdd
+          .filter((r) => !r.parentTransactionId && r.status === "reconciled")
+          .map((r) => ({
+            accountId: requireMappedAccount(r.accountId),
+            date: r.date,
+            status: "reconciled" as const,
+          }));
+        if (reconciledChecks.length > 0) {
+          assertReconciliationsUnaffected(database, reconciledChecks);
+        }
+
+        for (const row of rowsToAdd) {
+          ensureCycleDates(database, row.date);
+          db.insert(transactions)
+            .values({
+              id: idMap.get(row.id)!,
+              externalId: row.id,
+              accountId: requireMappedAccount(row.accountId),
+              categoryId: requireMappedCategory(row.categoryId),
+              payeeId: requireMappedPayee(row.payeeId),
+              date: row.date,
+              amount: row.amount,
+              notes: row.notes ?? "",
+              status: row.status ?? "uncleared",
+              kind: row.kind ?? "regular",
+              isSplitParent: Boolean(row.isSplitParent),
+              parentTransactionId: row.parentTransactionId ? (idMap.get(row.parentTransactionId) ?? null) : null,
+              transferTransactionId: null,
+            })
+            .run();
+        }
+
+        for (const row of rowsToAdd) {
+          if (!row.transferTransactionId) continue;
+          const id = idMap.get(row.id)!;
+          const target = idMap.get(row.transferTransactionId);
+          if (!target) continue;
+          db.update(transactions).set({ transferTransactionId: target }).where(eq(transactions.id, id)).run();
+          const other = db.select().from(transactions).where(eq(transactions.id, target)).get();
+          if (other?.kind === "transfer" && !other.transferTransactionId) {
+            db.update(transactions).set({ transferTransactionId: id }).where(eq(transactions.id, target)).run();
+          }
+        }
       }
-      deleteChildrenStmt.run(sakuId);
-      deleteTxStmt.run(sakuId);
-    }
 
-    // 5. Use Actual's assignment amount
-    const upsertAllocStmt = database.sqlite.prepare(
-      `INSERT INTO budget_allocations (id, pay_cycle_id, category_id, assigned_amount, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(pay_cycle_id, category_id) DO UPDATE SET assigned_amount = excluded.assigned_amount, updated_at = excluded.updated_at`,
-    );
-    for (const assign of selections.useActualAssignments ?? []) {
-      upsertAllocStmt.run(randomUUID(), assign.cycleId, assign.categoryId, assign.amount, now, now);
-    }
-  });
+      // 4. Delete from Saku via deleteLedgerEntry
+      for (const sakuId of selections.deleteFromSaku ?? []) {
+        if (lockedMap.has(sakuId)) throw userError("errors.compare.locked");
+        const stillExists = db.select({ id: transactions.id }).from(transactions).where(eq(transactions.id, sakuId)).get();
+        if (stillExists) {
+          deleteLedgerEntry(database, sakuId);
+        }
+      }
 
-  tx();
+      // 5. Assignments: look up server-computed Actual amount and save via setAllocation
+      for (const assign of selections.useActualAssignments ?? []) {
+        const match = current.assignments.differentAmounts.find(
+          (d) => d.cycleId === assign.cycleId && d.categoryId === assign.categoryId,
+        );
+        if (!match) continue;
+        setAllocation(database, assign.cycleId, assign.categoryId, match.actualAmount);
+      }
+    })
+    .immediate();
+
   return compareWithActual(database, input, filters);
 }

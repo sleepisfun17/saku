@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ActualCompareReport } from "@/db/actualCompare";
 import { formatMoney } from "@/domain/money";
+import { DateField } from "./date-field";
 
 interface CompareActualProps {
   file: File | null;
@@ -71,7 +72,7 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
     try {
       const assignItems = report.assignments.differentAmounts
         .filter((d) => selectedAssign.has(d.key))
-        .map((d) => ({ cycleId: d.cycleId, categoryId: d.categoryId, amount: d.actualAmount }));
+        .map((d) => ({ cycleId: d.cycleId, categoryId: d.categoryId }));
 
       const form = new FormData();
       form.set("operation", "apply");
@@ -133,11 +134,11 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
           </label>
           <label className="field">
             <span>{isId ? "Dari tanggal" : "From date"}</span>
-            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            <DateField value={fromDate} onChange={setFromDate} />
           </label>
           <label className="field">
             <span>{isId ? "Sampai tanggal" : "To date"}</span>
-            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            <DateField value={toDate} onChange={setToDate} />
           </label>
         </div>
 
