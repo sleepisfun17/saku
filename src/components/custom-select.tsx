@@ -14,6 +14,8 @@ import {
 } from "react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 
+const unplacedStyle: CSSProperties = { position: "fixed", visibility: "hidden" };
+
 export type SelectOption = {
   value: string;
   label: string;
@@ -105,7 +107,8 @@ export function CustomSelect({
 
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  // Out of the layout and invisible until placed, so the first open can't shift the trigger it measures.
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>(unplacedStyle);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -167,6 +170,7 @@ export function CustomSelect({
     return () => {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", onScroll, true);
+      setMenuStyle(unplacedStyle);
     };
   }, [open, align]);
 

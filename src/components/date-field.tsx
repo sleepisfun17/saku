@@ -9,6 +9,7 @@ import { format } from "@/i18n/errors";
 
 const exampleDate = "2026-12-08";
 const popoverWidth = 272;
+const unplacedStyle: CSSProperties = { position: "fixed", visibility: "hidden" };
 
 function browserToday() {
   const now = new Date();
@@ -49,7 +50,8 @@ export function DateField({ name, id, value, defaultValue = "", onChange, requir
   const [open, setOpen] = useState(false);
   const [focusIso, setFocusIso] = useState("");
   const [today, setToday] = useState("");
-  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({});
+  // Out of the layout and invisible until placed, so the first open can't shift the input it measures.
+  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>(unplacedStyle);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -119,7 +121,11 @@ export function DateField({ name, id, value, defaultValue = "", onChange, requir
     };
     window.addEventListener("resize", place);
     window.addEventListener("scroll", onScroll, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", onScroll, true); };
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", onScroll, true);
+      setPopoverStyle(unplacedStyle);
+    };
   }, [open]);
 
   useEffect(() => {

@@ -24,12 +24,14 @@ const anchors: Record<Topic, GuideAnchor> = {
 };
 
 const popoverWidth = 280;
+const unplacedStyle: CSSProperties = { position: "fixed", visibility: "hidden" };
 
 export function HelpTip({ topic, learnMore = true }: { topic: Topic; learnMore?: boolean }) {
   const { t } = useLocale();
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [style, setStyle] = useState<CSSProperties>();
+  // Out of the layout and invisible until placed, so the first open can't shift the button it measures.
+  const [style, setStyle] = useState<CSSProperties>(unplacedStyle);
   const rootRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -55,7 +57,11 @@ export function HelpTip({ topic, learnMore = true }: { topic: Topic; learnMore?:
     };
     window.addEventListener("resize", place);
     window.addEventListener("scroll", onScroll, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", onScroll, true); };
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", onScroll, true);
+      setStyle(unplacedStyle);
+    };
   }, [open]);
 
   useEffect(() => {

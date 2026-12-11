@@ -285,7 +285,7 @@ input:not([type="checkbox"], [type="hidden"], [type="file"]):hover:not(:disabled
 .date-field-button { position: absolute; top: 50%; right: 4px; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; transform: translateY(-50%); border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .date-field-button:hover:not(:disabled), .date-field.is-open .date-field-button { background: var(--panel-hover); color: var(--primary-dark); }
 .date-field-button:disabled { opacity: .5; cursor: default; }
-.date-popover { padding: 8px; border: 1px solid var(--control-line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #15102133; box-sizing: border-box; }
+.date-popover { position: fixed; padding: 8px; border: 1px solid var(--control-line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #15102133; box-sizing: border-box; }
 .date-popover-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .date-popover-header strong { font-size: .88rem; font-weight: 700; }
 .date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
@@ -311,7 +311,7 @@ input[type="file"]::file-selector-button:hover { background: var(--panel-hover);
 .custom-select-chevron { flex: none; color: var(--muted); transition: transform .15s ease; }
 .custom-select.is-open .custom-select-chevron { transform: rotate(180deg); color: var(--primary-dark); }
 
-.custom-select-menu { overflow: auto; padding: 4px; border: 1px solid var(--control-line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #15102133; }
+.custom-select-menu { position: fixed; overflow: auto; padding: 4px; border: 1px solid var(--control-line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #15102133; }
 .custom-select-group + .custom-select-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 .custom-select-group-label { padding: 4px 8px 2px; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .custom-select-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 33px; padding: 6px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font-size: .85rem; font-weight: 540; text-align: left; }
@@ -592,7 +592,7 @@ table .editor-cell { padding: 0; }
 .help-tip-button { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; transition: color .12s, background-color .12s; }
 .help-tip-button:hover, .help-tip-button[aria-expanded="true"] { color: var(--primary-dark); background: var(--table-hover); }
 .help-tip-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.help-popover { box-sizing: border-box; display: grid; gap: 7px; padding: 10px 12px; border: 1px solid var(--control-line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #15102133; font-size: .83rem; font-weight: 520; line-height: 1.45; text-align: left; }
+.help-popover { position: fixed; box-sizing: border-box; display: grid; gap: 7px; padding: 10px 12px; border: 1px solid var(--control-line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #15102133; font-size: .83rem; font-weight: 520; line-height: 1.45; text-align: left; }
 .help-popover p { margin: 0; }
 .help-popover .text-link { font-size: .8rem; }
 :root[data-theme="dark"] .help-popover { box-shadow: 0 12px 30px #00000066; }
