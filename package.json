@@ -4,7 +4,7 @@
   "private": true,
   "engines": { "node": ">=22" },
   "allowScripts": {
-    "better-sqlite3": true,
+    "better-sqlite3": false,
     "esbuild": true
   },
   "scripts": {
