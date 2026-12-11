@@ -11,9 +11,14 @@ type Preview = ReturnType<typeof previewActualImport> & { digest: string };
 type Result = ReturnType<typeof commitActualImport>;
 const labels = { accounts: "Accounts", categoryGroups: "Category groups", categories: "Categories", payees: "Payees", transactions: "Transactions", allocations: "Budget allocations" } as const;
 
-export function ImportForm() {
+export function ImportForm({ file: controlledFile, onFileChange }: { file?: File | null; onFileChange?: (file: File | null) => void } = {}) {
   const router = useRouter();
-  const [file, setFile] = useState<File | null>(null);
+  const [internalFile, setInternalFile] = useState<File | null>(null);
+  const file = controlledFile !== undefined ? controlledFile : internalFile;
+  const setFile = (next: File | null) => {
+    setInternalFile(next);
+    onFileChange?.(next);
+  };
   const [preview, setPreview] = useState<Preview | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState("");

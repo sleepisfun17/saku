@@ -5,6 +5,7 @@ import type { ActualCompareReport } from "@/db/actualCompare";
 import { formatMoney } from "@/domain/money";
 
 interface CompareActualProps {
+  file: File | null;
   accounts: Array<{ id: string; name: string }>;
   currencySymbol: string;
   currencyDecimals: number;
@@ -17,8 +18,7 @@ function defaultFromDate(): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function CompareActual({ accounts, currencySymbol, currencyDecimals, locale }: CompareActualProps) {
-  const [file, setFile] = useState<File | null>(null);
+export function CompareActual({ file, accounts, currencySymbol, currencyDecimals, locale }: CompareActualProps) {
   const [accountId, setAccountId] = useState("");
   const [fromDate, setFromDate] = useState(defaultFromDate);
   const [toDate, setToDate] = useState("");
@@ -115,14 +115,11 @@ export function CompareActual({ accounts, currencySymbol, currencyDecimals, loca
       </header>
 
       <form className="panel-body form-stack" onSubmit={runCompare}>
-        <label className="field">
-          <span>{isId ? "File cadangan Actual (.zip)" : "Actual backup file (.zip)"}</span>
-          <input
-            type="file"
-            accept=".zip,application/zip"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </label>
+        {!file && (
+          <p className="muted">
+            {isId ? "Pilih file ZIP Actual di atas terlebih dahulu." : "Choose an Actual Budget ZIP above first."}
+          </p>
+        )}
 
         <div className="form-row">
           <label className="field">

@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { budgetDatabase, readSettings } from "@/db";
 import { importedAllocationReferences } from "@/db/actualImport";
-import { ImportForm } from "@/components/import-form";
-import { CompareActual } from "@/components/compare-actual";
+import { ImportWorkspace } from "@/components/import-workspace";
 import { RemoveActualImport } from "@/components/remove-actual-import";
 import { cycleLabel, PageHeader } from "@/components/page";
 import { formatMoney } from "@/domain/money";
@@ -24,8 +23,7 @@ export default async function ImportPage() {
   return <>
     <PageHeader title={t.imports.actualTitle} description={t.imports.actualDesc}
       actions={<Link className="button secondary" href="/settings">{locale === "id" ? "Kembali ke pengaturan" : "Back to settings"}</Link>} />
-    <ImportForm />
-    <CompareActual accounts={accounts} currencySymbol={currencySymbol} currencyDecimals={currencyDecimals} locale={locale} />
+    <ImportWorkspace accounts={accounts} currencySymbol={currencySymbol} currencyDecimals={currencyDecimals} locale={locale} />
     {references.length > 0 && <section id="allocation-references" className="panel import-panel">
       <header className="panel-header"><div><h2>{locale === "id" ? "Referensi alokasi impor" : "Imported allocation references"}</h2>
         <p>{locale === "id" ? "Jumlah asli dari kategori pemasukan dan kategori yang hilang." : "Original amounts from income categories and missing categories, saved for reference."}</p></div></header>
