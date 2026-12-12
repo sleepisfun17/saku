@@ -12,11 +12,12 @@ import type { categoryRules } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
 import { fundingRepeatOptions } from "@/domain/envelopeEngine";
 import { HelpTip } from "./help-tip";
+import { CYCLES_COOKIE } from "./density-control";
 
 type ComparisonOption<T extends string = string> = { value: T; label: string };
 
-export function MultiCycleControls({ view, count, countOptions, selectedMonth, currentSelection, range, rangeOptions, cycleOptions }: {
-  view: "multi" | "multi-calendar";
+export function MultiCycleControls({ calendar, count, countOptions, selectedMonth, currentSelection, range, rangeOptions, cycleOptions }: {
+  calendar: boolean;
   count: string; countOptions: string[]; selectedMonth?: string; currentSelection: string; range: CycleAlignment;
   rangeOptions: ComparisonOption<CycleAlignment>[]; cycleOptions: ComparisonOption[];
 }) {
@@ -24,11 +25,17 @@ export function MultiCycleControls({ view, count, countOptions, selectedMonth, c
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [selection, setSelection] = useOptimistic({ count, range, month: selectedMonth });
-  const calendar = view === "multi-calendar";
+  const isMulti = Number(selection.count) > 1;
   const unit = calendar ? t.budget.monthsUnit : t.budget.cyclesUnit;
   const change = (patch: Partial<typeof selection>) => {
     const next = { ...selection, ...patch };
-    const parameters = new URLSearchParams({ view, cycles: next.count, range: next.range });
+    if (patch.count) {
+      document.cookie = `${CYCLES_COOKIE}=${next.count}; path=/; max-age=31536000; samesite=lax`;
+    }
+    const parameters = new URLSearchParams();
+    if (calendar) parameters.set("view", "calendar");
+    parameters.set("cycles", next.count);
+    if (Number(next.count) > 1) parameters.set("range", next.range);
     if (next.month) parameters.set("cycle", next.month);
     startTransition(() => {
       setSelection(next);
@@ -36,19 +43,19 @@ export function MultiCycleControls({ view, count, countOptions, selectedMonth, c
     });
   };
   return <div className="cycle-comparison-controls" role="group" aria-label={calendar ? t.budget.multiCalendarView : t.budget.multiCycleView} aria-busy={pending}>
-    <div className="cycle-count">{calendar ? t.budget.monthLabel : t.budget.cycleLabel}
+    {isMulti && <div className="cycle-count">{calendar ? t.budget.monthLabel : t.budget.cycleLabel}
       <CustomSelect compact ariaLabel={calendar ? t.budget.monthLabel : t.budget.cycleLabel} value={selection.month ?? currentSelection}
         options={cycleOptions} onChange={(next) => change({ month: next })} />
-    </div>
+    </div>}
     <div className="cycle-count">{t.budget.showLabel}
       <CustomSelect compact ariaLabel={t.budget.showLabel} value={selection.count}
         options={countOptions.map((option) => ({ value: option, label: `${option} ${unit}` }))}
         onChange={(next) => change({ count: next })} />
     </div>
-    <div className="cycle-count">{t.budget.rangeLabel}
+    {isMulti && <div className="cycle-count">{t.budget.rangeLabel}
       <CustomSelect compact ariaLabel={t.budget.rangeLabel} value={selection.range}
         options={rangeOptions} onChange={(next) => change({ range: next as CycleAlignment })} />
-    </div>
+    </div>}
   </div>;
 }
 

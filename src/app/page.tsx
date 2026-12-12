@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { ArrowDownCircle, CalendarCheck2, CalendarDays, CalendarRange, Columns3, Layers3, Wallet } from "lucide-react";
+import { cookies } from "next/headers";
+import { ArrowDownCircle, CalendarCheck2, CalendarDays, CalendarRange, Layers3, Target, Wallet } from "lucide-react";
 import { defaultComparisonCount, maxComparisonCount, type CycleAlignment } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory, MultiCycleControls } from "@/components/budget-controls";
 import { BudgetActivityLink } from "@/components/budget-activity-link";
 import { CalendarBudget } from "@/components/calendar-budget";
+import { CYCLES_COOKIE, DENSITY_COOKIE, DensityControl, type BudgetDensity } from "@/components/density-control";
 import { MultiCycleBudget } from "@/components/multi-cycle-budget";
 import { cycleLabel, CycleNavigation, dayLabel, EmptyState, monthLabel, PageHeader } from "@/components/page";
 import { getMessages } from "@/i18n";
@@ -15,7 +17,7 @@ import { setupProgress } from "@/db/setup";
 import { HelpTip } from "@/components/help-tip";
 import { budgetForPage, budgetMonth } from "./budget-query";
 
-const comparisonCounts = Array.from({ length: maxComparisonCount - 1 }, (_, index) => String(index + 2));
+const showCounts = Array.from({ length: maxComparisonCount }, (_, index) => String(index + 1));
 const comparisonRanges: CycleAlignment[] = ["ending", "centered", "starting"];
 
 export async function generateMetadata() {
@@ -27,31 +29,37 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const locale = await getServerLocale();
   const t = getMessages(locale);
   const rollovers = { carry_over: t.budget.carryOver, reset_zero: t.budget.resetZero, sweep_to_category: t.budget.sweepTo } as const;
+  const cookieStore = await cookies();
+  const density: BudgetDensity = cookieStore.get(DENSITY_COOKIE)?.value === "comfortable" ? "comfortable" : "compact";
+  const savedCycles = cookieStore.get(CYCLES_COOKIE)?.value;
   const { cycle: query, view, cycles, range } = await searchParams;
-  const multiView = view === "multi" || view === "multi-calendar" ? view : undefined;
   const monthly = view === "calendar" || view === "multi-calendar";
-  const budgetView = multiView ?? (monthly ? "calendar" : undefined);
+  const legacyMulti = view === "multi" || view === "multi-calendar";
+  const explicitCount = showCounts.find((count) => count === cycles);
+  const cookieCount = showCounts.find((count) => count === savedCycles);
+  const comparisonCount = explicitCount ?? (legacyMulti ? String(defaultComparisonCount) : cookieCount ?? "1");
+  const multiView = Number(comparisonCount) > 1;
+  const budgetView = monthly ? (multiView ? "multi-calendar" : "calendar") : (multiView ? "multi" : undefined);
   const selectedMonth = budgetMonth(query);
-  const cycleCount = comparisonCounts.find((count) => count === cycles);
-  const comparisonCount = cycleCount ?? String(defaultComparisonCount);
+  const cycleCount = comparisonCount !== "1" ? comparisonCount : undefined;
   const cycleRange = comparisonRanges.find((value) => value === range);
   const comparisonRange = cycleRange ?? "ending";
   const budget = budgetForPage(selectedMonth, {
-    visibleCycleCount: multiView ? Number(comparisonCount) : 1, cycleAlignment: comparisonRange, includeCalendar: monthly,
+    visibleCycleCount: Number(comparisonCount), cycleAlignment: comparisonRange, includeCalendar: monthly,
   });
   const setup = setupProgress(budgetDatabase());
   const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } } = budget;
   const summary = calendar ?? budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
-  const viewLink = (nextView?: typeof budgetView) => {
+  const viewLink = (nextMonthly = false) => {
     const parameters = new URLSearchParams();
     if (selectedMonth) parameters.set("cycle", selectedMonth);
-    if (nextView) parameters.set("view", nextView);
-    if (cycleCount) parameters.set("cycles", cycleCount);
+    if (nextMonthly) parameters.set("view", "calendar");
+    if (comparisonCount !== "1") parameters.set("cycles", comparisonCount);
     if (cycleRange) parameters.set("range", cycleRange);
     return parameters.size ? `/?${parameters}` : "/";
   };
-  const budgetHref = viewLink(budgetView);
+  const budgetHref = viewLink(monthly);
   const rangeVerb = (alignment: CycleAlignment) => {
     if (locale === "id") {
       return alignment === "ending" ? "Berakhir di" : alignment === "centered" ? "Berpusat di" : "Mulai dari";
@@ -66,10 +74,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       <CycleNavigation page="/" cycle={calendar ?? cycle} activeMonth={calendar ? budget.today.slice(0, 7) : budget.currentMonth}
         view={budgetView} period={monthly ? "month" : "cycle"} navigation={budget.navigation} locale={locale} dateFormat={dateFormat} {...{ cycleCount, cycleRange }} />
       <nav className="budget-view-switch" aria-label={t.nav.budget}>
-        <Link href={viewLink()} className="button" aria-current={!budgetView ? "page" : undefined}><CalendarDays size={16} /> {t.budget.payCycleView}</Link>
-        <Link href={viewLink("multi")} className="button" aria-current={budgetView === "multi" ? "page" : undefined}><Columns3 size={16} /> {t.budget.multiCycleView}</Link>
-        <Link href={viewLink("calendar")} className="button" aria-current={budgetView === "calendar" ? "page" : undefined}><CalendarRange size={16} /> {t.budget.calendarView}</Link>
-        <Link href={viewLink("multi-calendar")} className="button" aria-current={budgetView === "multi-calendar" ? "page" : undefined}><CalendarRange size={16} /> {t.budget.multiCalendarView}</Link>
+        <Link href={viewLink(false)} className="button" aria-current={!monthly ? "page" : undefined}><CalendarDays size={16} /> {t.budget.payCycleView}</Link>
+        <Link href={viewLink(true)} className="button" aria-current={monthly ? "page" : undefined}><CalendarRange size={16} /> {t.budget.calendarView}</Link>
       </nav>
     </div>
     {!multiView && <section className="metrics" aria-label={t.nav.budget}>
@@ -77,15 +83,16 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong className="number">{money(summary.budgeted)}</strong><small>{summary.rows.filter(({ budgeted }) => budgeted !== 0).length} {t.budget.categoryCol.toLowerCase()}</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{t.budget.spentThisCycle}</p><strong className="number">{money(summary.spent)}</strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
     </section>}
-    {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} /> : <section className="panel envelopes" id="envelopes"><header className="panel-header"><div>
+    {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} density={density} /> : <section className="panel envelopes" id="envelopes" data-density={density}><header className="panel-header"><div>
       <h2>{monthly ? t.budget.calendarView : t.budget.envelopes}</h2>
       <p>{locale === "id" ? "Edit alokasi atau lihat detail aktivitas kategori." : "Edit assignments or open activity for a category."}</p></div>
       <div className="header-actions">
-        {multiView && <MultiCycleControls view={multiView} count={comparisonCount} countOptions={comparisonCounts} selectedMonth={selectedMonth}
+        <MultiCycleControls calendar={monthly} count={comparisonCount} countOptions={showCounts} selectedMonth={selectedMonth}
           currentSelection={cycle.nominalMonth} range={comparisonRange}
           rangeOptions={comparisonRanges.map((value) => ({ value, label: `${rangeVerb(value)} ${monthly ? t.budget.monthLabel.toLowerCase() : t.budget.cycleLabel.toLowerCase()}` }))}
           cycleOptions={budget.cycles.map(({ nominalMonth, startDate, endDate }) => ({ value: nominalMonth,
-            label: monthly ? monthLabel(nominalMonth, locale, dateFormat) : cycleLabel(startDate, endDate, locale, dateFormat) }))} />}
+            label: monthly ? monthLabel(nominalMonth, locale, dateFormat) : cycleLabel(startDate, endDate, locale, dateFormat) }))} />
+        <DensityControl density={density} locale={locale} />
         {!monthly && <Link className="button secondary" href={`/analytics?cycle=${cycle.nominalMonth}`}>{locale === "id" ? "Laporan siklus" : "Cycle report"}</Link>}
       </div>
     </header>
@@ -101,19 +108,28 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
               <td className="number"><BudgetActivityLink period={cycle} groupId={group.id} label={group.name}
                 value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
               <td className="number">{money(sumMoney(entries.map(({ available }) => available)))}</td><td /></tr>
-              {entries.map((row) => <tr key={row.categoryId}>
-                <th scope="row"><span className="category-name">{row.category.name}{row.rule?.isFixedBill && <span title={row.dueDate ? `${t.loans.due} ${dayLabel(row.dueDate, true, locale, dateFormat)}` : t.budget.fixedBill}><CalendarCheck2 size={15} /></span>}</span>
-                  <span className={`pill rollover mobile-rollover ${row.rolloverMode}`}>{rollovers[row.rolloverMode]}</span>
-                  {row.suggestedFunding > 0 && <small className="funding-hint">{locale === "id" ? "Saran" : "Suggested"} {money(row.suggestedFunding)}
-                    {row.goalDate && ` ${t.budget.goalDue} ${dayLabel(row.goalDate, true, locale, dateFormat)}`}</small>}</th>
-                <td><span className={`pill rollover ${row.rolloverMode}`} title={row.carried ? `${money(row.carried)}` : undefined}>{rollovers[row.rolloverMode]}</span></td>
+              {entries.map((row) => {
+                const goalHint = row.suggestedFunding > 0
+                  ? `${locale === "id" ? "Saran" : "Suggested"} ${money(row.suggestedFunding)}${row.goalDate ? ` ${t.budget.goalDue} ${dayLabel(row.goalDate, true, locale, dateFormat)}` : ""}`
+                  : undefined;
+                return <tr key={row.categoryId}>
+                  <th scope="row">
+                    <span className="category-name" title={row.category.name}>
+                      <span className="category-label">{row.category.name}</span>
+                      {row.rule?.isFixedBill && <span className="category-icon" title={row.dueDate ? `${t.loans.due} ${dayLabel(row.dueDate, true, locale, dateFormat)}` : t.budget.fixedBill}><CalendarCheck2 size={14} /></span>}
+                      {goalHint && <span className="category-icon goal-icon" title={goalHint} aria-label={goalHint} tabIndex={0}><Target size={14} /></span>}
+                    </span>
+                    {row.rolloverMode !== "carry_over" && <span className={`pill rollover mobile-rollover ${row.rolloverMode}`}>{rollovers[row.rolloverMode]}</span>}
+                  </th>
+                  <td>{row.rolloverMode !== "carry_over" && <span className={`pill rollover ${row.rolloverMode}`} title={row.carried ? `${money(row.carried)}` : undefined}>{rollovers[row.rolloverMode]}</span>}</td>
                 <td><AllocationCell cycleId={cycle.id} categoryId={row.categoryId} name={row.category.name} amount={row.budgeted} {...{ symbol, decimals }} /></td>
                 <td className="number"><BudgetActivityLink period={cycle} categoryId={row.categoryId} label={row.category.name}
                   value={money(row.activity)} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
                 <td><span className={`balance number ${row.available < 0 ? "negative" : row.available > 0 ? "positive" : ""}`}>{money(row.available)}</span></td>
                 <td><EditCategory rule={row.editableRule} id={row.categoryId} name={row.category.name} decimals={decimals}
                   targets={rows.filter(({ categoryId }) => categoryId !== row.categoryId).map(({ category }) => category)} /></td>
-              </tr>)}
+              </tr>;
+              })}
             </tbody>;
           })}
         </table></div>}

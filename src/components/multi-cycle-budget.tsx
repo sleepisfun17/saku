@@ -3,7 +3,7 @@ import type { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { AllocationCell, CycleComparisonScroll } from "./budget-controls";
 import { BudgetActivityLink } from "./budget-activity-link";
-import { cycleLabel, monthLabel } from "./page";
+import { dayLabel, monthLabel } from "./page";
 
 type Budget = ReturnType<typeof budgetWorkspace>;
 
@@ -14,7 +14,9 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
   const columns = (calendar ? visibleCalendarMonths.map(({ nominalMonth, rows, available, imported, startDate, endDate }) => ({
     period: { nominalMonth, startDate, endDate }, label: monthLabel(nominalMonth, "en", dateFormat), rows, available, imported, cycleId: undefined,
   })) : visibleCycles.map(({ cycle, rows, available }) => ({
-    period: cycle, label: cycleLabel(cycle.startDate, cycle.endDate, "en", dateFormat), rows, available, imported: undefined, cycleId: cycle.id,
+    period: cycle,
+    label: `${dayLabel(cycle.startDate, false, "en", dateFormat)} – ${dayLabel(cycle.endDate, false, "en", dateFormat)}`,
+    rows, available, imported: undefined, cycleId: cycle.id,
   }))).map(({ rows, ...column }) => ({ ...column, byCategory: new Map(rows.map((row) => [row.categoryId, row])) }));
   const visibleRows = rows.filter(({ category, categoryId }) => !category.hidden || columns.some(({ byCategory, imported }) => {
     const { activity, budgeted, available } = byCategory.get(categoryId)!;
@@ -26,7 +28,11 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
 
   return <CycleComparisonScroll selectedPeriod={selected.nominalMonth} firstVisiblePeriod={columns[0].period.nominalMonth}
     visiblePeriodCount={columns.length} calendar={calendar}>
-    <table className="multi-cycle-table" style={{ width: `max(100%, calc(var(--multi-category-width) + var(--multi-cycle-width) * ${columns.length}))` }}>
+    <table
+      className="multi-cycle-table"
+      data-columns={columns.length}
+      style={{ width: "100%", minWidth: `calc(var(--multi-category-width) + var(--multi-cycle-min-width) * ${columns.length})` }}
+    >
       <caption className="sr-only">Envelope assignments and balances across {calendar ? "calendar months" : "pay cycles"}</caption>
       <colgroup><col className="multi-category-column" /></colgroup>
       {columns.map(({ period }) => <colgroup key={period.nominalMonth} span={3} />)}
@@ -63,7 +69,7 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
             })}
           </tr>
           {entries.map(({ categoryId, category }) => <tr key={categoryId}>
-            <th className="multi-category" scope="row">{category.name}</th>
+            <th className="multi-category" scope="row" title={category.name}><span className="category-label">{category.name}</span></th>
             {columns.map(({ period, cycleId, label, byCategory, imported }) => {
               const { activity, available, budgeted } = byCategory.get(categoryId)!;
               const source = imported?.get(categoryId);

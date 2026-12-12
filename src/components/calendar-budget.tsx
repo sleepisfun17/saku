@@ -1,9 +1,10 @@
 import type { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { BudgetActivityLink } from "./budget-activity-link";
+import type { BudgetDensity } from "./density-control";
 import { cycleLabel, EmptyState } from "./page";
 
-export function CalendarBudget({ budget, budgetHref }: { budget: ReturnType<typeof budgetWorkspace>; budgetHref: string }) {
+export function CalendarBudget({ budget, budgetHref, density = "compact" }: { budget: ReturnType<typeof budgetWorkspace>; budgetHref: string; density?: BudgetDensity }) {
   const { calendar, cycle, groups, rows, settings: { currencySymbol, currencyDecimals, dateFormat } } = budget;
   if (!calendar) return null;
   const money = (value: number) => formatMoney(value, currencySymbol, currencyDecimals);
@@ -12,7 +13,7 @@ export function CalendarBudget({ budget, budgetHref }: { budget: ReturnType<type
     .filter(({ category, imported, month, activity, available }) => !category.hidden || imported !== undefined ||
       month.budgeted !== 0 || month.activity !== 0 || month.available !== 0 || activity !== 0 || available !== 0);
 
-  return <section className="panel" aria-labelledby="calendar-comparison"><header className="panel-header"><div>
+  return <section className="panel" data-density={density} aria-labelledby="calendar-comparison"><header className="panel-header"><div>
     <h2 id="calendar-comparison">Calendar comparison</h2>
     <p>Months run from the 1st through the last day. The comparison uses imported Actual rollover settings where available and Saku rules for other periods.</p>
     <p>The matching payday cycle runs {cycleLabel(cycle.startDate, cycle.endDate, "en", dateFormat)}.</p>
