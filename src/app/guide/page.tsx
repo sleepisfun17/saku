@@ -78,6 +78,7 @@ const glossaryAnchors: Partial<Record<keyof Guide["glossary"]["terms"], GuideAnc
   transfer: "transactions-and-reconciling",
   split: "transactions-and-reconciling",
   utang: "utang",
+  minorUnits: "getting-started",
 };
 
 export default async function GuidePage() {

@@ -1,21 +1,33 @@
 import { Fragment } from "react";
 import type { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
+import { getMessages, type Locale } from "@/i18n";
 import { AllocationCell, CycleComparisonScroll } from "./budget-controls";
 import { BudgetActivityLink } from "./budget-activity-link";
 import { dayLabel, monthLabel } from "./page";
 
 type Budget = ReturnType<typeof budgetWorkspace>;
 
-export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { budget: Budget; budgetHref: string; calendar?: boolean }) {
+export function MultiCycleBudget({
+  budget,
+  budgetHref,
+  calendar = false,
+  locale = "en",
+}: {
+  budget: Budget;
+  budgetHref: string;
+  calendar?: boolean;
+  locale?: Locale;
+}) {
+  const t = getMessages(locale);
   const { rows, groups, cycle: selected, visibleCycles, visibleCalendarMonths,
     settings: { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } } = budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   const columns = (calendar ? visibleCalendarMonths.map(({ nominalMonth, rows, available, imported, startDate, endDate }) => ({
-    period: { nominalMonth, startDate, endDate }, label: monthLabel(nominalMonth, "en", dateFormat), rows, available, imported, cycleId: undefined,
+    period: { nominalMonth, startDate, endDate }, label: monthLabel(nominalMonth, locale, dateFormat), rows, available, imported, cycleId: undefined,
   })) : visibleCycles.map(({ cycle, rows, available }) => ({
     period: cycle,
-    label: `${dayLabel(cycle.startDate, false, "en", dateFormat)} – ${dayLabel(cycle.endDate, false, "en", dateFormat)}`,
+    label: `${dayLabel(cycle.startDate, false, locale, dateFormat)} – ${dayLabel(cycle.endDate, false, locale, dateFormat)}`,
     rows, available, imported: undefined, cycleId: cycle.id,
   }))).map(({ rows, ...column }) => ({ ...column, byCategory: new Map(rows.map((row) => [row.categoryId, row])) }));
   const visibleRows = rows.filter(({ category, categoryId }) => !category.hidden || columns.some(({ byCategory, imported }) => {
@@ -23,8 +35,9 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
     return imported?.has(categoryId) || activity !== 0 || budgeted !== 0 || available !== 0;
   }));
   const currentPeriod = calendar ? budget.today.slice(0, 7) : budget.currentMonth;
-  const budgetedLabel = calendar ? "Budgeted" : "Assigned";
-  const balanceLabel = calendar ? "Balance" : "Available";
+  const budgetedLabel = calendar ? (locale === "id" ? "Dianggarkan" : "Budgeted") : t.budget.budgetedCol;
+  const balanceLabel = calendar ? (locale === "id" ? "Saldo" : "Balance") : t.budget.balanceCol;
+  const currentLabel = locale === "id" ? "Sekarang" : "Current";
 
   return <CycleComparisonScroll selectedPeriod={selected.nominalMonth} firstVisiblePeriod={columns[0].period.nominalMonth}
     visiblePeriodCount={columns.length} calendar={calendar}>
@@ -38,16 +51,16 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
       {columns.map(({ period }) => <colgroup key={period.nominalMonth} span={3} />)}
       <thead>
         <tr>
-          <th className="multi-category" scope="col" rowSpan={2}>Category</th>
+          <th className="multi-category" scope="col" rowSpan={2}>{t.budget.categoryCol}</th>
           {columns.map(({ period, label, available }) => <th key={period.nominalMonth} scope="colgroup" colSpan={3}
             className={`multi-cycle-heading ${period.nominalMonth === selected.nominalMonth ? "selected" : ""}`}>
-            <div><span>{label}</span>{period.nominalMonth === currentPeriod && <span className="multi-current">Current</span>}</div>
-            <small>Available to budget <strong title={money(available)} className={`number ${available < 0 ? "allocation-negative" : ""}`}>{money(available)}</strong></small>
+            <div><span>{label}</span>{period.nominalMonth === currentPeriod && <span className="multi-current">{currentLabel}</span>}</div>
+            <small>{t.budget.availableToBudget} <strong title={money(available)} className={`number ${available < 0 ? "allocation-negative" : ""}`}>{money(available)}</strong></small>
           </th>)}
         </tr>
         <tr>{columns.map(({ period, label }) => <Fragment key={period.nominalMonth}>
           <th scope="col" className="multi-first" aria-label={`${budgetedLabel}, ${label}`}>{budgetedLabel}</th>
-          <th scope="col" aria-label={`Activity, ${label}`}>Activity</th>
+          <th scope="col" aria-label={`${t.budget.activityCol}, ${label}`}>{t.budget.activityCol}</th>
           <th scope="col" aria-label={`${balanceLabel}, ${label}`}>{balanceLabel}</th>
         </Fragment>)}</tr>
       </thead>

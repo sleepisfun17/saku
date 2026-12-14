@@ -1,10 +1,23 @@
 import type { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
+import { getMessages, type Locale } from "@/i18n";
 import { BudgetActivityLink } from "./budget-activity-link";
 import type { BudgetDensity } from "./budget-preferences";
 import { cycleLabel, EmptyState } from "./page";
 
-export function CalendarBudget({ budget, budgetHref, density = "compact" }: { budget: ReturnType<typeof budgetWorkspace>; budgetHref: string; density?: BudgetDensity }) {
+export function CalendarBudget({
+  budget,
+  budgetHref,
+  density = "compact",
+  locale = "en",
+}: {
+  budget: ReturnType<typeof budgetWorkspace>;
+  budgetHref: string;
+  density?: BudgetDensity;
+  locale?: Locale;
+}) {
+  const t = getMessages(locale);
+  const isId = locale === "id";
   const { calendar, cycle, groups, rows, settings: { currencySymbol, currencyDecimals, dateFormat } } = budget;
   if (!calendar) return null;
   const money = (value: number) => formatMoney(value, currencySymbol, currencyDecimals);
@@ -14,14 +27,25 @@ export function CalendarBudget({ budget, budgetHref, density = "compact" }: { bu
       month.budgeted !== 0 || month.activity !== 0 || month.available !== 0 || activity !== 0 || available !== 0);
 
   return <section className="panel" data-density={density} aria-labelledby="calendar-comparison"><header className="panel-header"><div>
-    <h2 id="calendar-comparison">Calendar comparison</h2>
-    <p>Months run from the 1st through the last day. The comparison uses imported Actual rollover settings where available and Saku rules for other periods.</p>
-    <p>The matching payday cycle runs {cycleLabel(cycle.startDate, cycle.endDate, "en", dateFormat)}.</p>
+    <h2 id="calendar-comparison">{isId ? "Perbandingan kalender" : "Calendar comparison"}</h2>
+    <p>{isId
+      ? "Bulan berjalan dari tanggal 1 sampai hari terakhir. Perbandingan memakai pengaturan sisa Actual jika tersedia, dan aturan Saku untuk periode lain."
+      : "Months run from the 1st through the last day. The comparison uses imported Actual rollover settings where available and Saku rules for other periods."}</p>
+    <p>{isId
+      ? `Siklus gajian pasangannya berjalan ${cycleLabel(cycle.startDate, cycle.endDate, locale, dateFormat)}.`
+      : `The matching payday cycle runs ${cycleLabel(cycle.startDate, cycle.endDate, locale, dateFormat)}.`}</p>
   </div></header>
-    {entries.length ? <div className="table-scroll" role="region" aria-label="Calendar and pay-cycle comparison" tabIndex={0}>
+    {entries.length ? <div className="table-scroll" role="region" aria-label={isId ? "Perbandingan kalender dan siklus gaji" : "Calendar and pay-cycle comparison"} tabIndex={0}>
       <table className="calendar-budget-table">
-        <thead><tr><th scope="col">Category</th><th scope="col">Imported budgeted</th><th scope="col">Budgeted</th>
-          <th scope="col">Month activity</th><th scope="col">Month balance</th><th scope="col">Cycle activity</th><th scope="col">Cycle available</th></tr></thead>
+        <thead><tr>
+          <th scope="col">{t.budget.categoryCol}</th>
+          <th scope="col">{isId ? "Impor" : "Imported budgeted"}</th>
+          <th scope="col">{isId ? "Dianggarkan" : "Budgeted"}</th>
+          <th scope="col">{isId ? "Aktivitas bulan" : "Month activity"}</th>
+          <th scope="col">{isId ? "Saldo bulan" : "Month balance"}</th>
+          <th scope="col">{isId ? "Aktivitas siklus" : "Cycle activity"}</th>
+          <th scope="col">{isId ? "Tersedia siklus" : "Cycle available"}</th>
+        </tr></thead>
         {groups.filter(({ isIncome }) => !isIncome).map(({ id, name }) => {
           const groupEntries = entries.filter(({ category }) => category.groupId === id);
           if (!groupEntries.length) return null;

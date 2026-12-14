@@ -84,7 +84,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong className="number">{money(summary.budgeted)}</strong><small>{summary.rows.filter(({ budgeted }) => budgeted !== 0).length} {t.budget.categoryCol.toLowerCase()}</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{t.budget.spentThisCycle}</p><strong className="number">{money(summary.spent)}</strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
     </section>}
-    {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} density={density} /> : <section className="panel envelopes" id="envelopes" data-density={density}><header className="panel-header"><div>
+    {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} density={density} locale={locale} /> : <section className="panel envelopes" id="envelopes" data-density={density}><header className="panel-header"><div>
       <h2>{monthly ? t.budget.calendarView : t.budget.envelopes}</h2>
       <p>{locale === "id" ? "Edit alokasi atau lihat detail aktivitas kategori." : "Edit assignments or open activity for a category."}</p></div>
       <div className="header-actions">
@@ -98,7 +98,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       </div>
     </header>
       {rows.length === 0 ? <EmptyState title={t.budget.emptyTitle}>{t.budget.emptyHint}</EmptyState> :
-        multiView ? <MultiCycleBudget budget={budget} budgetHref={budgetHref} calendar={monthly} /> :
+        multiView ? <MultiCycleBudget budget={budget} budgetHref={budgetHref} calendar={monthly} locale={locale} /> :
         <div className="table-scroll"><table className="envelope-table">
           <thead><tr><th scope="col">{t.budget.categoryCol}</th><th scope="col">{t.budget.rolloverCol}<HelpTip topic="rollover" /></th><th scope="col">{t.budget.budgetedCol}</th><th scope="col">{t.budget.activityCol}<HelpTip topic="activity" /></th><th scope="col">{t.budget.balanceCol}</th><th scope="col"><span className="sr-only">Rules</span></th></tr></thead>
           {groups.filter(({ isIncome }) => !isIncome).map((group) => {

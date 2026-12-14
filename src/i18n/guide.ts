@@ -237,7 +237,7 @@ const id: Guide = {
     points: [
       { lead: "Positif", text: "masih ada uang yang belum dijatahkan. Bagi ke kategori." },
       { lead: "Nol", text: "semua uang sudah punya tugas." },
-      { lead: "Negatif", text: "kamu menjatahkan lebih dari uang yang ada, atau belanja melebihi isi amplop. Geser dari amplop lain sampai balik ke nol." },
+      { lead: "Negatif", text: "Kamu menjatahkan lebih dari uang yang ada, atau belanja melebihi isi amplop. Geser dari amplop lain sampai balik ke nol." },
     ],
     after: [
       "Tampilan siklus dan bulan kalender bisa menunjukkan angka berbeda karena cakupan tanggalnya berbeda. Uang di akun luar anggaran tidak dihitung di sini.",
@@ -251,7 +251,7 @@ const id: Guide = {
     points: [
       { lead: "Bawa ke siklus berikutnya", text: "saldo pindah ke siklus berikutnya. Cocok untuk amplop tabungan. Kelebihan belanja juga ikut terbawa, jadi siklus baru dimulai dengan saldo minus." },
       { lead: "Reset ke nol", text: "amplop mulai kosong lagi, dan sisanya (atau kelebihan belanjanya) kembali ke Tersedia untuk dianggarkan. Cocok untuk belanja harian, karena yang tak terpakai bisa dialokasikan ulang." },
-      { lead: "Pindahkan (sweep)", text: "sisa positif dipindahkan ke kategori lain pilihan Anda, misalnya sisa uang Makan ke Tabungan. Kelebihan belanja tetap di kategorinya." },
+      { lead: "Pindahkan (sweep)", text: "sisa positif dipindahkan ke kategori lain pilihan kamu, misalnya sisa uang Makan ke Tabungan. Kelebihan belanja tetap di kategorinya." },
     ],
     after: [
       "Perubahan aturan berlaku mulai siklus gaji berjalan dan tidak mengubah siklus yang sudah lewat.",
@@ -260,13 +260,13 @@ const id: Guide = {
   transactions: {
     title: "Transaksi dan rekonsiliasi",
     paragraphs: [
-      "Halaman Transaksi adalah buku besar Anda. Catat pengeluaran, pemasukan, transfer antarakun, dan transaksi terpisah (split) yang mencakup beberapa kategori. Kalau Anda mengetik penerima yang pernah dipakai, Saku bisa mengisi kategorinya, dan aturan penerima bisa disimpan di Pengaturan.",
-      "Setiap transaksi punya status. Belum cair berarti Anda sudah mencatatnya tetapi belum muncul di bank. Cair berarti sudah tampil di bank. Terekonsiliasi berarti sudah dicocokkan dengan laporan rekening.",
-      "Anda juga bisa mengimpor laporan rekening (CSV, OFX, atau QFX), satu akun sekali impor. Saku menampilkan pratinjau yang mencocokkan baris dengan catatan yang ada, supaya tidak tercatat dua kali.",
+      "Halaman Transaksi adalah buku besar kamu. Catat pengeluaran, pemasukan, transfer antarakun, dan transaksi terpisah (split) yang mencakup beberapa kategori. Kalau kamu mengetik penerima yang pernah dipakai, Saku bisa mengisi kategorinya, dan aturan penerima bisa disimpan di Pengaturan.",
+      "Setiap transaksi punya status. Belum cair berarti kamu sudah mencatatnya tetapi belum muncul di bank. Cair berarti sudah tampil di bank. Terekonsiliasi berarti sudah dicocokkan dengan laporan rekening.",
+      "Kamu juga bisa mengimpor laporan rekening (CSV, OFX, atau QFX), satu akun sekali impor. Saku menampilkan pratinjau yang mencocokkan baris dengan catatan yang ada, supaya tidak tercatat dua kali.",
     ],
     points: [
       { lead: "Buka akunnya", text: "pilih akun di sidebar, lalu pilih Rekonsiliasi." },
-      { lead: "Masukkan data laporan", text: "ketik tanggal laporan dan saldo akhir dari bank Anda." },
+      { lead: "Masukkan data laporan", text: "ketik tanggal laporan dan saldo akhir dari bank kamu." },
       { lead: "Centang yang sudah cair", text: "centang tiap transaksi yang muncul di laporan. Selisihnya harus menjadi nol." },
       { lead: "Selesai", text: "Saku menandai transaksi itu sebagai terekonsiliasi dan melindunginya dari perubahan yang akan merusak rekonsiliasi." },
     ],
@@ -276,9 +276,9 @@ const id: Guide = {
     title: "Proyeksi",
     paragraphs: [
       "Halaman Proyeksi menjawab satu pertanyaan: apakah uang saya cukup sampai gajian? Pilih akun dan Saku memproyeksikan saldonya sampai akhir siklus.",
-      "Saldo buku besar menghitung semua yang sudah Anda catat. Saldo cair hanya menghitung yang sudah diproses bank, jadi inilah yang dibandingkan dengan aplikasi bank Anda. Proyeksi akhir siklus adalah saldo setelah semua entri mendatang. Aman dibelanjakan adalah saldo terendah yang diproyeksikan sebelum gajian, yaitu jumlah yang bisa Anda pakai hari ini tanpa pernah kekurangan.",
-      "Transaksi bertanggal masa depan dan entri terjadwal ikut dihitung. Gunakan item terencana untuk tagihan sekali bayar dan jadwal berulang untuk sewa, langganan, atau gaji, yang berulang tiap minggu, bulan, tahun, atau gajian. Entri terjadwal terus memengaruhi proyeksi sampai Anda mencatatnya di buku besar atau melewatinya.",
-      "Sebagian tagihan datang di tanggal yang tidak pasti. Beri jendela jatuh tempo, misalnya tanggal 4 sampai 9, dan Saku menjaga saldo Anda sampai jendela itu berakhir. Kolom bagaimana-jika menguji pengeluaran tambahan hari ini dan menunjukkan tanggal terjadinya kekurangan.",
+      "Saldo buku besar menghitung semua yang sudah kamu catat. Saldo cair hanya menghitung yang sudah diproses bank, jadi inilah yang dibandingkan dengan aplikasi bank kamu. Proyeksi akhir siklus adalah saldo setelah semua entri mendatang. Aman dibelanjakan adalah saldo terendah yang diproyeksikan sebelum gajian, yaitu jumlah yang bisa kamu pakai hari ini tanpa pernah kekurangan.",
+      "Transaksi bertanggal masa depan dan entri terjadwal ikut dihitung. Gunakan item terencana untuk tagihan sekali bayar dan jadwal berulang untuk sewa, langganan, atau gaji, yang berulang tiap minggu, bulan, tahun, atau gajian. Entri terjadwal terus memengaruhi proyeksi sampai kamu mencatatnya di buku besar atau melewatinya.",
+      "Sebagian tagihan datang di tanggal yang tidak pasti. Beri jendela jatuh tempo, misalnya tanggal 4 sampai 9, dan Saku menjaga saldo kamu sampai jendela itu berakhir. Kolom bagaimana-jika menguji pengeluaran tambahan hari ini dan menunjukkan tanggal terjadinya kekurangan.",
     ],
     points: [],
     after: [],
@@ -286,9 +286,9 @@ const id: Guide = {
   utang: {
     title: "Utang",
     paragraphs: [
-      "Halaman Utang mencatat uang yang Anda pinjamkan kepada orang lain dan uang yang Anda pinjam, terpisah dari kategori anggaran.",
-      "Buat catatan utang dengan nama orangnya, arah, jumlah, dan tanggal jatuh tempo (opsional). Catat pembayaran sebagian maupun lunas saat terjadi, dan Saku menampilkan siapa berutang berapa serta posisi bersih Anda. Jika uangnya lewat salah satu akun Anda, tautkan akun itu agar buku besar dan catatan utang tetap sinkron.",
-      "Jika Anda punya akun khusus untuk satu utang, seperti rekening pinjaman atau kartu yang sedang dilunasi, pakai Pengaturan, Akun, Lacak sebagai Utang. Saku lalu menurunkan utang dan riwayat pembayarannya dari transaksi akun itu, jadi tidak perlu mencatat dua kali.",
+      "Halaman Utang mencatat uang yang kamu pinjamkan kepada orang lain dan uang yang kamu pinjam, terpisah dari kategori anggaran.",
+      "Buat catatan utang dengan nama orangnya, arah, jumlah, dan tanggal jatuh tempo (opsional). Catat pembayaran sebagian maupun lunas saat terjadi, dan Saku menampilkan siapa berutang berapa serta posisi bersih kamu. Jika uangnya lewat salah satu akun kamu, tautkan akun itu agar buku besar dan catatan utang tetap sinkron.",
+      "Jika kamu punya akun khusus untuk satu utang, seperti rekening pinjaman atau kartu yang sedang dilunasi, pakai Pengaturan, Akun, Lacak sebagai Utang. Saku lalu menurunkan utang dan riwayat pembayarannya dari transaksi akun itu, jadi tidak perlu mencatat dua kali.",
     ],
     points: [],
     after: [],
@@ -296,8 +296,8 @@ const id: Guide = {
   backups: {
     title: "Cadangan dan memindahkan data",
     paragraphs: [
-      "Saku menyimpan seluruh anggaran Anda dalam satu berkas SQLite bernama budget.db. Di aplikasi desktop Windows, berkas itu ada di %AppData%\\saku-desktop. Salinan yang Anda host sendiri menyimpannya di tempat yang Anda atur, secara bawaan ./data/budget.db.",
-      "Untuk membuat cadangan, buka Pengaturan, lalu Cadangan dan pemulihan, dan pilih Unduh cadangan Saku. Hasilnya berkas JSON portabel berisi riwayat dan pengaturan Anda. Simpan di tempat yang aman, karena isinya data keuangan pribadi. Buat cadangan sebelum memperbarui atau memasang ulang, dan sesekali setelahnya.",
+      "Saku menyimpan seluruh anggaran kamu dalam satu berkas SQLite bernama budget.db. Di aplikasi desktop Windows, berkas itu ada di %AppData%\\saku-desktop. Salinan yang kamu host sendiri menyimpannya di tempat yang kamu atur, secara bawaan ./data/budget.db.",
+      "Untuk membuat cadangan, buka Pengaturan, lalu Cadangan dan pemulihan, dan pilih Unduh cadangan Saku. Hasilnya berkas JSON portabel berisi riwayat dan pengaturan kamu. Simpan di tempat yang aman, karena isinya data keuangan pribadi. Buat cadangan sebelum memperbarui atau memasang ulang, dan sesekali setelahnya.",
       "Untuk memulihkan atau memindahkan anggaran, buka halaman yang sama di Saku yang baru, pilih berkasnya, lihat pratinjau, lalu konfirmasi. Pemulihan menggantikan seluruh isi Saku tersebut.",
       "Pindahan dari Actual Budget? Gunakan Impor cadangan Actual di Pengaturan. Panduan migrasi di dokumentasi proyek menjelaskan cara memeriksa angkanya.",
     ],
@@ -308,20 +308,20 @@ const id: Guide = {
     title: "Daftar istilah",
     intro: "Penjelasan singkat untuk istilah yang dipakai Saku.",
     terms: {
-      envelope: { term: "Amplop", definition: "Kategori yang sudah diberi uang. Anda berbelanja dari amplop, dan saldonya menunjukkan sisanya." },
-      assigned: { term: "Dialokasikan / Dianggarkan", definition: "Uang yang Anda sisihkan untuk suatu kategori dalam satu siklus gaji." },
+      envelope: { term: "Amplop", definition: "Kategori yang sudah diberi uang. Kamu berbelanja dari amplop, dan saldonya menunjukkan sisanya." },
+      assigned: { term: "Dialokasikan / Dianggarkan", definition: "Uang yang kamu sisihkan untuk suatu kategori dalam satu siklus gaji." },
       availableToBudget: { term: "Tersedia untuk dianggarkan", definition: "Uang dalam anggaran yang belum masuk ke amplop mana pun." },
       payCycle: { term: "Siklus gaji", definition: "Rentang waktu dari satu gajian sampai sehari sebelum gajian berikutnya." },
-      onBudget: { term: "Dalam / luar anggaran", definition: "Akun dalam anggaran mendanai amplop Anda. Akun luar anggaran, seperti investasi jangka panjang, dicatat tetapi tidak dianggarkan." },
+      onBudget: { term: "Dalam / luar anggaran", definition: "Akun dalam anggaran mendanai amplop kamu. Akun luar anggaran, seperti investasi jangka panjang, dicatat tetapi tidak dianggarkan." },
       rollover: { term: "Rollover", definition: "Nasib sisa amplop saat gajian: dibawa ke siklus berikutnya, direset ke nol, atau dipindahkan ke kategori lain." },
       fundingGoal: { term: "Target pendanaan", definition: "Target opsional untuk kategori yang dipakai Saku untuk menyarankan jumlah alokasi." },
       cleared: { term: "Sudah masuk / Pending", definition: "Sudah masuk berarti transaksi sudah muncul di mutasi bank. Pending berarti baru dicatat dan masih menunggu diproses bank." },
-      reconcile: { term: "Rekonsiliasi", definition: "Memastikan catatan Anda cocok dengan laporan rekening pada tanggal dan saldo tertentu." },
-      payee: { term: "Penerima (payee)", definition: "Kepada siapa Anda membayar atau dari siapa Anda menerima." },
-      transfer: { term: "Transfer", definition: "Uang yang dipindahkan antara dua akun milik Anda sendiri." },
+      reconcile: { term: "Rekonsiliasi", definition: "Memastikan catatan kamu cocok dengan laporan rekening pada tanggal dan saldo tertentu." },
+      payee: { term: "Penerima (payee)", definition: "Kepada siapa kamu membayar atau dari siapa kamu menerima." },
+      transfer: { term: "Transfer", definition: "Uang yang dipindahkan antara dua akun milik kamu sendiri." },
       split: { term: "Split", definition: "Satu transaksi yang dibagi ke beberapa kategori." },
-      utang: { term: "Utang", definition: "Uang yang Anda pinjamkan atau pinjam. Dicatat di halaman Utang." },
-      minorUnits: { term: "Satuan terkecil", definition: "Pecahan terkecil mata uang Anda, seperti sen. Saku menyimpan uang sebagai bilangan bulat dari satuan ini agar total tidak pernah meleset." },
+      utang: { term: "Utang", definition: "Uang yang kamu pinjamkan atau pinjam. Dicatat di halaman Utang." },
+      minorUnits: { term: "Satuan terkecil", definition: "Pecahan terkecil mata uang kamu, seperti sen. Saku menyimpan uang sebagai bilangan bulat dari satuan ini agar total tidak pernah meleset." },
     },
   },
 };
