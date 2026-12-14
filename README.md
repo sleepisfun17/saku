@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icons/icon-192.png" alt="Saku icon" width="72" height="72" />
+  <img src="public/icons/saku-192.png" alt="Saku icon" width="72" height="72" />
 </p>
 
 <h1 align="center">Saku</h1>
