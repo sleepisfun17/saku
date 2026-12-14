@@ -55,7 +55,7 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
         const entries = visibleRows.filter(({ category }) => category.groupId === group.id);
         if (!entries.length) return null;
         return <tbody key={group.id}>
-          <tr className="group-row"><th className="multi-category" scope="rowgroup">{group.name}</th>
+          <tr className="group-row"><th className="multi-category" scope="rowgroup" title={group.name}><span className="category-label">{group.name}</span></th>
             {columns.map(({ period, byCategory }) => {
               const amounts = entries.map(({ categoryId }) => byCategory.get(categoryId)!);
               const budgeted = money(sumMoney(amounts.map(({ budgeted }) => budgeted)));
@@ -75,9 +75,8 @@ export function MultiCycleBudget({ budget, budgetHref, calendar = false }: { bud
               const source = imported?.get(categoryId);
               const changed = source !== undefined && source !== budgeted;
               return <Fragment key={period.nominalMonth}>
-                <td className={`multi-first${changed ? " calendar-assignment-changed" : ""}`}>
-                  {cycleId === undefined ? <><span className="multi-amount number" title={money(budgeted)}>{money(budgeted)}</span>
-                    {changed && <small className="multi-imported-amount">Imported {money(source)}</small>}</> :
+                <td className={`multi-first${changed ? " calendar-assignment-changed" : ""}`} title={changed ? `Actual: ${money(source)}` : undefined}>
+                  {cycleId === undefined ? <span className="multi-amount number" title={changed ? `Actual: ${money(source)}` : money(budgeted)}>{money(budgeted)}</span> :
                     <AllocationCell cycleId={cycleId} categoryId={categoryId}
                       name={`${category.name}, ${label}`} amount={budgeted} {...{ symbol, decimals }} />}
                 </td>

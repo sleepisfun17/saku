@@ -287,6 +287,15 @@ table tr > :last-child { padding-right: 19px; }
 [data-density="compact"] :is(.envelope-table, .calendar-budget-table, .multi-cycle-table) .group-row td {
   padding-top: 4px; padding-bottom: 4px; height: 32px;
 }
+[data-density="comfortable"] :is(.envelope-table, .calendar-budget-table, .multi-cycle-table) tbody th,
+[data-density="comfortable"] :is(.envelope-table, .calendar-budget-table, .multi-cycle-table) tbody td {
+  padding-top: 6px; padding-bottom: 6px; height: 40px; box-sizing: border-box;
+}
+[data-density="comfortable"] :is(.envelope-table, .calendar-budget-table, .multi-cycle-table) .group-row th,
+[data-density="comfortable"] :is(.envelope-table, .calendar-budget-table, .multi-cycle-table) .group-row td {
+  padding-top: 7px; padding-bottom: 7px; height: 40px;
+}
+.group-row .category-label { display: block; }
 [data-density="compact"] .envelope-table .amount-edit,
 [data-density="compact"] .multi-cycle-table .amount-edit { min-height: 24px; padding: 2px 6px; }
 [data-density="compact"] .envelope-table .allocation-form,

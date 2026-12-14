@@ -6,7 +6,8 @@ import { formatMoney, sumMoney } from "@/domain/money";
 import { AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory, MultiCycleControls } from "@/components/budget-controls";
 import { BudgetActivityLink } from "@/components/budget-activity-link";
 import { CalendarBudget } from "@/components/calendar-budget";
-import { CYCLES_COOKIE, DENSITY_COOKIE, DensityControl, type BudgetDensity } from "@/components/density-control";
+import { DensityControl } from "@/components/density-control";
+import { CYCLES_COOKIE, DENSITY_COOKIE, type BudgetDensity } from "@/components/budget-preferences";
 import { MultiCycleBudget } from "@/components/multi-cycle-budget";
 import { cycleLabel, CycleNavigation, dayLabel, EmptyState, monthLabel, PageHeader } from "@/components/page";
 import { getMessages } from "@/i18n";
@@ -103,7 +104,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           {groups.filter(({ isIncome }) => !isIncome).map((group) => {
             const entries = rows.filter((row) => row.category.groupId === group.id && (!row.category.hidden || row.available !== 0 || row.budgeted !== 0 || row.activity !== 0));
             if (!entries.length) return null;
-            return <tbody key={group.id}><tr className="group-row"><th scope="rowgroup">{group.name}</th><td />
+            return <tbody key={group.id}><tr className="group-row"><th scope="rowgroup" title={group.name}><span className="category-label">{group.name}</span></th><td />
               <td className="number">{money(sumMoney(entries.map(({ budgeted }) => budgeted)))}</td>
               <td className="number"><BudgetActivityLink period={cycle} groupId={group.id} label={group.name}
                 value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>

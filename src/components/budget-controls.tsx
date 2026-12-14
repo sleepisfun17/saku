@@ -12,7 +12,7 @@ import type { categoryRules } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
 import { fundingRepeatOptions } from "@/domain/envelopeEngine";
 import { HelpTip } from "./help-tip";
-import { CYCLES_COOKIE } from "./density-control";
+import { CYCLES_COOKIE } from "./budget-preferences";
 
 type ComparisonOption<T extends string = string> = { value: T; label: string };
 

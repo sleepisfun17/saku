@@ -1,7 +1,7 @@
 import type { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { BudgetActivityLink } from "./budget-activity-link";
-import type { BudgetDensity } from "./density-control";
+import type { BudgetDensity } from "./budget-preferences";
 import { cycleLabel, EmptyState } from "./page";
 
 export function CalendarBudget({ budget, budgetHref, density = "compact" }: { budget: ReturnType<typeof budgetWorkspace>; budgetHref: string; density?: BudgetDensity }) {
@@ -26,7 +26,7 @@ export function CalendarBudget({ budget, budgetHref, density = "compact" }: { bu
           const groupEntries = entries.filter(({ category }) => category.groupId === id);
           if (!groupEntries.length) return null;
           return <tbody key={id}>
-            <tr className="group-row"><th colSpan={7} scope="rowgroup">{name}</th></tr>
+            <tr className="group-row"><th colSpan={7} scope="rowgroup" title={name}><span className="category-label">{name}</span></th></tr>
             {groupEntries.map(({ category, imported, month, activity, available }) => <tr key={category.id}>
               <th scope="row">{category.name}</th><td className="number muted">{imported === undefined ? "—" : money(imported)}</td>
               <td className={`number ${imported !== undefined && imported !== month.budgeted ? "calendar-assignment-changed" : ""}`}>{money(month.budgeted)}</td>
