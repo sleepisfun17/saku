@@ -51,7 +51,7 @@ const en: Guide = {
       transaction: { title: "Record a transaction", text: "Add what you spend or receive. Each expense reduces its envelope, so you can always see what is left. Press N for a quick add.", action: "Open transactions" },
     },
     showAgain: "Show setup checklist again",
-    outro: "Already budgeting in Actual Budget? You can import your accounts, categories, and history instead of starting from scratch.",
+    outro: "Already budgeting in Actual Budget? Set your payday and decimal places in Settings first, then import your accounts, categories, and history instead of starting from scratch. If you already imported, change your payday with Apply payday to → All cycles.",
     importLink: "Import from Actual Budget",
   },
   envelopes: {
@@ -196,7 +196,7 @@ const id: Guide = {
       transaction: { title: "Catat transaksi", text: "Masukkan pengeluaran atau pemasukan Anda. Setiap pengeluaran mengurangi amplopnya, sehingga Anda selalu tahu sisanya. Tekan N untuk menambah dengan cepat.", action: "Buka transaksi" },
     },
     showAgain: "Tampilkan lagi daftar persiapan",
-    outro: "Sudah memakai Actual Budget? Anda bisa mengimpor akun, kategori, dan riwayatnya, tanpa mulai dari nol.",
+    outro: "Sudah memakai Actual Budget? Atur tanggal gajian dan jumlah desimal di Pengaturan terlebih dahulu, lalu impor akun, kategori, dan riwayatnya tanpa mulai dari nol. Jika sudah terlanjur mengimpor, ubah tanggal gajian dengan Terapkan perubahan ke → Semua siklus.",
     importLink: "Impor dari Actual Budget",
   },
   envelopes: {

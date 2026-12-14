@@ -17,12 +17,24 @@ export default async function ImportPage() {
   const locale = await getServerLocale();
   const t = getMessages(locale);
   const database = budgetDatabase();
-  const { currencySymbol, currencyDecimals, dateFormat } = readSettings(database);
+  const { currencySymbol, currencyDecimals, dateFormat, paydayDay, timeZone, settingsReviewed } = readSettings(database);
   const accounts = database.sqlite.prepare("SELECT id, name FROM accounts ORDER BY sort_order, name").all() as Array<{ id: string; name: string }>;
   const references = importedAllocationReferences(database);
   return <>
     <PageHeader title={t.imports.actualTitle} description={t.imports.actualDesc}
       actions={<Link className="button secondary" href="/settings">{locale === "id" ? "Kembali ke pengaturan" : "Back to settings"}</Link>} />
+    <section className={`panel import-panel${settingsReviewed ? "" : " import-warning-panel"}`} aria-label={locale === "id" ? "Pengaturan siklus gaji" : "Pay cycle settings"}>
+      <div className="panel-body">
+        <p className={settingsReviewed ? "muted" : "import-warning"}>
+          {locale === "id"
+            ? `Riwayat impor dibagi ke siklus gaji berdasarkan tanggal gajian saat ini (tanggal ${paydayDay}, ${timeZone}). Atur tanggal gajian di Pengaturan terlebih dahulu.`
+            : `Imported history is split into pay cycles using your current payday (day ${paydayDay}, ${timeZone}). Set your payday in Settings first.`}{" "}
+          <Link className="text-link" href="/settings#cycle-settings">
+            {locale === "id" ? "Buka pengaturan" : "Open settings"}
+          </Link>
+        </p>
+      </div>
+    </section>
     <ImportWorkspace accounts={accounts} currencySymbol={currencySymbol} currencyDecimals={currencyDecimals} locale={locale} />
     {references.length > 0 && <section id="allocation-references" className="panel import-panel">
       <header className="panel-header"><div><h2>{locale === "id" ? "Referensi alokasi impor" : "Imported allocation references"}</h2>

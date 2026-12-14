@@ -2,13 +2,14 @@ import AdmZip from "adm-zip";
 import Database from "better-sqlite3";
 import { and, eq, isNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { openBudgetDatabase } from ".";
+import { openBudgetDatabase, readSettings } from ".";
 import { applyActualCompare, compareWithActual } from "./actualCompare";
 import { commitActualImport } from "./actualImport";
 import { setAllocation } from "./budget";
 import { saveLedgerEntry } from "./ledger";
 import { reconcileAccount } from "./reconciliation";
 import { accounts, payCycles, transactions } from "./schema";
+import { saveSettings } from "./settings";
 
 function buildActualZip(extraSql = ""): Buffer {
   const db = new Database(":memory:");
@@ -188,6 +189,29 @@ describe("actualCompare DB integration", () => {
       expect(() =>
         applyActualCompare(database, zip, report.digest, { useActualChanged: [tx1.id] }),
       ).toThrow();
+    } finally {
+      database.sqlite.close();
+    }
+  });
+
+  it("rebuilds past cycles and keeps imported assignments when payday is changed with 'all' after import", () => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      const zip = buildActualZip();
+      commitActualImport(database, zip);
+
+      const beforeCycle = database.db.select().from(payCycles).where(eq(payCycles.nominalMonth, "2026-12")).get()!;
+      expect(beforeCycle.startDate).toBe("2026-12-25");
+
+      const current = readSettings(database);
+      saveSettings(database, { ...current, paydayDay: 10 }, "2026-12-14", "all");
+
+      const afterCycle = database.db.select().from(payCycles).where(eq(payCycles.nominalMonth, "2026-12")).get()!;
+      expect(afterCycle.id).toBe(beforeCycle.id);
+      expect(afterCycle.startDate).toBe("2026-12-10");
+
+      const report = compareWithActual(database, zip);
+      expect(report.assignments.differentAmounts).toHaveLength(0);
     } finally {
       database.sqlite.close();
     }

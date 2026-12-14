@@ -67,7 +67,7 @@ Open **Settings → Backup & restore** and choose **Download Saku backup**. Keep
 
 ### I use Actual Budget. Can I bring my data?
 
-Yes. Export your data from Actual and import the ZIP in **Settings → Import Actual backup**. Set the decimal places first so amounts keep their precision. Actual assigns money by calendar month. Saku assigns it by pay cycle, so each month's assignments attach to the cycle that starts on that month's payday. The [migration guide](migration-and-backups.md#import-from-actual-budget) shows how to check that the numbers match.
+Yes. Export your data from Actual and import the ZIP in **Settings → Import Actual backup**. Set your payday and decimal places in **Settings** first so imported history uses your real pay cycles and amounts keep their precision. If you already imported with the default payday, change your payday in **Settings** with **Apply payday to → All cycles, including past cycles**. Actual assigns money by calendar month. Saku assigns it by pay cycle, so each month's assignments attach to the cycle that starts on that month's payday. The [migration guide](migration-and-backups.md#import-from-actual-budget) shows how to check that the numbers match.
 
 ### I get paid twice a month. Does Saku support that?
 

@@ -68,8 +68,8 @@ export function CycleSettingsFields({ settings, scaleLocked }: { settings: Setti
       <Field label={t.settings.customHolidays} hint={t.settings.customHolidaysHint}>
         <textarea name="holidays" rows={3} defaultValue={settings.holidays.join("\n")} placeholder="2026-12-25" maxLength={12000} />
       </Field>
-      <Field label={t.settings.applyPaydayTo}>
-        <CustomSelect name="cycleScope" ariaLabel={t.settings.applyPaydayTo} defaultValue="transition"
+      <Field label={t.settings.applyPaydayTo} hint={t.settings.applyPaydayHint}>
+        <CustomSelect name="cycleScope" ariaLabel={t.settings.applyPaydayTo} defaultValue={settings.settingsReviewed ? "transition" : "all"}
           options={[
             { value: "transition", label: t.settings.transitionScope },
             { value: "all", label: t.settings.allScope },
