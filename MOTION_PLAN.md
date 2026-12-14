@@ -116,7 +116,7 @@ These areas must stay **static / zero-latency** to preserve keyboard-first speed
 
 ## 5. Phase 2 / Future Enhancements
 
-* **Shared-Element Slide-Over Drawer for Budget Activity:** Convert `/budget/activity` into an intercepting route / slide-over drawer where tapping an envelope row on `/` seamlessly expands into the activity detail sheet (with fast asymmetric exit back to the table).
+* **[DONE] Shared-Element Slide-Over Drawer for Budget Activity:** Added an intercepting `/budget/activity` route for client navigation from the budget, with a right-side drawer, shared activity amount transition, Escape/backdrop/close handling, and a direct-load page fallback. The drawer exits quickly back to the budget; direct navigation and refresh keep the standard route page.
 
 ---
 

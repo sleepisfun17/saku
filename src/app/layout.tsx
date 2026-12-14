@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#171727" };
 export const dynamic = "force-dynamic";
 
-export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children, modal }: Readonly<{ children: React.ReactNode; modal: React.ReactNode }>) {
   const locale = await getServerLocale();
   const database = budgetDatabase();
   const { currencySymbol, currencyDecimals, timeZone, dateFormat } = readSettings(database);
@@ -39,6 +39,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             quickAdd={{ accounts, accountGroups, payees, categories, categoryGroups, payeeRules, today }}
           />
           <main className="workspace" id="main-content">{children}</main>
+          {modal}
         </div>
       </MotionProvider>
     </LocaleProvider>
