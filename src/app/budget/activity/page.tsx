@@ -32,7 +32,7 @@ export default async function BudgetActivityPage({ searchParams }: {
   const money = (value: number) => formatMoney(value, budget.settings.currencySymbol, budget.settings.currencyDecimals);
   const total = sumMoney(entries.map(({ amount }) => amount));
   const context = selectedCategory?.name ?? selectedGroup?.name;
-  const budgetHref = typeof back === "string" && back.startsWith("/?") ? back : "/";
+  const budgetHref = typeof back === "string" && (back.startsWith("/?") || back.startsWith("/analytics?")) ? back : "/";
 
   return <ActivityEntrance><>
     <PageHeader title={context ? `${context}` : t.budget.activityTitle} description={cycleLabel(range.startDate, range.endDate, locale, budget.settings.dateFormat)}
