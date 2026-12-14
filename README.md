@@ -1,6 +1,16 @@
-# Saku
+<p align="center">
+  <img src="public/icons/icon-192.png" alt="Saku icon" width="72" height="72" />
+</p>
 
-Saku is a self-hosted personal envelope budget built around payday. Plan from one paycheck to the next, reconcile your accounts against bank statements, see what you can spend before upcoming bills, and track money you lend or borrow (utang).
+<h1 align="center">Saku</h1>
+
+<p align="center">
+  Self-hosted &amp; desktop personal envelope budget built around payday.<br />
+  <a href="https://github.com/sleepisfun17/saku/releases/latest">Latest Release</a> ·
+  <a href="docs/getting-started.md">Getting Started</a> ·
+  <a href="docs/deployment.md">Self-Hosting</a> ·
+  <a href="docs/migration-and-backups.md">Actual Migration &amp; Backups</a>
+</p>
 
 ## Download
 
@@ -18,10 +28,8 @@ Refresh Japan’s calendar from Settings when the Cabinet Office publishes new d
 
 | Budget view | Use it to |
 | --- | --- |
-| **Single cycle** | Assign funds and review category activity and balances for one pay cycle. |
-| **Multi-cycle** | Compare and edit assignments across 2–12 pay cycles. Choose the anchor cycle and whether the range starts, ends, or centers there. |
-| **Calendar month** | Compare a read-only calendar-month budget and its original Actual allocations with the corresponding pay cycle. |
-| **Multi-month** | Compare 2–12 calendar months and choose the anchor month and its position in the range. |
+| **Pay cycles** | Assign funds and review category activity and balances for 1–12 pay cycles side by side, with **Compact / Comfortable** row density. |
+| **Calendar months** | Compare 1–12 calendar months and their original Actual allocations against the matching pay cycles. |
 
 Select an **Activity** amount to open the transactions behind it. **Available to budget** is the on-budget account balance at the end of the selected period minus the closing envelope balances. Cycle and calendar views can show different values because they cover different dates. [Steps to reconcile an import](docs/migration-and-backups.md#verify-the-import)
 
