@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { m } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useLocale } from "@/i18n/client";
 import { EASE_EXIT, EASE_OUT } from "./motion";
 
 export function BudgetActivityDrawer({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { t } = useLocale();
+  const reducedMotion = useReducedMotion();
   const closeRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const closeTimer = useRef<number | null>(null);
@@ -57,7 +58,9 @@ export function BudgetActivityDrawer({ children }: { children: ReactNode }) {
   return <m.div className="activity-drawer-backdrop" initial={{ opacity: 0 }} animate={{ opacity: closing ? 0 : 1 }} transition={{ duration: closing ? 0.14 : 0.18, ease: closing ? EASE_EXIT : EASE_OUT }}
     onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
     <m.aside ref={drawerRef} className="activity-drawer" role="dialog" aria-modal="true" aria-label={t.budget.activityTitle}
-      initial={{ x: "100%" }} animate={{ x: closing ? "100%" : 0 }} transition={{ duration: closing ? 0.14 : 0.22, ease: closing ? EASE_EXIT : EASE_OUT }}>
+      initial={{ clipPath: reducedMotion ? "inset(0)" : "inset(0 0 0 100%)", opacity: reducedMotion ? 0 : 1 }}
+      animate={{ clipPath: closing && !reducedMotion ? "inset(0 0 0 100%)" : "inset(0)", opacity: closing ? 0 : 1 }}
+      transition={{ duration: closing ? 0.14 : 0.22, ease: closing ? EASE_EXIT : EASE_OUT }}>
       <div className="activity-drawer-toolbar"><button ref={closeRef} type="button" className="icon-button" onClick={close} aria-label={t.common.closeDialog}>
         <X size={18} />
       </button></div>
