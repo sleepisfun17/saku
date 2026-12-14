@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import { m } from "motion/react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
-import { formatMoney } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { LocaleControl } from "./locale-control";
 import { Modal } from "./forms";

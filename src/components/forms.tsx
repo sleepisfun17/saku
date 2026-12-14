@@ -13,16 +13,16 @@ export function ActionForm({ operation, children, label, onSuccess, className, e
 }) {
   const { t } = useLocale();
   const [state, action, pending] = useActionState<FormState, FormData>(applyChange, {});
-  const [justSaved, setJustSaved] = useState(false);
+  const [settledState, setSettledState] = useState<FormState | null>(null);
+  const justSaved = Boolean(state.success && state !== settledState);
   useEffect(() => {
-    if (!state.success) return;
-    setJustSaved(true);
+    if (!state.success || state === settledState) return;
     const timer = window.setTimeout(() => {
       onSuccess?.();
-      setJustSaved(false);
+      setSettledState(state);
     }, onSuccess ? 260 : 1200);
     return () => window.clearTimeout(timer);
-  }, [state, onSuccess]);
+  }, [state, settledState, onSuccess]);
   const buttonState = pending ? "loading" : justSaved ? "success" : "idle";
   return <form className={className ?? "form-stack"} onSubmit={(event) => {
     event.preventDefault();
