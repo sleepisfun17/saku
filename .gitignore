@@ -11,3 +11,4 @@ desktop/node_modules/
 desktop/app-server/
 desktop/dist/
 desktop/icon.png
+.claude/
