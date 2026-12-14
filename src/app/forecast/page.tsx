@@ -10,6 +10,7 @@ import { shiftDate } from "@/domain/cycleEngine";
 import { missingPublicHolidayYear } from "@/domain/publicHolidays";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
+import { AnimatedDetails } from "@/components/animated-details";
 
 export async function generateMetadata() {
   const locale = await getServerLocale();
@@ -164,8 +165,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         <EmptyState title={recurring.schedules.length ? t.forecast.noCurrentRecurring : t.forecast.emptyRecurring} />
       )}
       {laterRecurringCount > 0 && (
-        <details className="forecast-later">
-          <summary>{t.forecast.nextCycleAndPaused} ({laterRecurringCount})</summary>
+        <AnimatedDetails className="forecast-later" summary={<>{t.forecast.nextCycleAndPaused} ({laterRecurringCount})</>}>
           <div className="table-scroll">
             <table className="forecast-table planned-table">
               <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
@@ -195,7 +195,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
               </tbody>
             </table>
           </div>
-        </details>
+        </AnimatedDetails>
       )}
     </section>
 
@@ -218,15 +218,14 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         <EmptyState title={plans.length ? t.forecast.noCurrentPlanned : t.forecast.emptyPlanned} />
       )}
       {laterPlans.length > 0 && (
-        <details className="forecast-later">
-          <summary>{t.forecast.laterCyclePlans} ({laterPlans.length})</summary>
+        <AnimatedDetails className="forecast-later" summary={<>{t.forecast.laterCyclePlans} ({laterPlans.length})</>}>
           <div className="table-scroll">
             <table className="forecast-table planned-table">
               <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
               <tbody>{laterPlans.map(renderPlanRow)}</tbody>
             </table>
           </div>
-        </details>
+        </AnimatedDetails>
       )}
     </section>
   </>;

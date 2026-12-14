@@ -11,6 +11,7 @@ import { localizeError } from "@/i18n/errors";
 import { Field } from "./forms";
 import { HelpTip } from "./help-tip";
 import { RollingMoney } from "./motion";
+import { AnimatePresence, m } from "motion/react";
 import { dayLabel, EmptyState } from "./page";
 
 function readAmount(input: string, decimals: number, locale: Locale, minimum?: number) {
@@ -81,9 +82,9 @@ export function CashForecast({ today, cycle, balance, clearedBalance, events, sy
       </section>
     </div>
 
-    {forecast.shortfall && <p className="form-error forecast-alert" role="status"><CircleAlert size={18} />
+    <AnimatePresence initial={false}>{forecast.shortfall && <m.p className="form-error forecast-alert" role="status" initial={{ opacity: 0, height: 0, y: -3 }} animate={{ opacity: 1, height: "auto", y: 0 }} exit={{ opacity: 0, height: 0, y: -2 }} transition={{ duration: 0.18 }}><CircleAlert size={18} />
       <span>{t.forecast.shortfallAlert} <strong>{dayLabel(forecast.shortfall.date, true, locale, dateFormat)}</strong> ({money(-forecast.shortfall.balance)})</span>
-    </p>}
+    </m.p>}</AnimatePresence>
 
     <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.timelineTitle}</h2>
       <p>{locale === "id" ? `Proyeksi saldo harian hingga ${dayLabel(cycle.endDate, true, locale, dateFormat)}.` : `Daily balances through ${dayLabel(cycle.endDate, true, locale, dateFormat)}. Past-due or in-window items are counted today.`}</p></div></header>

@@ -5,6 +5,7 @@ import { cycleLabel, dayLabel, EmptyState, PageHeader } from "@/components/page"
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
 import { budgetForPage, budgetMonth } from "../../budget-query";
+import { ActivityEntrance } from "@/components/animated-details";
 
 export async function generateMetadata() {
   const locale = await getServerLocale();
@@ -33,7 +34,7 @@ export default async function BudgetActivityPage({ searchParams }: {
   const context = selectedCategory?.name ?? selectedGroup?.name;
   const budgetHref = typeof back === "string" && back.startsWith("/?") ? back : "/";
 
-  return <>
+  return <ActivityEntrance><>
     <PageHeader title={context ? `${context}` : t.budget.activityTitle} description={cycleLabel(range.startDate, range.endDate, locale, budget.settings.dateFormat)}
       actions={<Link className="button secondary" href={budgetHref}>{t.budget.activityBack}</Link>} />
     <section className="panel" aria-labelledby="activity-transactions">
@@ -52,5 +53,5 @@ export default async function BudgetActivityPage({ searchParams }: {
         </table>
       </div> : <EmptyState title={t.budget.activityEmpty} />}
     </section>
-  </>;
+  </></ActivityEntrance>;
 }

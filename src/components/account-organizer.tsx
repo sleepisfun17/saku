@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useState, type PointerEventHandler } from "react";
+import { m } from "motion/react";
 import { ChevronDown, ChevronUp, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { applyChange, type FormState } from "@/app/actions";
 import { Field, FormModal } from "./forms";
@@ -56,7 +57,7 @@ function Organizer({ layout }: { layout: AccountLayout }) {
 
   function accountRows(accounts: Entry[], groupId: string) {
     return <ul className="organizer-entries">
-      {accounts.map((account, index) => <li key={account.id} data-organizer-account={account.id}
+      {accounts.map((account, index) => <m.li layout key={account.id} data-organizer-account={account.id}
         data-dragging={dragging?.kind === "account" && dragging.id === account.id ? "true" : undefined}
         data-drop={target?.accountId === account.id ? target.position : undefined}>
         <div className="organizer-account-label">
@@ -68,7 +69,7 @@ function Organizer({ layout }: { layout: AccountLayout }) {
           onChange={(nextGroupId) => change("sidebar-account-group", { id: account.id, groupId: nextGroupId })} />
         <OrderButtons label={account.name} index={index} length={accounts.length}
           move={(direction) => change("sidebar-account-move", { id: account.id, direction })} />
-      </li>)}
+      </m.li>)}
     </ul>;
   }
 
@@ -80,7 +81,7 @@ function Organizer({ layout }: { layout: AccountLayout }) {
     </form>
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     <div aria-live="polite" className="sr-only">{pending ? "Saving account order" : state.success ? "Account layout saved" : ""}</div>
-    {layout.groups.map((group, index) => <section className="organizer-group" key={group.id} aria-label={`Group ${group.name}`}
+    {layout.groups.map((group, index) => <m.section layout className="organizer-group" key={group.id} aria-label={`Group ${group.name}`}
       data-organizer-group={group.id} data-drop={groupDrop(group.id)}
       data-dragging={dragging?.kind === "group" && dragging.id === group.id ? "true" : undefined}>
       <div className="organizer-group-heading">
@@ -105,7 +106,7 @@ function Organizer({ layout }: { layout: AccountLayout }) {
         </div>
       </div>
       {group.accounts.length ? accountRows(group.accounts, group.id) : <p className="organizer-empty muted">Drop an account here</p>}
-    </section>)}
+    </m.section>)}
     {(layout.ungrouped.length > 0 || layout.groups.length > 0) && <section className="organizer-group" aria-label="Ungrouped accounts"
       data-organizer-group="" data-drop={groupDrop("")}>
       <div className="organizer-group-heading"><h3>Ungrouped</h3></div>

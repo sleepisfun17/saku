@@ -9,6 +9,7 @@ import { formatMoney } from "@/domain/money";
 import { summarizeUtang } from "@/domain/utangEngine";
 import { dayLabel, EmptyState, PageHeader } from "@/components/page";
 import { RollingMoney } from "@/components/motion";
+import { AnimatedDetails, StaggeredPanel } from "@/components/animated-details";
 import { NewLoan, Repayment } from "@/components/utang-controls";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
@@ -54,11 +55,11 @@ export default async function UtangPage() {
       <article className="metric hero-metric"><div className="metric-icon"><Scale size={20} /></div><p>{t.loans.netPosition}</p><strong><RollingMoney amount={netPosition} symbol={currencySymbol} decimals={decimals} /></strong></article>
     </section>
     {!loans.length ? <section className="panel"><EmptyState title={t.loans.emptyTitle}>{t.loans.emptyHint}</EmptyState></section> : <div className="loans-list">
-      {people.map((person) => {
+      {people.map((person, index) => {
         const records = loans.filter(({ contactId }) => contactId === person.id);
         if (!records.length) return null;
         const summary = summarizeUtang(records);
-        return <section className="panel" key={person.id}>
+        return <StaggeredPanel key={person.id} index={index}>
           <header className="panel-header person-header"><div className="person"><div className="avatar">{person.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</div>
             <div><h2>{person.name}</h2><p>{money(summary.owedToMe)} {t.loans.owedToMe.toLowerCase()} · {money(summary.iOwe)} {t.loans.iOwe.toLowerCase()}</p></div></div></header>
           {records.map((loan) => {
@@ -76,12 +77,12 @@ export default async function UtangPage() {
                 {loan.notes && <p>{loan.notes}</p>}</div>
               <div className="loan-balance"><strong><RollingMoney amount={loan.remainingAmount} symbol={currencySymbol} decimals={decimals} /></strong><span>{t.ledger.remaining}</span></div>
               {canRepay && <div className="loan-actions"><Repayment {...controls} /><Repayment {...controls} settle /></div>}
-              {history.length > 0 && <details className="payments"><summary>{history.length} {locale === "id" ? "pembayaran" : (history.length === 1 ? "repayment" : "repayments")}</summary>
+              {history.length > 0 && <AnimatedDetails className="payments" summary={<>{history.length} {locale === "id" ? "pembayaran" : (history.length === 1 ? "repayment" : "repayments")}</>}>
                 <ul>{history.map((payment) => <li key={payment.id}><span><time dateTime={payment.date}>{dayLabel(payment.date, true, locale, dateFormat)}</time>{payment.notes ? ` · ${payment.notes}` : ""}</span><strong className="number">{money(payment.amount)}</strong></li>)}</ul>
-              </details>}
+              </AnimatedDetails>}
             </article>;
           })}
-        </section>;
+        </StaggeredPanel>;
       })}
     </div>}
   </>;

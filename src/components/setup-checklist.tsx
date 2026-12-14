@@ -1,7 +1,11 @@
 "use client";
 
+"use client";
+
 import Link from "next/link";
 import { Check, FileUp } from "lucide-react";
+import { m } from "motion/react";
+import { EASE_OUT, STAGGER_STEP } from "./motion";
 import type { SetupStep } from "@/db/setup";
 import { format } from "@/i18n/errors";
 import { useLocale } from "@/i18n/client";
@@ -34,14 +38,14 @@ export function SetupChecklist({ steps, groups }: { steps: { key: SetupStep; don
     <ol className="setup-steps">
       {steps.map(({ key, done: complete }, index) => {
         const text = t.setup.steps[key];
-        return <li key={key} className={`setup-step ${complete ? "is-done" : ""}`}>
+        return <m.li key={key} className={`setup-step ${complete ? "is-done" : ""}`} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, delay: Math.min(index, 6) * STAGGER_STEP, ease: EASE_OUT }}>
           <span className="setup-step-mark" aria-hidden="true">{complete ? <Check size={15} /> : index + 1}</span>
           <div><strong>{text.title}{complete && <span className="sr-only"> ({t.setup.done})</span>}</strong><p>{text.why}</p></div>
           <div className="setup-step-actions">
             {key === "categories" ? (!complete && <BudgetCreation groups={groups} />)
               : !complete && <Link className="button secondary" href={hrefs[key]}>{text.action}</Link>}
           </div>
-        </li>;
+        </m.li>;
       })}
     </ol>
     <footer className="setup-footer">

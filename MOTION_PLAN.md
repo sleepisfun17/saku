@@ -110,7 +110,7 @@ These areas must stay **static / zero-latency** to preserve keyboard-first speed
 3. **[DONE] Phase 1.2 — Asymmetric Modals & Popovers:** Upgrade `<Modal>`, `CustomSelect`, `DateField`, `HelpTip`, and `ThemeControl` with damped entrances and fast (`110–140ms`) exits.
 4. **[DONE] Phase 1.3 — Morphing Action Buttons:** Upgrade `<ActionForm>` submit button (`idle` → `loading` → `✓`) across all forms and modals.
 5. **[DONE] Phase 1.4 — Shared-Element Pills & Spring Controls:** Add `layoutId` sliding pills (sidebar nav, budget view/density switches, analytics period switcher) and spring feedback on `QuickTransactionForm` segmented control and ledger `.cleared-toggle`.
-6. **Phase 1.5 — Layout Reflow & Scoped Stagger:** Add layout animations to ledger split rows, forecast shortfall alert & disclosures, setup checklist dismissal, `AccountOrganizer` reordering, `/budget/activity` `180ms` entrance, and capped staggers on setup checklist, loan panels, and analytics category meters.
+6. **[DONE] Phase 1.5 — Layout Reflow & Scoped Stagger:** Added animated ledger split rows, forecast shortfall alert and expandable disclosures, layout reflow for account organizer ordering, `/budget/activity` `180ms` entrance, and capped staggers on setup checklist steps and loan panels. Analytics category meter staggering was already implemented with Phase 1.4. Mobile tables remain inside existing horizontal scroll containers; motion is limited to opacity/vertical displacement and height so it does not introduce horizontal overflow.
 
 ---
 

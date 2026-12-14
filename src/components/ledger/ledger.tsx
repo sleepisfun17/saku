@@ -14,6 +14,7 @@ import { dayLabel, EmptyState } from "../page";
 import { QuickTransactionForm } from "../quick-transaction-form";
 import { ReconcileAccount } from "../reconcile-account";
 import { RollingMoney } from "../motion";
+import { m } from "motion/react";
 import { InlineEntryRow } from "./inline-entry-row";
 import type { Entry, LedgerData, LedgerRow } from "./types";
 import { useIsMobile } from "./use-is-mobile";
@@ -586,7 +587,7 @@ export function Ledger({
                     data.entries
                       .filter(({ parentTransactionId }) => parentTransactionId === row.id)
                       .map((child) => (
-                        <tr className="split-detail" key={child.id}>
+                        <m.tr className="split-detail" key={child.id} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18 }}>
                           <td />
                           <td>
                             <ArrowLeftRight size={14} /> {child.notes || t.ledger.splitItem}
@@ -602,7 +603,7 @@ export function Ledger({
                           </td>
                           {running && <td />}
                           <td colSpan={2} />
-                        </tr>
+                        </m.tr>
                       ))}
                 </Fragment>
               ))}
