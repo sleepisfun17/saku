@@ -1,6 +1,8 @@
 "use client";
 
 import { Check, ChevronDown } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { EASE_EXIT, EASE_OUT } from "./motion";
 import {
   useEffect,
   useId,
@@ -258,15 +260,19 @@ export function CustomSelect({
         <ChevronDown size={15} className="custom-select-chevron" aria-hidden="true" />
       </button>
 
-      {open && !disabled && (
-        <div
-          ref={menuRef}
-          id={listboxId}
-          role="listbox"
-          aria-label={ariaLabel}
-          className="custom-select-menu"
-          style={menuStyle}
-        >
+      <AnimatePresence>
+        {open && !disabled && (
+          <m.div
+            ref={menuRef}
+            id={listboxId}
+            role="listbox"
+            aria-label={ariaLabel}
+            className="custom-select-menu"
+            style={menuStyle}
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.16, ease: EASE_OUT } }}
+            exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.11, ease: EASE_EXIT } }}
+          >
           {resolvedGroups.length === 0 ? (
             <div className="custom-select-empty">No options</div>
           ) : (
@@ -304,8 +310,9 @@ export function CustomSelect({
               </div>
             ))
           )}
-        </div>
+        </m.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

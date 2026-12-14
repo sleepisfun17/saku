@@ -9,6 +9,7 @@ import { localizeError } from "@/i18n/errors";
 import { ActionForm, Field, FormModal } from "./forms";
 import { DateField } from "./date-field";
 import { HelpTip } from "./help-tip";
+import { RollingMoney } from "./motion";
 import { dayLabel } from "./page";
 
 type ReviewEntry = Parameters<typeof statementBalance>[0][number] & { label: string };
@@ -40,8 +41,8 @@ function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: P
     </div>
     {inputError && <p className="form-error" role="alert">{inputError}</p>}
     <dl className="bank-differences" aria-live="polite">
-      <div><dt>{t.reconcile.clearedTotal}</dt><dd className="number">{money(cleared)}</dd></div>
-      <div><dt>{t.reconcile.difference}</dt><dd className={`number ${difference === 0 ? "color-positive" : ""}`}>{difference === null ? "—" : money(difference)}</dd></div>
+      <div><dt>{t.reconcile.clearedTotal}</dt><dd><RollingMoney amount={cleared} symbol={symbol} decimals={decimals} /></dd></div>
+      <div><dt>{t.reconcile.difference}</dt><dd className={`number ${difference === 0 ? "color-positive" : ""}`}>{difference === null ? "—" : <RollingMoney amount={difference} symbol={symbol} decimals={decimals} />}</dd></div>
     </dl>
     {review.length > 0 ? <div className="reconcile-review" role="region" aria-label={t.reconcile.title} tabIndex={0}>
       <table className="reconcile-table">

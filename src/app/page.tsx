@@ -16,6 +16,7 @@ import { SetupChecklist } from "@/components/setup-checklist";
 import { budgetDatabase } from "@/db";
 import { setupProgress } from "@/db/setup";
 import { HelpTip } from "@/components/help-tip";
+import { RollingMoney } from "@/components/motion";
 import { budgetForPage, budgetMonth } from "./budget-query";
 
 const showCounts = Array.from({ length: maxComparisonCount }, (_, index) => String(index + 1));
@@ -80,9 +81,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       </nav>
     </div>
     {!multiView && <section className="metrics" aria-label={t.nav.budget}>
-      <article className="metric hero-metric"><div className="metric-icon"><Wallet size={20} /></div><p>{t.budget.availableToBudget}<HelpTip topic="availableToBudget" /></p><strong className="number">{money(summary.available)}</strong><small>{t.budget.availableHint}</small></article>
-      <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong className="number">{money(summary.budgeted)}</strong><small>{summary.rows.filter(({ budgeted }) => budgeted !== 0).length} {t.budget.categoryCol.toLowerCase()}</small></article>
-      <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{t.budget.spentThisCycle}</p><strong className="number">{money(summary.spent)}</strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
+      <article className="metric hero-metric"><div className="metric-icon"><Wallet size={20} /></div><p>{t.budget.availableToBudget}<HelpTip topic="availableToBudget" /></p><strong><RollingMoney amount={summary.available} symbol={symbol} decimals={decimals} /></strong><small>{t.budget.availableHint}</small></article>
+      <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong><RollingMoney amount={summary.budgeted} symbol={symbol} decimals={decimals} /></strong><small>{summary.rows.filter(({ budgeted }) => budgeted !== 0).length} {t.budget.categoryCol.toLowerCase()}</small></article>
+      <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{t.budget.spentThisCycle}</p><strong><RollingMoney amount={summary.spent} symbol={symbol} decimals={decimals} /></strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
     </section>}
     {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} density={density} locale={locale} /> : <section className="panel envelopes" id="envelopes" data-density={density}><header className="panel-header"><div>
       <h2>{monthly ? t.budget.calendarView : t.budget.envelopes}</h2>

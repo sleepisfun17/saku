@@ -1,17 +1,29 @@
 "use client";
 
 import { Children, cloneElement, isValidElement, startTransition, useActionState, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import { applyChange, type FormState } from "@/app/actions";
 import { useLocale } from "@/i18n/client";
 import { DateField } from "./date-field";
+import { EASE_EXIT, EASE_OUT } from "./motion";
 
 export function ActionForm({ operation, children, label, onSuccess, className, embedded = false }: {
   operation: string; children: ReactNode; label?: string; onSuccess?: () => void; className?: string; embedded?: boolean;
 }) {
   const { t } = useLocale();
   const [state, action, pending] = useActionState<FormState, FormData>(applyChange, {});
-  useEffect(() => { if (state.success) onSuccess?.(); }, [state, onSuccess]);
+  const [justSaved, setJustSaved] = useState(false);
+  useEffect(() => {
+    if (!state.success) return;
+    setJustSaved(true);
+    const timer = window.setTimeout(() => {
+      onSuccess?.();
+      setJustSaved(false);
+    }, onSuccess ? 260 : 1200);
+    return () => window.clearTimeout(timer);
+  }, [state, onSuccess]);
+  const buttonState = pending ? "loading" : justSaved ? "success" : "idle";
   return <form className={className ?? "form-stack"} onSubmit={(event) => {
     event.preventDefault();
     if (pending) return;
@@ -22,7 +34,22 @@ export function ActionForm({ operation, children, label, onSuccess, className, e
     {children}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     {state.success && !onSuccess && !embedded && <p className="form-success" role="status">{state.message ?? t.common.saved}</p>}
-    {!embedded && <div className="form-footer"><button className="button primary" type="submit" disabled={pending}>{pending ? t.common.saving : (label ?? t.common.save)}</button></div>}
+    {!embedded && <div className="form-footer"><button className="button primary morph-button" type="submit" disabled={pending}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <m.span
+          key={buttonState}
+          className="morph-button-inner"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.14, ease: EASE_OUT }}
+        >
+          {buttonState === "loading" && <><Loader2 size={15} className="spin" aria-hidden="true" /> {t.common.saving}</>}
+          {buttonState === "success" && <><Check size={15} aria-hidden="true" /> {t.common.saved}</>}
+          {buttonState === "idle" && (label ?? t.common.save)}
+        </m.span>
+      </AnimatePresence>
+    </button></div>}
   </form>;
 }
 
@@ -48,13 +75,24 @@ export function Field({ label, children, hint, help }: { label: string; children
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const { t } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
   useEffect(() => { ref.current?.showModal(); }, []);
-  return <dialog ref={ref} className="dialog" aria-label={title} onCancel={onClose}
-    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="dialog-content">
-      <header><h2>{title}</h2><button type="button" className="icon-button" aria-label={t.common.closeDialog} onClick={onClose}><X size={20} /></button></header>
+  const handleClose = () => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(() => onClose(), 140);
+  };
+  return <dialog ref={ref} className="dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); handleClose(); }}
+    onClick={(event) => { if (event.target === event.currentTarget) handleClose(); }}>
+    <m.div
+      className="dialog-content"
+      initial={{ opacity: 0, scale: 0.97, y: 6 }}
+      animate={closing ? { opacity: 0, scale: 0.97, y: 4 } : { opacity: 1, scale: 1, y: 0 }}
+      transition={closing ? { duration: 0.14, ease: EASE_EXIT } : { duration: 0.2, ease: EASE_OUT }}
+    >
+      <header><h2>{title}</h2><button type="button" className="icon-button" aria-label={t.common.closeDialog} onClick={handleClose}><X size={20} /></button></header>
       {children}
-    </div>
+    </m.div>
   </dialog>;
 }
 

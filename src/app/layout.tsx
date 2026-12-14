@@ -6,6 +6,7 @@ import { localDate } from "@/domain/cycleEngine";
 import { LocaleProvider } from "@/i18n/client";
 import { getServerLocale } from "@/i18n/server";
 import { Sidebar } from "@/components/shell";
+import { MotionProvider } from "@/components/motion";
 import { initializeTheme } from "@/components/theme-preference";
 import "./globals.css";
 
@@ -29,15 +30,17 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const today = localDate(timeZone);
   return <html lang={locale} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: initializeTheme }} /></head><body>
     <LocaleProvider initialLocale={locale} dateFormat={dateFormat}>
-      <div className="app-shell">
-        <Sidebar
-          accountLayout={sidebarAccountLayout(database, accounts)}
-          symbol={currencySymbol}
-          decimals={currencyDecimals}
-          quickAdd={{ accounts, accountGroups, payees, categories, categoryGroups, payeeRules, today }}
-        />
-        <main className="workspace" id="main-content">{children}</main>
-      </div>
+      <MotionProvider>
+        <div className="app-shell">
+          <Sidebar
+            accountLayout={sidebarAccountLayout(database, accounts)}
+            symbol={currencySymbol}
+            decimals={currencyDecimals}
+            quickAdd={{ accounts, accountGroups, payees, categories, categoryGroups, payeeRules, today }}
+          />
+          <main className="workspace" id="main-content">{children}</main>
+        </div>
+      </MotionProvider>
     </LocaleProvider>
   </body></html>;
 }

@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { m } from "motion/react";
 import { DENSITY_COOKIE, type BudgetDensity } from "./budget-preferences";
+import { SPRING_CONTROL } from "./motion";
 
 export function DensityControl({ density, locale }: { density: BudgetDensity; locale: "en" | "id" }) {
   const router = useRouter();
@@ -31,7 +33,8 @@ export function DensityControl({ density, locale }: { density: BudgetDensity; lo
         aria-pressed={current === "compact"}
         onClick={() => choose("compact")}
       >
-        {locale === "id" ? "Padat" : "Compact"}
+        {current === "compact" && <m.span layoutId="density-pill" className="shared-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
+        <span>{locale === "id" ? "Padat" : "Compact"}</span>
       </button>
       <button
         type="button"
@@ -39,7 +42,8 @@ export function DensityControl({ density, locale }: { density: BudgetDensity; lo
         aria-pressed={current === "comfortable"}
         onClick={() => choose("comfortable")}
       >
-        {locale === "id" ? "Lega" : "Comfortable"}
+        {current === "comfortable" && <m.span layoutId="density-pill" className="shared-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
+        <span>{locale === "id" ? "Lega" : "Comfortable"}</span>
       </button>
     </div>
   );

@@ -12,6 +12,7 @@ import type { categoryRules } from "@/db/schema";
 import { formatMoney } from "@/domain/money";
 import { fundingRepeatOptions } from "@/domain/envelopeEngine";
 import { HelpTip } from "./help-tip";
+import { RollingMoney } from "./motion";
 import { CYCLES_COOKIE } from "./budget-preferences";
 
 type ComparisonOption<T extends string = string> = { value: T; label: string };
@@ -102,7 +103,7 @@ export function AllocationCell({ cycleId, categoryId, name, amount, symbol, deci
   const [editing, setEditing] = useState(false);
   if (!editing) return <button type="button" className="amount-edit number" title={formatMoney(amount, symbol, decimals)}
     aria-label={`Edit ${name} allocation ${formatMoney(amount, symbol, decimals)}`}
-    onClick={() => setEditing(true)}>{formatMoney(amount, symbol, decimals)}</button>;
+    onClick={() => setEditing(true)}><RollingMoney amount={amount} symbol={symbol} decimals={decimals} /></button>;
   return <ActionForm operation="allocate" embedded className="allocation-form" onSuccess={() => setEditing(false)}>
     <input type="hidden" name="cycleId" value={cycleId} />
     <input type="hidden" name="categoryId" value={categoryId} />

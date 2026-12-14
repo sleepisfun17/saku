@@ -4,12 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, ArrowLeftRight, BookOpen, CalendarClock, ChevronRight, CircleHelp, Layers3, Plus, Settings2, UsersRound, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
+import { m } from "motion/react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
 import { formatMoney } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { LocaleControl } from "./locale-control";
 import { Modal } from "./forms";
+import { RollingMoney, SPRING_CONTROL } from "./motion";
 import { QuickTransactionForm } from "./quick-transaction-form";
 import { ThemeControl } from "./theme-control";
 
@@ -116,7 +118,7 @@ export function Sidebar({
       <Link key={account.id} href={`/ledger?account=${encodeURIComponent(account.id)}`}>
         <span className={`account-dot ${account.onBudget ? "" : "other"}`} />
         <span className="account-name">{account.name}</span>
-        <span className="number">{formatMoney(account.balance, symbol, decimals)}</span>
+        <RollingMoney amount={account.balance} symbol={symbol} decimals={decimals} />
       </Link>
     ));
 
@@ -162,6 +164,7 @@ export function Sidebar({
           const current = path === href || path.startsWith(href === "/" ? "/budget/" : `${href}/`);
           return (
             <Link key={href} href={href} aria-current={current ? "page" : undefined} className={current ? "active" : ""}>
+              {current && <m.span layoutId="nav-active" className="nav-active-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
               <Icon size={18} strokeWidth={1.8} />
               <span>{t.nav[key]}</span>
               {current && <ChevronRight className="nav-current" size={15} />}

@@ -2,7 +2,9 @@
   "name": "saku-budget",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "allowScripts": {
     "better-sqlite3": false,
     "esbuild": true
@@ -28,6 +30,7 @@
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.2",
     "lucide-react": "^1.91.0",
+    "motion": "^15.0.2",
     "next": "^16.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

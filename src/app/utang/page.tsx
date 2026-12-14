@@ -8,6 +8,7 @@ import { localDate } from "@/domain/cycleEngine";
 import { formatMoney } from "@/domain/money";
 import { summarizeUtang } from "@/domain/utangEngine";
 import { dayLabel, EmptyState, PageHeader } from "@/components/page";
+import { RollingMoney } from "@/components/motion";
 import { NewLoan, Repayment } from "@/components/utang-controls";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
@@ -48,9 +49,9 @@ export default async function UtangPage() {
   return <>
     <PageHeader title={t.loans.title} description={t.loans.description} actions={<NewLoan today={today} accountGroups={accountGroups} contacts={people} />} />
     <section className="metrics" aria-label={t.loans.title}>
-      <article className="metric"><div className="metric-icon mint"><ArrowDownLeft size={21} /></div><p>{t.loans.owedToMe}</p><strong className="number">{money(owedToMe)}</strong></article>
-      <article className="metric"><div className="metric-icon peach"><ArrowUpRight size={21} /></div><p>{t.loans.iOwe}</p><strong className="number">{money(iOwe)}</strong></article>
-      <article className="metric hero-metric"><div className="metric-icon"><Scale size={20} /></div><p>{t.loans.netPosition}</p><strong className="number">{money(netPosition)}</strong></article>
+      <article className="metric"><div className="metric-icon mint"><ArrowDownLeft size={21} /></div><p>{t.loans.owedToMe}</p><strong><RollingMoney amount={owedToMe} symbol={currencySymbol} decimals={decimals} /></strong></article>
+      <article className="metric"><div className="metric-icon peach"><ArrowUpRight size={21} /></div><p>{t.loans.iOwe}</p><strong><RollingMoney amount={iOwe} symbol={currencySymbol} decimals={decimals} /></strong></article>
+      <article className="metric hero-metric"><div className="metric-icon"><Scale size={20} /></div><p>{t.loans.netPosition}</p><strong><RollingMoney amount={netPosition} symbol={currencySymbol} decimals={decimals} /></strong></article>
     </section>
     {!loans.length ? <section className="panel"><EmptyState title={t.loans.emptyTitle}>{t.loans.emptyHint}</EmptyState></section> : <div className="loans-list">
       {people.map((person) => {
@@ -73,7 +74,7 @@ export default async function UtangPage() {
                 <p>{loan.account ? <>{direction} · <Link className="text-link" href={`/ledger?account=${encodeURIComponent(loan.account.id)}`}>{locale === "id" ? "Akun tertaut" : "Linked account"}</Link></>
                   : `${direction} ${money(loan.principalAmount)} · ${dayLabel(loan.createdDate, true, locale, dateFormat)}`}{loan.dueDate ? ` · ${t.loans.due} ${dayLabel(loan.dueDate, true, locale, dateFormat)}` : ""}</p>
                 {loan.notes && <p>{loan.notes}</p>}</div>
-              <div className="loan-balance"><strong className="number">{money(loan.remainingAmount)}</strong><span>{t.ledger.remaining}</span></div>
+              <div className="loan-balance"><strong><RollingMoney amount={loan.remainingAmount} symbol={currencySymbol} decimals={decimals} /></strong><span>{t.ledger.remaining}</span></div>
               {canRepay && <div className="loan-actions"><Repayment {...controls} /><Repayment {...controls} settle /></div>}
               {history.length > 0 && <details className="payments"><summary>{history.length} {locale === "id" ? "pembayaran" : (history.length === 1 ? "repayment" : "repayments")}</summary>
                 <ul>{history.map((payment) => <li key={payment.id}><span><time dateTime={payment.date}>{dayLabel(payment.date, true, locale, dateFormat)}</time>{payment.notes ? ` · ${payment.notes}` : ""}</span><strong className="number">{money(payment.amount)}</strong></li>)}</ul>

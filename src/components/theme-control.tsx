@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import { useLocale } from "@/i18n/client";
+import { EASE_EXIT, EASE_OUT } from "./motion";
 import { applyTheme, themePreference, themePreferences, themeStorageKey, type ThemePreference } from "./theme-preference";
 
 const modeIcons = {
@@ -80,30 +82,39 @@ export function ThemeControl() {
       >
         <Icon size={17} aria-hidden="true" />
       </button>
-      {open && (
-        <div className="custom-select-menu theme-menu" role="listbox" aria-label={t.theme.appearance}>
-          {themePreferences.map((value) => {
-            const ModeIcon = modeIcons[value];
-            const selected = value === preference;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                className={`custom-select-option ${selected ? "selected" : ""}`}
-                onClick={() => choose(value)}
-              >
-                <span className="theme-option-label">
-                  <ModeIcon size={14} aria-hidden="true" />
-                  {modeLabels[value]}
-                </span>
-                {selected && <Check size={14} className="custom-select-check" aria-hidden="true" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <AnimatePresence>
+        {open && (
+          <m.div
+            className="custom-select-menu theme-menu"
+            role="listbox"
+            aria-label={t.theme.appearance}
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.16, ease: EASE_OUT } }}
+            exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.11, ease: EASE_EXIT } }}
+          >
+            {themePreferences.map((value) => {
+              const ModeIcon = modeIcons[value];
+              const selected = value === preference;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={`custom-select-option ${selected ? "selected" : ""}`}
+                  onClick={() => choose(value)}
+                >
+                  <span className="theme-option-label">
+                    <ModeIcon size={14} aria-hidden="true" />
+                    {modeLabels[value]}
+                  </span>
+                  {selected && <Check size={14} className="custom-select-check" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </m.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

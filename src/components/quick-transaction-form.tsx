@@ -2,6 +2,8 @@
 
 import { startTransition, useActionState, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, Trash2, X } from "lucide-react";
+import { m } from "motion/react";
+import { SPRING_CONTROL } from "./motion";
 import { applyChange, type FormState } from "@/app/actions";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
@@ -258,7 +260,8 @@ export function QuickTransactionForm({
                   if (option === "transfer" && categoryId === "__split__") setCategoryId("");
                 }}
               >
-                {option === "expense" ? t.ledger.expenseType : option === "income" ? t.ledger.incomeType : t.ledger.transferType}
+                {kind === option && <m.span layoutId="quick-tx-type" className="segmented-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
+                <span>{option === "expense" ? t.ledger.expenseType : option === "income" ? t.ledger.incomeType : t.ledger.transferType}</span>
               </button>
             ))}
           </div>

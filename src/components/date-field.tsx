@@ -1,6 +1,8 @@
 "use client";
 
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { EASE_EXIT, EASE_OUT } from "./motion";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { shiftDate, shiftMonth } from "@/domain/cycleEngine";
 import { formatDate, parseDateInput, type DateFormat } from "@/domain/dateFormat";
@@ -195,7 +197,11 @@ export function DateField({ name, id, value, defaultValue = "", onChange, requir
       aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? (setOpen(false), inputRef.current?.focus()) : openCalendar())}>
       <CalendarDays size={15} aria-hidden="true" />
     </button>
-    {open && <div ref={popoverRef} className="date-popover" role="dialog" aria-label={t.dateField.calendar} style={popoverStyle} onKeyDown={handlePopoverKeyDown}>
+    <AnimatePresence>
+      {open && <m.div ref={popoverRef} className="date-popover" role="dialog" aria-label={t.dateField.calendar} style={popoverStyle} onKeyDown={handlePopoverKeyDown}
+        initial={{ opacity: 0, scale: 0.96, y: -4 }}
+        animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.16, ease: EASE_OUT } }}
+        exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.11, ease: EASE_EXIT } }}>
       <div className="date-popover-header">
         <button type="button" className="icon-button" aria-label={t.dateField.previousMonth} disabled={Boolean(min && monthStart <= min)}
           onClick={() => setFocusIso(clamp(moveMonths(focusIso, -1), min, max))}><ChevronLeft size={16} /></button>
@@ -211,6 +217,7 @@ export function DateField({ name, id, value, defaultValue = "", onChange, requir
             className={`date-day ${day === iso ? "selected" : ""} ${day === today ? "today" : ""}`}
             onClick={() => choose(day)}>{Number(day.slice(8))}</button>)}
       </div>
-    </div>}
+    </m.div>}
+    </AnimatePresence>
   </div>;
 }

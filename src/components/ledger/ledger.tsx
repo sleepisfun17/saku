@@ -13,6 +13,7 @@ import { accountSelectGroups, CustomSelect } from "../custom-select";
 import { dayLabel, EmptyState } from "../page";
 import { QuickTransactionForm } from "../quick-transaction-form";
 import { ReconcileAccount } from "../reconcile-account";
+import { RollingMoney } from "../motion";
 import { InlineEntryRow } from "./inline-entry-row";
 import type { Entry, LedgerData, LedgerRow } from "./types";
 import { useIsMobile } from "./use-is-mobile";
@@ -326,11 +327,11 @@ export function Ledger({
           {selected && running ? (
             <>
               <p>
-                <strong className="number">{formatMoney(running.todayBalance, symbol, decimals)}</strong> {t.ledger.todayWord}
+                <strong><RollingMoney amount={running.todayBalance} symbol={symbol} decimals={decimals} /></strong> {t.ledger.todayWord}
                 {selected.balance !== running.todayBalance && (
                   <>
                     {" "}
-                    · <span className="number">{formatMoney(selected.balance, symbol, decimals)}</span> {t.ledger.includingUpcoming}
+                    · <RollingMoney amount={selected.balance} symbol={symbol} decimals={decimals} /> {t.ledger.includingUpcoming}
                   </>
                 )}
               </p>
