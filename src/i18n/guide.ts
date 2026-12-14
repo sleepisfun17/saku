@@ -315,7 +315,7 @@ const id: Guide = {
       onBudget: { term: "Dalam / luar anggaran", definition: "Akun dalam anggaran mendanai amplop Anda. Akun luar anggaran, seperti investasi jangka panjang, dicatat tetapi tidak dianggarkan." },
       rollover: { term: "Rollover", definition: "Nasib sisa amplop saat gajian: dibawa ke siklus berikutnya, direset ke nol, atau dipindahkan ke kategori lain." },
       fundingGoal: { term: "Target pendanaan", definition: "Target opsional untuk kategori yang dipakai Saku untuk menyarankan jumlah alokasi." },
-      cleared: { term: "Cair", definition: "Transaksi yang sudah muncul di bank Anda." },
+      cleared: { term: "Sudah masuk / Pending", definition: "Sudah masuk berarti transaksi sudah muncul di mutasi bank. Pending berarti baru dicatat dan masih menunggu diproses bank." },
       reconcile: { term: "Rekonsiliasi", definition: "Memastikan catatan Anda cocok dengan laporan rekening pada tanggal dan saldo tertentu." },
       payee: { term: "Penerima (payee)", definition: "Kepada siapa Anda membayar atau dari siapa Anda menerima." },
       transfer: { term: "Transfer", definition: "Uang yang dipindahkan antara dua akun milik Anda sendiri." },
