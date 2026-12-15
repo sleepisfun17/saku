@@ -188,7 +188,7 @@ export function Sidebar({
         <Plus size={17} /> {t.nav.addTransaction}
       </button>
 
-      <nav className="main-nav" aria-label="Workspace">
+      <nav className="main-nav" aria-label={t.ui.workspace}>
         {navigation.map(({ key, href, icon: Icon }) => {
           const current = isCurrent(href);
           return (
@@ -220,8 +220,8 @@ export function Sidebar({
         className={`sidebar-resizer ${dragging ? "dragging" : ""}`}
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize sidebar"
-        title="Drag to resize sidebar (double-click to reset)"
+        aria-label={t.ui.resizeSidebar}
+        title={t.ui.resizeSidebarHint}
         onPointerDown={startResize}
         onDoubleClick={resetSidebarWidth}
       />
@@ -247,7 +247,7 @@ export function Sidebar({
       )}
     </aside>
 
-    <nav className="tab-bar" aria-label="Workspace">
+    <nav className="tab-bar" aria-label={t.ui.workspace}>
       {tabLink("budget")}
       {tabLink("transactions")}
       <button type="button" className="tab-add" disabled={!hasOpenAccount} onClick={() => setQuickOpen(true)} aria-label={t.nav.addTransaction}>

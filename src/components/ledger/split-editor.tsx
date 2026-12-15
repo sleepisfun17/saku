@@ -3,6 +3,7 @@
 import { Plus, X } from "lucide-react";
 import { formatMoney, tryEvaluateMoneyExpression } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
+import { fill } from "@/i18n";
 import { buildCategoryGroups, Combobox } from "../combobox";
 import type { LedgerData, SplitDraft } from "./types";
 
@@ -114,7 +115,7 @@ export function SplitEditor({ data, splits, onChange, remaining, colSpan, symbol
                   type="button"
                   disabled={splits.length <= 2}
                   onClick={() => onChange(splits.filter((s) => s.id !== row.id))}
-                  aria-label={`Remove split ${index + 1}`}
+                  aria-label={fill(t.ui.removeSplit, { index: index + 1 })}
                 >
                   <X size={16} />
                 </button>

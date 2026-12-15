@@ -4,6 +4,7 @@ import { useLayoutEffect, useOptimistic, useRef, useState, useTransition, type R
 import { useRouter } from "next/navigation";
 import { Check, Plus, Settings2 } from "lucide-react";
 import { useLocale } from "@/i18n/client";
+import { fill } from "@/i18n";
 import { ActionForm, Field, FormModal } from "./forms";
 import { DateField } from "./date-field";
 import { CustomSelect } from "./custom-select";
@@ -64,6 +65,7 @@ export function CycleComparisonScroll({ selectedPeriod, firstVisiblePeriod, visi
   selectedPeriod: string; firstVisiblePeriod: string; visiblePeriodCount: number; calendar: boolean; children: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const text = useLocale().t.ui;
   useLayoutEffect(() => {
     const scroller = container.current;
     const selected = scroller?.querySelector(".multi-cycle-heading.selected");
@@ -72,7 +74,7 @@ export function CycleComparisonScroll({ selectedPeriod, firstVisiblePeriod, visi
       scroller.scrollLeft += selected.getBoundingClientRect().left - frozen.getBoundingClientRect().right;
     }
   }, [selectedPeriod, firstVisiblePeriod, visiblePeriodCount, calendar]);
-  return <div ref={container} className="table-scroll multi-cycle-scroll" role="region" aria-label={calendar ? "Compare calendar months" : "Compare pay cycles"} tabIndex={0}>
+  return <div ref={container} className="table-scroll multi-cycle-scroll" role="region" aria-label={calendar ? text.compareMonths : text.compareCycles} tabIndex={0}>
     {children}
   </div>;
 }
@@ -101,16 +103,17 @@ export function AllocationCell({ cycleId, categoryId, name, amount, symbol, deci
   cycleId: number; categoryId: string; name: string; amount: number; symbol: string; decimals: number;
 }) {
   const [editing, setEditing] = useState(false);
+  const text = useLocale().t.ui;
   if (!editing) return <button type="button" className="amount-edit number" title={formatMoney(amount, symbol, decimals)}
-    aria-label={`Edit ${name} allocation ${formatMoney(amount, symbol, decimals)}`}
+    aria-label={fill(text.editAllocation, { name, amount: formatMoney(amount, symbol, decimals) })}
     onClick={() => setEditing(true)}><RollingMoney amount={amount} symbol={symbol} decimals={decimals} /></button>;
   return <ActionForm operation="allocate" embedded className="allocation-form" onSuccess={() => setEditing(false)}>
     <input type="hidden" name="cycleId" value={cycleId} />
     <input type="hidden" name="categoryId" value={categoryId} />
     <input name="amount" inputMode="decimal" autoFocus onFocus={(event) => event.currentTarget.select()}
-      aria-label={`${name} allocation`} defaultValue={formatMoney(amount, "", decimals, false)}
+      aria-label={fill(text.allocationFor, { name })} defaultValue={formatMoney(amount, "", decimals, false)}
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} required />
-    <button className="icon-button" type="submit" aria-label="Save allocation"><Check size={15} /></button>
+    <button className="icon-button" type="submit" aria-label={text.saveAllocation}><Check size={15} /></button>
   </ActionForm>;
 }
 

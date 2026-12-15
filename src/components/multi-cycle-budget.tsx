@@ -46,7 +46,7 @@ export function MultiCycleBudget({
       data-columns={columns.length}
       style={{ width: "100%", minWidth: `calc(var(--multi-category-width) + var(--multi-cycle-min-width) * ${columns.length})` }}
     >
-      <caption className="sr-only">Envelope assignments and balances across {calendar ? "calendar months" : "pay cycles"}</caption>
+      <caption className="sr-only">{calendar ? t.ui.captionMonths : t.ui.captionCycles}</caption>
       <colgroup><col className="multi-category-column" /></colgroup>
       {columns.map(({ period }) => <colgroup key={period.nominalMonth} span={3} />)}
       <thead>

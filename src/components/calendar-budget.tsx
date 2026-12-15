@@ -63,17 +63,17 @@ export function CalendarBudget({
             </tr>)}
           </tbody>;
         })}
-        <tfoot><tr><th scope="row">Total</th>
+        <tfoot><tr><th scope="row">{t.ui.total}</th>
           <td className="number muted">{calendar.imported.size ? money(sumMoney(entries.map(({ imported }) => imported ?? 0))) : "—"}</td>
           <td className="number">{money(sumMoney(entries.map(({ month }) => month.budgeted)))}</td>
-          <td className="number"><BudgetActivityLink period={calendar} calendar label="All categories"
+          <td className="number"><BudgetActivityLink period={calendar} calendar label={t.ui.allCategories}
             value={money(sumMoney(entries.map(({ month }) => month.activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
           <td className="number">{money(sumMoney(entries.map(({ month }) => month.available)))}</td>
-          <td className="number"><BudgetActivityLink period={cycle} label="All categories"
+          <td className="number"><BudgetActivityLink period={cycle} label={t.ui.allCategories}
             value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
           <td className="number">{money(sumMoney(entries.map(({ available }) => available)))}</td>
         </tr></tfoot>
       </table>
-    </div> : <EmptyState title="Add or import envelopes to compare" />}
+    </div> : <EmptyState title={t.ui.emptyCompare} />}
   </section>;
 }

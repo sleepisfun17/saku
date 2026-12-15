@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
+import { useLocale } from "@/i18n/client";
 
 const unplacedStyle: CSSProperties = { position: "fixed", visibility: "hidden" };
 
@@ -54,7 +55,7 @@ export function CustomSelect({
   onChange,
   options,
   groups,
-  placeholder = "Select…",
+  placeholder,
   ariaLabel,
   ariaDescribedBy,
   disabled = false,
@@ -79,6 +80,7 @@ export function CustomSelect({
   leadingIcon?: ReactNode;
   className?: string;
 }) {
+  const text = useLocale().t.ui;
   const generatedId = useId();
   const triggerId = explicitId ?? generatedId;
   const listboxId = `${triggerId}-listbox`;
@@ -256,7 +258,7 @@ export function CustomSelect({
         onKeyDown={handleKeyDown}
       >
         {leadingIcon && <span className="custom-select-icon">{leadingIcon}</span>}
-        <span className="custom-select-label">{selectedOption ? selectedOption.label : placeholder}</span>
+        <span className="custom-select-label">{selectedOption ? selectedOption.label : placeholder ?? text.selectPlaceholder}</span>
         <ChevronDown size={15} className="custom-select-chevron" aria-hidden="true" />
       </button>
 
@@ -274,7 +276,7 @@ export function CustomSelect({
             exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.11, ease: EASE_EXIT } }}
           >
           {resolvedGroups.length === 0 ? (
-            <div className="custom-select-empty">No options</div>
+            <div className="custom-select-empty">{text.noOptions}</div>
           ) : (
             resolvedGroups.map((group, groupIndex) => (
               <div key={group.label || `group-${groupIndex}`} className="custom-select-group">

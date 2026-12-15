@@ -9,6 +9,7 @@ import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
 import { formatMoney, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
+import { fill } from "@/i18n";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
@@ -437,7 +438,7 @@ export function QuickTransactionForm({
                       type="button"
                       disabled={splits.length <= 2}
                       onClick={() => setSplits(splits.filter((s) => s.id !== row.id))}
-                      aria-label={`Remove split ${index + 1}`}
+                      aria-label={fill(t.ui.removeSplit, { index: index + 1 })}
                     >
                       <X size={17} />
                     </button>
