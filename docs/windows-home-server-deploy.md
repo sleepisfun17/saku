@@ -38,10 +38,10 @@ icacls.exe $authFile /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
    ```
 3. Copy `.env.publish.example` to `.env.publish` (gitignored) and fill in your server details:
    ```env
-   SAKU_REMOTE_SHARE=\\MIRUKU-HP-SERVER\Apps\Saku
+   SAKU_REMOTE_SHARE=\\MY-SERVER\Apps\Saku
    SAKU_REMOTE_APP_DIR=C:\Apps\Saku
    SAKU_TASK_NAME=Saku
-   SAKU_SSH_HOST=Personal@MIRUKU-HP-SERVER
+   SAKU_SSH_HOST=user@MY-SERVER
    ```
 
 ---
@@ -69,8 +69,8 @@ To reuse this for another project, copy `scripts/publish-home.ps1`, `scripts/pub
 ### A. You reinstalled or replaced the server (`REMOTE HOST IDENTIFICATION HAS CHANGED`)
 Windows/OpenSSH remembers the old server's fingerprint in `~/.ssh/known_hosts`. Remove the old entry on your PC and reconnect:
 ```powershell
-ssh-keygen -R MIRUKU-HP-SERVER
-ssh Personal@MIRUKU-HP-SERVER "echo ok"
+ssh-keygen -R MY-SERVER
+ssh user@MY-SERVER "echo ok"
 ```
 Type `yes` to trust the new server fingerprint.
 

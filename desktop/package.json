@@ -2,6 +2,7 @@
   "name": "saku-desktop",
   "version": "0.2.7",
   "private": true,
+  "license": "MIT",
   "allowScripts": {
     "better-sqlite3": false,
     "electron@35.7.5": true

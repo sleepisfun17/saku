@@ -105,3 +105,7 @@ Saku uses Next.js App Router, TypeScript, and Tailwind CSS. Drizzle and `better-
 The **Build Windows Desktop App** workflow builds the installer and portable app and attaches them to the GitHub release along with `latest.yml` and the `.blockmap` files, which installed copies use to update themselves. It fails if the tag and the version differ. To change the app icon, edit `scripts/generate-icons.mjs` and run `npm run icons`.
 
 Store money as integer minor units and anchor budgeting logic to payday cycles. Run Vitest and TypeScript checks after changing domain logic or the schema. [Project rules](AGENTS.md)
+
+## License
+
+[MIT](LICENSE)
