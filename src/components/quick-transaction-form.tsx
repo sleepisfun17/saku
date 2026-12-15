@@ -30,6 +30,7 @@ export function QuickTransactionForm({
   symbol,
   decimals,
   initialAccountId,
+  focusAmount = false,
   entry,
   childrenEntries = [],
   linkedEntry,
@@ -46,6 +47,8 @@ export function QuickTransactionForm({
   symbol: string;
   decimals: number;
   initialAccountId?: string;
+  /** Start in the amount field when the form opens in a dialog. */
+  focusAmount?: boolean;
   entry?: Entry;
   childrenEntries?: Entry[];
   linkedEntry?: Entry;
@@ -272,7 +275,9 @@ export function QuickTransactionForm({
               hint={showExpressionHint ? `= ${formatMoney(evaluatedTotal, symbol, decimals)}` : undefined}
             >
               <input
-                inputMode="decimal"
+                // React's autoFocus never reaches the DOM, and showModal() only honours the attribute.
+                ref={focusAmount ? (node) => node?.setAttribute("autofocus", "") : undefined}
+                inputMode={decimals === 0 ? "numeric" : "decimal"}
                 placeholder="0"
                 value={amountText}
                 onChange={(event) => setAmountText(event.target.value)}

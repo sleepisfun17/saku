@@ -239,6 +239,7 @@ export function Sidebar({
             symbol={symbol}
             decimals={decimals}
             initialAccountId={activeAccount}
+            focusAmount
             onSuccess={() => setQuickOpen(false)}
             onCancel={() => setQuickOpen(false)}
           />

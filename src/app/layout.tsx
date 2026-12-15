@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   icons: { icon: "/icons/saku-192.png", apple: "/icons/saku-apple-180.png" },
   appleWebApp: { capable: true, title: "Saku", statusBarStyle: "default" },
 };
-export const viewport: Viewport = { themeColor: "#171727", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#171727", viewportFit: "cover", interactiveWidget: "resizes-content" };
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children, modal }: Readonly<{ children: React.ReactNode; modal: React.ReactNode }>) {

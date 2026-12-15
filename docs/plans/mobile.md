@@ -4,8 +4,8 @@ Target: Android. Adding expenses is the main job; checking envelopes and balance
 
 | Phase | Change | Status |
 | --- | --- | --- |
-| 1. Getting around | Bottom bar (Budget, Transactions, Add, Accounts, More), bottom sheets, 44px controls, 16px inputs | Built, awaiting a try on the phone |
-| 2. Adding an expense | Opens on the amount with a number keypad; Save stays above the keyboard | Next |
+| 1. Getting around | Bottom bar (Budget, Transactions, Add, Accounts, More), bottom sheets, 44px controls, 16px inputs | Done |
+| 2. Adding an expense | Opens on the amount with a number keypad; Save stays above the keyboard | Done |
 | 3. Checking envelopes | List of name and remaining balance; tap for details | |
 | 4. Transactions | Date-grouped list instead of the wide table | |
 
