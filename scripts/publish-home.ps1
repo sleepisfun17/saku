@@ -27,8 +27,8 @@ if (Test-Path -LiteralPath $envFile) {
     }
 }
 
-if (-not $Destination) {
-    throw "Set SAKU_REMOTE_SHARE in .env.publish or pass -Destination (e.g. '\\MIRUKU-HP-SERVER\Apps\Saku')."
+if (-not $SshHost -and -not $Destination) {
+    throw "Set SAKU_SSH_HOST (or SAKU_REMOTE_SHARE) in .env.publish."
 }
 
 if (-not $SkipBuild) {
@@ -58,15 +58,30 @@ try {
     if (Test-Path -LiteralPath $tempZip) { Remove-Item -LiteralPath $tempZip -Force }
     Compress-Archive -Path (Join-Path $source '*') -DestinationPath $tempZip -CompressionLevel Optimal
 
-    if (-not (Test-Path -LiteralPath $Destination)) {
-        throw "Remote share path '$Destination' is not reachable. Check LAN/Tailscale connection."
-    }
+    if ($Destination) {
+        if (-not (Test-Path -LiteralPath $Destination)) {
+            throw "Remote share path '$Destination' is not reachable. Check LAN/Tailscale connection."
+        }
 
-    [void][System.IO.Directory]::CreateDirectory($incoming)
-    $remoteZip = Join-Path $incoming "saku-release-$id.zip"
-    Write-Output "Copying release archive to $remoteZip..."
-    Copy-Item -LiteralPath $tempZip -Destination $remoteZip -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'apply-release.ps1') -Destination (Join-Path $Destination 'apply-release.ps1') -Force
+        [void][System.IO.Directory]::CreateDirectory($incoming)
+        $remoteZip = Join-Path $incoming "saku-release-$id.zip"
+        Write-Output "Copying release archive to $remoteZip..."
+        Copy-Item -LiteralPath $tempZip -Destination $remoteZip -Force
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'apply-release.ps1') -Destination (Join-Path $Destination 'apply-release.ps1') -Force
+    } else {
+        $remoteIncoming = "$RemoteAppDir\.incoming"
+        Write-Output "Preparing $remoteIncoming on $SshHost..."
+        ssh $SshHost "if not exist `"$remoteIncoming`" mkdir `"$remoteIncoming`""
+        if ($LASTEXITCODE -ne 0) { throw "Failed to prepare remote directory on $SshHost." }
+
+        Write-Output "Uploading release archive via SCP to $SshHost..."
+        $scpDir = "/" + $RemoteAppDir.Replace('\', '/')
+        scp $tempZip "${SshHost}:$scpDir/.incoming/saku-release-$id.zip"
+        if ($LASTEXITCODE -ne 0) { throw "SCP upload of release archive failed." }
+
+        scp (Join-Path $PSScriptRoot 'apply-release.ps1') "${SshHost}:$scpDir/apply-release.ps1"
+        if ($LASTEXITCODE -ne 0) { throw "SCP upload of apply-release.ps1 failed." }
+    }
 } finally {
     if (Test-Path -LiteralPath $tempZip) {
         Remove-Item -LiteralPath $tempZip -Force -ErrorAction SilentlyContinue

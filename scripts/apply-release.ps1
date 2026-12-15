@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$target = [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($AppDir))
+$target = [System.IO.Path]::GetFullPath($AppDir).TrimEnd('\', '/')
 $incoming = Join-Path $target '.incoming'
 
 if (-not (Test-Path -LiteralPath $incoming)) {
