@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ArrowLeftRight, BookOpen, CalendarClock, ChevronRight, CircleHelp, Layers3, Plus, Settings2, UsersRound, Wallet } from "lucide-react";
+import { Activity, ArrowLeftRight, BookOpen, CalendarClock, ChevronRight, CircleHelp, Ellipsis, Layers3, Plus, Settings2, UsersRound, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { m } from "motion/react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
@@ -52,6 +52,7 @@ export function Sidebar({
   const { t } = useLocale();
   const path = usePathname();
   const [quickOpen, setQuickOpen] = useState(false);
+  const [sheet, setSheet] = useState<"accounts" | "more" | null>(null);
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
@@ -112,16 +113,54 @@ export function Sidebar({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [path, hasOpenAccount]);
 
+  const isCurrent = (href: string) => path === href || path.startsWith(href === "/" ? "/budget/" : `${href}/`);
+  const closeSheet = () => setSheet(null);
+  const tabKeys: NavKey[] = ["budget", "transactions"];
+  const moreLinks = navigation.filter(({ key }) => !tabKeys.includes(key));
+
+  const tabLink = (key: NavKey) => {
+    const { href, icon: Icon } = navigation.find((item) => item.key === key)!;
+    return (
+      <Link href={href} aria-current={isCurrent(href) ? "page" : undefined}>
+        <Icon size={21} strokeWidth={1.8} />
+        <span>{t.nav[key]}</span>
+      </Link>
+    );
+  };
+
   const accountLinks = (entries: AccountLink[]) =>
     entries.map((account) => (
-      <Link key={account.id} href={`/ledger?account=${encodeURIComponent(account.id)}`}>
+      <Link key={account.id} href={`/ledger?account=${encodeURIComponent(account.id)}`} onClick={closeSheet}>
         <span className={`account-dot ${account.onBudget ? "" : "other"}`} />
         <span className="account-name">{account.name}</span>
         <RollingMoney amount={account.balance} symbol={symbol} decimals={decimals} />
       </Link>
     ));
 
+  const accountLists = (
+    <>
+        {groups.map((group) => (
+          <div className="nav-account-list" key={group.id}>
+            <h2>{group.name}</h2>
+            {accountLinks(group.accounts)}
+          </div>
+        ))}
+        {ungrouped.length > 0 && (
+          <div className="nav-account-list">
+            {groups.length > 0 && <h2>{t.nav.ungrouped}</h2>}
+            {accountLinks(ungrouped)}
+          </div>
+        )}
+        {groups.length === 0 && ungrouped.length === 0 && (
+          <Link className="nav-placeholder" href="/settings#accounts" onClick={closeSheet}>
+            {t.nav.addAccount}
+          </Link>
+        )}
+    </>
+  );
+
   return (
+    <>
     <aside className="sidebar">
       <div className="sidebar-heading">
         <Link className="brand" href="/">
@@ -134,15 +173,6 @@ export function Sidebar({
           </span>
         </Link>
         <div className="sidebar-heading-actions">
-          <button
-            type="button"
-            className="button primary mobile-quick-add"
-            disabled={!hasOpenAccount}
-            onClick={() => setQuickOpen(true)}
-            aria-label={t.nav.addTransaction}
-          >
-            <Plus size={16} /> {t.nav.addShort}
-          </button>
           <LocaleControl />
           <ThemeControl />
         </div>
@@ -160,7 +190,7 @@ export function Sidebar({
 
       <nav className="main-nav" aria-label="Workspace">
         {navigation.map(({ key, href, icon: Icon }) => {
-          const current = path === href || path.startsWith(href === "/" ? "/budget/" : `${href}/`);
+          const current = isCurrent(href);
           return (
             <Link key={href} href={href} aria-current={current ? "page" : undefined} className={current ? "active" : ""}>
               {current && <m.span layoutId="nav-active" className="nav-active-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
@@ -179,23 +209,7 @@ export function Sidebar({
             <Settings2 size={15} />
           </Link>
         </div>
-        {groups.map((group) => (
-          <div className="nav-account-list" key={group.id}>
-            <h2>{group.name}</h2>
-            {accountLinks(group.accounts)}
-          </div>
-        ))}
-        {ungrouped.length > 0 && (
-          <div className="nav-account-list">
-            {groups.length > 0 && <h2>{t.nav.ungrouped}</h2>}
-            {accountLinks(ungrouped)}
-          </div>
-        )}
-        {groups.length === 0 && ungrouped.length === 0 && (
-          <Link className="nav-placeholder" href="/settings#accounts">
-            {t.nav.addAccount}
-          </Link>
-        )}
+        {accountLists}
       </section>
 
       <Link className="sidebar-footer" href="/settings/import">
@@ -231,5 +245,44 @@ export function Sidebar({
         </Modal>
       )}
     </aside>
+
+    <nav className="tab-bar" aria-label="Workspace">
+      {tabLink("budget")}
+      {tabLink("transactions")}
+      <button type="button" className="tab-add" disabled={!hasOpenAccount} onClick={() => setQuickOpen(true)} aria-label={t.nav.addTransaction}>
+        <span className="tab-add-icon"><Plus size={24} /></span>
+        <span>{t.nav.addShort}</span>
+      </button>
+      <button type="button" aria-haspopup="dialog" onClick={() => setSheet("accounts")}>
+        <Wallet size={21} strokeWidth={1.8} />
+        <span>{t.nav.accounts}</span>
+      </button>
+      <button type="button" aria-haspopup="dialog" aria-current={moreLinks.some(({ href }) => isCurrent(href)) ? "page" : undefined} onClick={() => setSheet("more")}>
+        <Ellipsis size={21} />
+        <span>{t.nav.more}</span>
+      </button>
+    </nav>
+
+    {sheet === "accounts" && (
+      <Modal title={t.nav.accounts} onClose={closeSheet}>
+        <div className="sheet-list">
+          {accountLists}
+          <Link href="/settings#accounts" onClick={closeSheet}><Settings2 size={18} /> {t.nav.manageAccounts}</Link>
+        </div>
+      </Modal>
+    )}
+    {sheet === "more" && (
+      <Modal title={t.nav.more} onClose={closeSheet}>
+        <div className="sheet-list">
+          {moreLinks.map(({ key, href, icon: Icon }) => (
+            <Link key={key} href={href} aria-current={isCurrent(href) ? "page" : undefined} onClick={closeSheet}>
+              <Icon size={18} /> {t.nav[key]}
+            </Link>
+          ))}
+          <Link href="/settings/import" onClick={closeSheet}><CircleHelp size={18} /> {t.nav.importActual}</Link>
+        </div>
+      </Modal>
+    )}
+    </>
   );
 }
