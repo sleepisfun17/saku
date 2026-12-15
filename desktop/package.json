@@ -1,6 +1,6 @@
 {
   "name": "saku-desktop",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "allowScripts": {
     "better-sqlite3": false,

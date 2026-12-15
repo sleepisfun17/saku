@@ -14,5 +14,5 @@ export function readCurrentVersion(): string {
   } catch {
     // Ignore
   }
-  return "0.2.5";
+  return "0.2.6";
 }
