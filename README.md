@@ -12,12 +12,27 @@
   <a href="docs/migration-and-backups.md">Actual Migration &amp; Backups</a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/budget.png" alt="Budget page showing envelopes for one pay cycle" width="860" />
+</p>
+
+| Transactions | Analytics (dark) |
+| --- | --- |
+| ![Transactions ledger](docs/screenshots/transactions.png) | ![Analytics page in the dark theme](docs/screenshots/analytics-dark.png) |
+
+<sub>Screenshots use sample data.</sub>
+
 ## Download
 
-Saku has a Windows desktop app that runs on your own computer with nothing to set up. Download the installer or the portable `.exe` from the [latest release](https://github.com/sleepisfun17/saku/releases/latest), run it, and follow [Getting started](docs/getting-started.md). The app is unsigned for now, so Windows may ask you to choose **More info → Run anyway**.
+Saku has a Windows desktop app that runs on your own computer with nothing to set up. Your budget stays on that computer. The interface is available in English and Indonesian. Get it from the [latest release](https://github.com/sleepisfun17/saku/releases/latest):
+
+- **`Saku-Setup-<version>.exe`** installs Saku with a Start menu entry and updates itself. Choose this for everyday use.
+- **`Saku-<version>-portable.exe`** runs without installing. Choose this to try Saku out.
+
+Then follow [Getting started](docs/getting-started.md). The app is unsigned for now, so Windows may ask you to choose **More info → Run anyway**.
 
 - [Getting started](docs/getting-started.md) for installing the app and setting up your first budget
-- [Deploy on Windows, Linux, or Docker](docs/deployment.md) to self-host Saku
+- [Deploy on Windows, Linux, or Docker](docs/deployment.md) to self-host Saku. It has no built-in sign-in, so keep a self-hosted instance private
 - [Move from Actual Budget, verify an import, or restore a backup](docs/migration-and-backups.md)
 
 ## Budget by payday
@@ -51,7 +66,7 @@ When changing your payday, Saku normally updates the current cycle’s end and f
 
 Import statements one account at a time. CSV expects `YYYY-MM-DD` dates and a signed `Amount` column or separate `Debit` and `Credit` columns. Optional `Payee`, `Memo`, and `ID` columns help match entries and avoid duplicates. Review matches in the preview before importing.
 
-Use **Organize accounts** to group and reorder the account sidebar. The appearance control beside the Saku logo switches between System, Light, and Dark.
+Use **Organize accounts** to group and reorder the account sidebar. The appearance control beside the Saku logo switches between System, Light, and Dark, and the button next to it switches between English and Indonesian.
 
 ## Self-hosting and backups
 
