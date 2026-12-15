@@ -5,14 +5,16 @@ import { readUploadResponse } from "./upload-response";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileUp } from "lucide-react";
+import { useLocale } from "@/i18n/client";
 import type { previewActualImport, commitActualImport } from "@/db/actualImport";
 
 type Preview = ReturnType<typeof previewActualImport> & { digest: string };
 type Result = ReturnType<typeof commitActualImport>;
-const labels = { accounts: "Accounts", categoryGroups: "Category groups", categories: "Categories", payees: "Payees", transactions: "Transactions", allocations: "Budget allocations" } as const;
+const rows = ["accounts", "categoryGroups", "categories", "payees", "transactions", "allocations"] as const;
 
 export function ImportForm({ file: controlledFile, onFileChange }: { file?: File | null; onFileChange?: (file: File | null) => void } = {}) {
   const router = useRouter();
+  const text = useLocale().t.actualImport;
   const [internalFile, setInternalFile] = useState<File | null>(null);
   const file = controlledFile !== undefined ? controlledFile : internalFile;
   const setFile = (next: File | null) => {
@@ -38,47 +40,51 @@ export function ImportForm({ file: controlledFile, onFileChange }: { file?: File
         form.set("decimals", String(preview.currencyDecimals));
       }
       const response = await fetch("/api/import", { method: "POST", body: form });
-      const data = await readUploadResponse(response, "The backup could not be read.");
+      const data = await readUploadResponse(response, text.readFailed);
       if (operation === "preview") { setPreview(data as Preview); setResult(null); }
       else { setResult(data as Result); router.refresh(); }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "The backup could not be imported.");
+      setError(failure instanceof Error ? failure.message : text.importFailed);
     } finally {
       setBusy("");
     }
   }
 
   return <>
-    <section className="panel import-panel"><header className="panel-header"><div><h2>Actual Budget backup</h2><p>Use an exported ZIP that contains db.sqlite and metadata.json.</p></div></header>
+    <section className="panel import-panel"><header className="panel-header"><div><h2>{text.title}</h2><p>{text.intro}</p></div></header>
       <form className="panel-body form-stack" onSubmit={(event) => { event.preventDefault(); void upload("preview"); }}>
         <label className="upload-box"><span className="metric-icon lavender"><FileUp size={20} /></span>
-          <span><strong>{file?.name ?? "Choose an Actual Budget ZIP"}</strong><small>ZIP files up to 100 MB</small></span>
-          <input aria-label="Actual Budget ZIP" type="file" accept=".zip,application/zip" disabled={Boolean(busy)}
+          <span><strong>{file?.name ?? text.choose}</strong><small>{text.sizeLimit}</small></span>
+          <input aria-label={text.fileLabel} type="file" accept=".zip,application/zip" disabled={Boolean(busy)}
             onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setResult(null); setError(""); }} required />
         </label>
-        <div className="form-footer"><button className="button primary" type="submit" disabled={!file || Boolean(busy)}>{busy === "preview" ? "Reading backup…" : "Preview backup"}</button></div>
+        <div className="form-footer"><button className="button primary" type="submit" disabled={!file || Boolean(busy)}>{busy === "preview" ? text.reading : text.preview}</button></div>
         {error && <p className="form-error" role="alert">{error}</p>}
       </form>
     </section>
-    {preview && <section className="panel import-panel"><header className="panel-header"><div><h2>{preview.name}</h2><p>Import preview</p></div></header>
+    {preview && <section className="panel import-panel"><header className="panel-header"><div><h2>{preview.name}</h2><p>{text.previewTitle}</p></div></header>
       <div className="panel-body form-stack">
-        <table className="import-table"><thead><tr><th scope="col">Data type</th><th scope="col">In backup</th><th scope="col">{result ? "Imported" : "New"}</th></tr></thead>
-          <tbody>{(Object.keys(labels) as (keyof typeof labels)[]).map((key) => <tr key={key}><th scope="row">{labels[key]}</th>
+        <table className="import-table"><thead><tr><th scope="col">{text.dataType}</th><th scope="col">{text.inBackup}</th><th scope="col">{result ? text.imported : text.fresh}</th></tr></thead>
+          <tbody>{rows.map((key) => <tr key={key}><th scope="row">{text[key]}</th>
             <td className="number">{preview.counts[key].total}</td><td className="number">{(result?.counts ?? preview.counts)[key].new}</td></tr>)}</tbody></table>
-        <p className="muted">Allocations move to the pay cycle for each source month’s scheduled payday.</p>
+        <p className="muted">{text.allocationsMove}</p>
         {(result?.rolloverUpdates ?? preview.rolloverUpdates) > 0 && <p className="muted">
-          {result ? "Actual rollover settings were restored for the Calendar comparison." : "This import will restore Actual rollover settings for the Calendar comparison."}
+          {result ? text.rolloverRestored : text.rolloverWillRestore}
         </p>}
-        {preview.roundedAmounts > 0 && <p className="muted">{preview.roundedAmounts} {preview.roundedAmounts === 1 ? "amount" : "amounts"} {result ? (preview.roundedAmounts === 1 ? "was" : "were") : "will be"} rounded to {preview.currencyDecimals === 0 ? "whole units" : `${preview.currencyDecimals} decimal places`}, because Saku’s currency has fewer decimals than Actual’s.</p>}
+        {preview.roundedAmounts > 0 && <p className="muted">{(preview.roundedAmounts === 1
+          ? (result ? text.roundedOne : text.willRoundOne)
+          : (result ? text.rounded : text.willRound))
+          .replace("{count}", String(preview.roundedAmounts))
+          .replace("{precision}", preview.currencyDecimals === 0 ? text.wholeUnits : text.decimalPlaces.replace("{count}", String(preview.currencyDecimals)))}</p>}
         {allocationReferences && (allocationReferences.income > 0 || allocationReferences.missingCategory > 0) &&
           <div className="muted">
-            <p>{allocationReferences.income} income {allocationReferences.income === 1 ? "allocation" : "allocations"} and {allocationReferences.missingCategory} {allocationReferences.missingCategory === 1 ? "allocation" : "allocations"} with missing categories are included as references.</p>
-            {result && <a className="text-link" href="#allocation-references">View imported allocation references</a>}
+            <p>{text.references.replace("{income}", String(allocationReferences.income)).replace("{missing}", String(allocationReferences.missingCategory))}</p>
+            {result && <a className="text-link" href="#allocation-references">{text.viewReferences}</a>}
           </div>}
-        {preview.unbalancedSplits > 0 && <p className="import-warning">The backup contains {preview.unbalancedSplits} unbalanced split entries. Review them in the ledger after import.</p>}
-        {result ? <p className="form-success" role="status"><CheckCircle2 size={18} /> Import complete</p> : <div className="form-footer">
+        {preview.unbalancedSplits > 0 && <p className="import-warning">{text.unbalanced.replace("{count}", String(preview.unbalancedSplits))}</p>}
+        {result ? <p className="form-success" role="status"><CheckCircle2 size={18} /> {text.complete}</p> : <div className="form-footer">
           <button className="button primary" type="button" disabled={Boolean(busy) || (preview.rolloverUpdates === 0 && Object.values(preview.counts).every(({ new: count }) => count === 0))}
-            onClick={() => void upload("commit")}>{busy === "commit" ? "Importing…" : "Import backup"}</button>
+            onClick={() => void upload("commit")}>{busy === "commit" ? text.importing : text.importBackup}</button>
         </div>}
       </div>
     </section>}
