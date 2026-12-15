@@ -5,7 +5,7 @@ import { CalendarClock, CheckCheck, CircleAlert, ShieldCheck, Wallet } from "luc
 import { projectCashBalance, type ForecastEvent } from "@/domain/cashForecast";
 import type { PayCycle } from "@/domain/cycleEngine";
 import { formatMoney, parseMoney, sumMoney } from "@/domain/money";
-import type { Locale } from "@/i18n";
+import { getMessages, type Locale } from "@/i18n";
 import { useLocale } from "@/i18n/client";
 import { localizeError } from "@/i18n/errors";
 import { Field } from "./forms";
@@ -18,10 +18,10 @@ function readAmount(input: string, decimals: number, locale: Locale, minimum?: n
   if (!input.trim()) return { value: null, error: "" };
   try {
     const value = parseMoney(input, decimals);
-    if (minimum !== undefined && value < minimum) return { value: null, error: "Enter an amount of zero or more." };
+    if (minimum !== undefined && value < minimum) return { value: null, error: getMessages(locale).ui.amountZeroOrMore };
     return { value, error: "" };
   } catch (error) {
-    return { value: null, error: error instanceof Error ? localizeError(error, locale) : "Enter a valid amount." };
+    return { value: null, error: error instanceof Error ? localizeError(error, locale) : getMessages(locale).ui.validAmount };
   }
 }
 
@@ -49,7 +49,7 @@ export function CashForecast({ today, cycle, balance, clearedBalance, events, sy
   };
 
   return <>
-    <section className="metrics forecast-metrics" aria-label="Account balances">
+    <section className="metrics forecast-metrics" aria-label={t.ui.accountBalances}>
       <article className="metric"><div className="metric-icon lavender"><Wallet size={19} /></div><p>{t.forecast.ledgerBalance}</p>
         <strong className="number"><RollingMoney amount={balance} symbol={symbol} decimals={decimals} /></strong><small>{dayLabel(today, true, locale, dateFormat)}</small></article>
       <article className="metric"><div className="metric-icon mint"><CheckCheck size={19} /></div><p>{t.forecast.clearedBalance}<HelpTip topic="forecastBalances" /></p>

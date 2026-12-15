@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import type { previewStatement } from "@/db/bankStatement";
 import { formatMoney } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
+import { fill } from "@/i18n";
 import { Field } from "./forms";
 
 type Preview = ReturnType<typeof previewStatement>;
@@ -40,14 +41,14 @@ export function StatementImport({ accountGroups, initial }: { accountGroups: Acc
     }
     try {
       const response = await fetch("/api/statements", { method: "POST", body: form });
-      const result = await readUploadResponse(response, "The statement could not be imported.");
+      const result = await readUploadResponse(response, t.ui.statementFailed);
       if (operation === "preview") { setChoices({}); setPreview(result); }
       else {
         setPreview(undefined);
-        setMessage(`${result.added} added, ${result.matched} matched, ${result.skipped} skipped.`);
+        setMessage(fill(t.ui.statementSummary, result));
         router.refresh();
       }
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "Statement import failed."); }
+    } catch (failure) { setError(failure instanceof Error ? failure.message : t.ui.statementImportFailed); }
     finally { setBusy(false); }
   }
 
@@ -78,14 +79,14 @@ export function StatementImport({ accountGroups, initial }: { accountGroups: Acc
       <div className="table-scroll statement-review" role="region" aria-label={t.imports.previewBtn} tabIndex={0}><table className="forecast-table">
         <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.common.payee}</th><th scope="col">{t.common.amount}</th><th scope="col">{locale === "id" ? "Aksi impor" : "Import action"}</th></tr></thead>
         <tbody>{preview.rows.map((row, index) => <tr key={row.key}>
-          <td><time dateTime={row.date}>{formatDate(row.date)}</time></td><th scope="row">{row.payee || row.memo || "Unnamed transaction"}</th>
+          <td><time dateTime={row.date}>{formatDate(row.date)}</time></td><th scope="row">{row.payee || row.memo || t.ui.unnamedTransaction}</th>
           <td className="number">{formatMoney(row.amount, preview.symbol, preview.decimals)}</td>
-          <td>{row.suggested === "imported" ? t.imports.alreadyImported : <CustomSelect compact ariaLabel={`Import action for row ${index + 1}`} disabled={busy}
+          <td>{row.suggested === "imported" ? t.imports.alreadyImported : <CustomSelect compact ariaLabel={fill(t.ui.importActionRow, { index: index + 1 })} disabled={busy}
             value={choices[row.key] ?? row.suggested}
             options={[
               { value: "skip", label: t.imports.skipNow },
               { value: "new", label: t.imports.addAsNew },
-              ...row.candidates.map(({ id, label, status }) => ({ value: id, label: `${label} (${status})` })),
+              ...row.candidates.map(({ id, label, status }) => ({ value: id, label: `${label} (${t.ledger[status as "uncleared" | "cleared" | "reconciled"] ?? status})` })),
             ]}
             onChange={(next) => setChoices((prior) => ({ ...prior, [row.key]: next }))} />}</td>
         </tr>)}</tbody>

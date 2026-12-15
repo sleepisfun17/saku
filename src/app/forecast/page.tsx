@@ -157,7 +157,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       {currentOccurrences.length ? (
         <div className="table-scroll">
           <table className="forecast-table planned-table">
-            <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
+            <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label={t.ui.actions} /></tr></thead>
             <tbody>{currentOccurrences.map(renderOccurrenceRow)}</tbody>
           </table>
         </div>
@@ -168,7 +168,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         <AnimatedDetails className="forecast-later" summary={<>{t.forecast.nextCycleAndPaused} ({laterRecurringCount})</>}>
           <div className="table-scroll">
             <table className="forecast-table planned-table">
-              <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
+              <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label={t.ui.actions} /></tr></thead>
               <tbody>
                 {laterOccurrences.map(renderOccurrenceRow)}
                 {unscheduledSchedules.map((schedule) => (
@@ -210,7 +210,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
       {currentPlans.length ? (
         <div className="table-scroll">
           <table className="forecast-table planned-table">
-            <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
+            <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label={t.ui.actions} /></tr></thead>
             <tbody>{currentPlans.map(renderPlanRow)}</tbody>
           </table>
         </div>
@@ -221,7 +221,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
         <AnimatedDetails className="forecast-later" summary={<>{t.forecast.laterCyclePlans} ({laterPlans.length})</>}>
           <div className="table-scroll">
             <table className="forecast-table planned-table">
-              <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label="Actions" /></tr></thead>
+              <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.forecast.nameLabel}</th><th scope="col">{t.common.amount}</th><th scope="col" aria-label={t.ui.actions} /></tr></thead>
               <tbody>{laterPlans.map(renderPlanRow)}</tbody>
             </table>
           </div>

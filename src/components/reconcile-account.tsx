@@ -28,7 +28,7 @@ function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: P
   let inputError = "";
   if (bank.trim()) {
     try { difference = sumMoney([parseMoney(bank, decimals), -cleared]); }
-    catch (error) { inputError = error instanceof Error ? localizeError(error, locale) : "Enter a valid statement balance."; }
+    catch (error) { inputError = error instanceof Error ? localizeError(error, locale) : t.ui.validStatementBalance; }
   }
 
   return <ActionForm operation="reconcile-account" embedded onSuccess={close}>
