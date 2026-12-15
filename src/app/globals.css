@@ -856,7 +856,7 @@ table .editor-cell { padding: 0; }
   .button, .icon-button, .custom-select-trigger, .segmented-control button, input:not([type="checkbox"], [type="hidden"], [type="file"]), select, textarea { min-height: 44px; }
   .icon-button { min-width: 44px; }
   /* A 44px tap area without moving the header. */
-  .theme-control::after { content: ""; position: absolute; inset: -6px; }
+  .locale-control::after, .theme-control::after { content: ""; position: absolute; inset: -6px; }
   /* 16px keeps phones from zooming into a focused field. */
   input:not([type="checkbox"], [type="hidden"], [type="file"]), select, textarea { font-size: 1rem; }
   .envelope-table .row-settings, .allocation-form .icon-button { min-height: 30px; min-width: 25px; }
