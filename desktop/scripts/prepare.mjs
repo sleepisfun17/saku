@@ -26,6 +26,10 @@ cpSync(standaloneSrc, appServerDir, {
   filter: (source) => path.relative(standaloneSrc, source).split(path.sep)[0] !== "data" && !isDatabaseFile(source),
 });
 
+// Next traces sharp (a dev-only icon tool here) for image optimisation, which Saku never uses.
+// Dropping it and its native libvips binaries keeps ~20 MB out of the app.
+for (const name of ["sharp", "@img"]) rmSync(path.join(appServerDir, "node_modules", name), { recursive: true, force: true });
+
 const require = createRequire(import.meta.url);
 const electronPkg = require("electron/package.json");
 const electronPath = require("electron");

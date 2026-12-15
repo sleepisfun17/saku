@@ -48,6 +48,7 @@
       }
     ],
     "asar": true,
+    "electronLanguages": ["en-US", "id"],
     "afterPack": "scripts/after-pack.cjs",
     "publish": [
       {
