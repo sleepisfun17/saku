@@ -25,12 +25,12 @@ export function ResetBudget({ locale }: { locale: "en" | "id" }) {
         body: JSON.stringify({ mode, confirmation }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Reset failed.");
+      if (!res.ok) throw new Error(data.error || (isId ? "Reset gagal." : "Reset failed."));
       setConfirmation("");
       setDone(true);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Reset failed.");
+      setError(err instanceof Error ? err.message : (isId ? "Reset gagal." : "Reset failed."));
     } finally {
       setBusy(false);
     }

@@ -55,11 +55,11 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
 
       const res = await fetch("/api/import/compare", { method: "POST", body: form });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Compare failed.");
+      if (!res.ok) throw new Error(data.error || (isId ? "Gagal membandingkan." : "Compare failed."));
       setReport(data as ActualCompareReport);
       clearSelections();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Compare failed.");
+      setError(err instanceof Error ? err.message : (isId ? "Gagal membandingkan." : "Compare failed."));
     } finally {
       setBusy(null);
     }
@@ -90,15 +90,19 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
 
       const res = await fetch("/api/import/compare", { method: "POST", body: form });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Apply failed.");
+      if (!res.ok) throw new Error(data.error || (isId ? "Gagal menerapkan." : "Apply failed."));
       setReport(data as ActualCompareReport);
       clearSelections();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Apply failed.");
+      setError(err instanceof Error ? err.message : (isId ? "Gagal menerapkan." : "Apply failed."));
     } finally {
       setBusy(null);
     }
   }
+
+  const lockLabels: Record<string, string> = isId
+    ? { reconciled: "terekonsiliasi", planned: "rencana kas", schedule: "jadwal berulang", statement: "mutasi bank", utang: "utang" }
+    : { reconciled: "reconciled", planned: "planned cash", schedule: "recurring schedule", statement: "bank statement", utang: "loan" };
 
   const totalSelected = selectedChanged.size + selectedAdd.size + selectedDelete.size + selectedAssign.size;
 
@@ -216,7 +220,7 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
                           }}
                         />
                       </td>
-                      <td>{item.accountName}{item.locked ? ` (${item.lockReason})` : ""}</td>
+                      <td>{item.accountName}{item.locked ? ` (${lockLabels[item.lockReason ?? ""] ?? item.lockReason})` : ""}</td>
                       <td>{item.date}</td>
                       <td>{item.changedFields.join(", ")}</td>
                       <td className="number">{formatMoney(item.saku.amount, currencySymbol, currencyDecimals)}</td>

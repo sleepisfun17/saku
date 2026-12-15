@@ -12,17 +12,17 @@ import { DateField } from "./date-field";
 import { HelpTip } from "./help-tip";
 
 type Settings = typeof cycleSettings.$inferSelect;
-export const accountTypeLabels = {
-  cash: "Cash", checking: "Checking", e_wallet: "E-wallet", credit_card: "Credit card",
-  savings: "Savings", investment: "Investment", other: "Other",
-};
+const accountTypeKeys = {
+  cash: "accountCash", checking: "accountChecking", e_wallet: "accountEWallet", credit_card: "accountCreditCard",
+  savings: "accountSavings", investment: "accountInvestment", other: "accountOther",
+} as const;
 
 const currencyPresets = {
-  JPY: { label: "Japanese yen", symbol: "¥", decimals: 0 },
-  IDR: { label: "Indonesian rupiah", symbol: "Rp", decimals: 0 },
-  USD: { label: "US dollar", symbol: "$", decimals: 2 },
-  EUR: { label: "Euro", symbol: "€", decimals: 2 },
-};
+  JPY: { label: "currencyJPY", symbol: "¥", decimals: 0 },
+  IDR: { label: "currencyIDR", symbol: "Rp", decimals: 0 },
+  USD: { label: "currencyUSD", symbol: "$", decimals: 2 },
+  EUR: { label: "currencyEUR", symbol: "€", decimals: 2 },
+} as const;
 type CurrencyPreset = keyof typeof currencyPresets;
 
 export function CycleSettingsFields({ settings, scaleLocked }: { settings: Settings; scaleLocked: boolean }) {
@@ -80,10 +80,10 @@ export function CycleSettingsFields({ settings, scaleLocked }: { settings: Setti
           options={[
             ...Object.entries(currencyPresets).map(([code, value]) => ({
               value: code,
-              label: `${code} · ${value.label}`,
+              label: `${code} · ${t.ui[value.label]}`,
               disabled: scaleLocked && value.decimals !== decimals,
             })),
-            { value: "custom", label: "Custom" },
+            { value: "custom", label: t.ui.currencyCustom },
           ]}
           onChange={(code) => {
             setPreset(code);
@@ -122,7 +122,7 @@ export function AddAccount({ today }: { today: string }) {
     {(close) => <ActionForm operation="account" label={t.settings.addAccountBtn} onSuccess={close}>
       <Field label={t.settings.accountName}><input name="name" required /></Field>
       <Field label={t.settings.accountType}><CustomSelect name="type" ariaLabel={t.settings.accountType} defaultValue="checking"
-        options={Object.entries(accountTypeLabels).map(([value, label]) => ({ value, label }))} /></Field>
+        options={Object.entries(accountTypeKeys).map(([value, key]) => ({ value, label: t.ui[key] }))} /></Field>
       <Field label={t.settings.budgetScope}><CustomSelect name="scope" ariaLabel={t.settings.budgetScope} defaultValue="on"
         options={[{ value: "on", label: t.settings.onBudget }, { value: "off", label: t.settings.offBudget }]} /></Field>
       <Field label={t.settings.openingAmount}><input name="openingAmount" inputMode="decimal" /></Field>
