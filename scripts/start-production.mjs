@@ -26,5 +26,6 @@ process.env.NODE_ENV = "production";
 process.env.HOSTNAME = "127.0.0.1";
 process.env.PORT = port;
 process.env.SAKU_DB_PATH = resolve(fileURLToPath(storage), process.env.SAKU_DB_PATH || "data/budget.db");
+process.env.SAKU_BACKUP_DIR = resolve(fileURLToPath(storage), process.env.SAKU_BACKUP_DIR || "backups");
 
 await import(server.href);

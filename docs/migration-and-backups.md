@@ -40,6 +40,15 @@ Use **Remove Actual import** when you need to replace source rows that a re-impo
 4. Type `DELETE ACTUAL` and choose **Remove Actual data**.
 5. Preview and import the fresh Actual ZIP. Repeat the comparison for the same calendar month.
 
+## Automatic backups
+
+A production server writes one snapshot a day, `auto-YYYYMMDD.db`, to a `backups` folder and keeps the newest 14. It checks at startup and every six hours. These are plain SQLite files: to restore one, stop Saku, replace `budget.db` with it (and delete `budget.db-wal` and `budget.db-shm`), then start Saku.
+
+On a published Windows install, set these in `.env.saku`:
+
+- `SAKU_BACKUP_DIR`: another folder, such as a synced drive, so a copy survives a disk failure
+- `SAKU_BACKUP_KEEP`: how many daily snapshots to keep
+
 ## Back up or move Saku
 
 1. Go to **Settings → Budget backups → Download Saku backup**. Store the JSON file somewhere private. It contains your financial history and settings.

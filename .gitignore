@@ -4,6 +4,7 @@ node_modules/
 next-env.d.ts
 out/
 data/
+backups/
 coverage/
 *.tsbuildinfo
 .env*

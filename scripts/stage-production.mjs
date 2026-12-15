@@ -32,13 +32,13 @@ new StagedDatabase(":memory:").close();
 
 // Next traces the default database path (./data/budget.db) and copies it into the build.
 // Next's outputFileTracingExcludes doesn't match on Windows, so drop it here: never ship user data.
-rmSync(new URL("data/", standalone), { recursive: true, force: true });
+for (const name of ["data/", "backups/"]) rmSync(new URL(name, standalone), { recursive: true, force: true });
 
 for (const [source, destination] of [[".next/static", ".next/static"], ["public", "public"], ["drizzle", "drizzle"]]) {
   cpSync(fileURLToPath(new URL(source, root)), fileURLToPath(new URL(destination, standalone)), { recursive: true });
 }
 mkdirSync(new URL("scripts/", standalone), { recursive: true });
-for (const name of ["start-production.mjs", "install-windows-task.ps1", "install-windows-task.bat"]) {
+for (const name of ["start-production.mjs", "backup-db.mjs", "install-windows-task.ps1", "install-windows-task.bat"]) {
   const file = `scripts/${name}`;
   cpSync(fileURLToPath(new URL(file, root)), fileURLToPath(new URL(file, standalone)));
 }

@@ -43,7 +43,7 @@ if (-not $SkipBuild) {
 }
 
 $source = Join-Path $checkout '.next\standalone'
-foreach ($file in @('server.js', '.next\static', 'public\manifest.json', 'drizzle\meta\_journal.json', 'scripts\start-production.mjs')) {
+foreach ($file in @('server.js', '.next\static', 'public\manifest.json', 'drizzle\meta\_journal.json', 'scripts\start-production.mjs', 'scripts\backup-db.mjs')) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $file))) {
         throw "Build output is missing '$file'. Run npm run deploy:build first."
     }

@@ -43,7 +43,7 @@ if (process.argv[2]) {
   await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
   const storage = await mkdtemp(join(tmpdir(), "saku-smoke-"));
   const server = spawn(process.execPath, [fileURLToPath(new URL("start-production.mjs", import.meta.url))], {
-    env: { ...process.env, SAKU_PORT: String(port), SAKU_DB_PATH: join(storage, "smoke.db") },
+    env: { ...process.env, SAKU_PORT: String(port), SAKU_DB_PATH: join(storage, "smoke.db"), SAKU_BACKUP_DIR: join(storage, "backups") },
     stdio: "inherit",
     windowsHide: true,
   });
@@ -60,6 +60,7 @@ if (process.argv[2]) {
     for (const file of ["smoke.db", "smoke.db-wal", "smoke.db-shm", "smoke.db-journal"]) {
       await rm(join(storage, file), { force: true });
     }
+    await rm(join(storage, "backups"), { recursive: true, force: true });
     await rmdir(storage);
   }
 }

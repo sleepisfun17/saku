@@ -54,9 +54,11 @@ Run `npm run publish:home` or double-click `scripts\publish-home.bat`.
 2. Zips `.next/standalone` and copies it + `scripts/apply-release.ps1` to `SAKU_REMOTE_SHARE\.incoming\`.
 3. Runs `apply-release.ps1` on the server via `ssh`:
    - Extracts the zip into a staging folder.
+   - Saves `backups\pre-deploy-*.db` (newest 5 kept). If this fails, nothing changes.
    - Stops the Scheduled Task (`SAKU_TASK_NAME`).
    - Atomically swaps `runtime/` (retaining `.runtime-previous-*` for rollback, never touching `data/` or `.env.saku`).
-   - Restarts the Scheduled Task.
+   - Restarts the Scheduled Task and waits up to 30 seconds for `http://127.0.0.1:<SAKU_PORT>/`.
+   - If that fails, restores the previous runtime, restarts, and reports an error. The database is not restored automatically.
 
 To reuse this for another project, copy `scripts/publish-home.ps1`, `scripts/publish-home.bat`, `scripts/apply-release.ps1`, and `.env.publish.example`, and adjust the required-files check and build command.
 
