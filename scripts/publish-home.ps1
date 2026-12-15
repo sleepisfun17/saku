@@ -1,0 +1,85 @@
+[CmdletBinding()]
+param(
+    [string]$Destination,
+    [string]$SshHost,
+    [string]$RemoteAppDir = 'C:\Apps\Saku',
+    [string]$TaskName = 'Saku',
+    [switch]$SkipBuild
+)
+
+$ErrorActionPreference = 'Stop'
+$checkout = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+
+# Load local .env.publish if present (values can be overridden by CLI params)
+$envFile = Join-Path $checkout '.env.publish'
+if (Test-Path -LiteralPath $envFile) {
+    foreach ($line in Get-Content -LiteralPath $envFile) {
+        $trimmed = $line.Trim()
+        if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
+        $idx = $trimmed.IndexOf('=')
+        if ($idx -lt 1) { continue }
+        $key = $trimmed.Substring(0, $idx).Trim()
+        $val = $trimmed.Substring($idx + 1).Trim().Trim('"').Trim("'")
+        if ($key -eq 'SAKU_REMOTE_SHARE' -and -not $Destination) { $Destination = $val }
+        if ($key -eq 'SAKU_SSH_HOST' -and -not $SshHost) { $SshHost = $val }
+        if ($key -eq 'SAKU_REMOTE_APP_DIR' -and -not $PSBoundParameters.ContainsKey('RemoteAppDir')) { $RemoteAppDir = $val }
+        if ($key -eq 'SAKU_TASK_NAME' -and -not $PSBoundParameters.ContainsKey('TaskName')) { $TaskName = $val }
+    }
+}
+
+if (-not $Destination) {
+    throw "Set SAKU_REMOTE_SHARE in .env.publish or pass -Destination (e.g. '\\MIRUKU-HP-SERVER\Apps\Saku')."
+}
+
+if (-not $SkipBuild) {
+    Write-Output "Building Saku production bundle locally..."
+    Push-Location $checkout
+    try {
+        npm run deploy:build
+        if ($LASTEXITCODE -ne 0) { throw "npm run deploy:build failed with exit code $LASTEXITCODE." }
+    } finally {
+        Pop-Location
+    }
+}
+
+$source = Join-Path $checkout '.next\standalone'
+foreach ($file in @('server.js', '.next\static', 'public\manifest.json', 'drizzle\meta\_journal.json', 'scripts\start-production.mjs')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $source $file))) {
+        throw "Build output is missing '$file'. Run npm run deploy:build first."
+    }
+}
+
+$id = Get-Date -Format 'yyyyMMdd-HHmmss'
+$tempZip = Join-Path ([System.IO.Path]::GetTempPath()) "saku-release-$id.zip"
+$incoming = Join-Path $Destination '.incoming'
+
+try {
+    Write-Output "Packaging standalone bundle into $tempZip..."
+    if (Test-Path -LiteralPath $tempZip) { Remove-Item -LiteralPath $tempZip -Force }
+    Compress-Archive -Path (Join-Path $source '*') -DestinationPath $tempZip -CompressionLevel Optimal
+
+    if (-not (Test-Path -LiteralPath $Destination)) {
+        throw "Remote share path '$Destination' is not reachable. Check LAN/Tailscale connection."
+    }
+
+    [void][System.IO.Directory]::CreateDirectory($incoming)
+    $remoteZip = Join-Path $incoming "saku-release-$id.zip"
+    Write-Output "Copying release archive to $remoteZip..."
+    Copy-Item -LiteralPath $tempZip -Destination $remoteZip -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'apply-release.ps1') -Destination (Join-Path $Destination 'apply-release.ps1') -Force
+} finally {
+    if (Test-Path -LiteralPath $tempZip) {
+        Remove-Item -LiteralPath $tempZip -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($SshHost) {
+    Write-Output "Applying release and restarting '$TaskName' on $SshHost via SSH..."
+    $remoteCmd = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$RemoteAppDir\apply-release.ps1`" -AppDir `"$RemoteAppDir`" -TaskName `"$TaskName`""
+    ssh $SshHost $remoteCmd
+    if ($LASTEXITCODE -ne 0) { throw "Remote apply via SSH failed with exit code $LASTEXITCODE." }
+    Write-Output "Done! Saku has been published and restarted on $SshHost."
+} else {
+    Write-Output "Release staged at '$Destination\.incoming\saku-release-$id.zip'."
+    Write-Output "Next: run 'powershell -ExecutionPolicy Bypass -File `"$RemoteAppDir\apply-release.ps1`"' on the server (or set SAKU_SSH_HOST in .env.publish for zero-touch restart)."
+}
