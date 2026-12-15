@@ -65,7 +65,7 @@ Use **Settings → Budget backups → Download Saku backup** to save a portable 
 
 ### Run from source
 
-Install Node.js 24 LTS and Git, then start a local instance.
+Install Node.js 26 and Git, then start a local instance.
 
 ```sh
 git clone https://github.com/sleepisfun17/saku.git

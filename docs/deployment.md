@@ -64,7 +64,7 @@ Invoke-WebRequest http://127.0.0.1:7140/
 
 ## Direct on Linux or another Node.js host
 
-Use Node.js 24 LTS. Start the standalone production build from the repository checkout.
+Use Node.js 26. Start the standalone production build from the repository checkout.
 
 ```sh
 npm ci
