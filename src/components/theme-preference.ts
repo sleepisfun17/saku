@@ -6,10 +6,17 @@ export function themePreference(value: string | null | undefined): ThemePreferen
   return value === "light" || value === "dark" ? value : "system";
 }
 
+/** Keeps the browser and PWA title bar on the chosen theme, not only the system one. */
+export function syncThemeColor() {
+  const nav = getComputedStyle(document.documentElement).getPropertyValue("--nav").trim();
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute("content", nav);
+}
+
 export function applyTheme(next: ThemePreference) {
   const root = document.documentElement;
   root.dataset.themePreference = next;
   root.dataset.theme = next === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : next;
+  syncThemeColor();
 }
 
 export const initializeTheme = `(() => {

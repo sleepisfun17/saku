@@ -5,7 +5,7 @@ import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useLocale } from "@/i18n/client";
 import { EASE_EXIT, EASE_OUT } from "./motion";
-import { applyTheme, themePreference, themePreferences, themeStorageKey, type ThemePreference } from "./theme-preference";
+import { applyTheme, syncThemeColor, themePreference, themePreferences, themeStorageKey, type ThemePreference } from "./theme-preference";
 
 const modeIcons = {
   system: Monitor,
@@ -27,6 +27,7 @@ export function ThemeControl() {
       const value = themePreference(root.dataset.themePreference);
       root.dataset.theme = value === "system" ? (system.matches ? "dark" : "light") : value;
       setPreference(value);
+      syncThemeColor();
     };
     const storageChanged = (event: StorageEvent) => {
       if (event.key !== themeStorageKey && event.key !== null) return;

@@ -1,7 +1,7 @@
 // Generates every Saku icon from one drawing. Run with `npm run icons` and commit the output.
 //
-// - rounded: purple tile with rounded corners and a transparent margin (browser, desktop, PWA "any")
-// - maskable: full-bleed purple square with the wallet inside the safe zone (Android, iOS)
+// - rounded: indigo tile with rounded corners and a transparent margin (browser, desktop, PWA "any")
+// - maskable: full-bleed indigo square with the wallet inside the safe zone (Android, iOS)
 //
 // Small icons use a thicker stroke so the wallet stays legible at 16-32 px.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const purple = "#5b46c7";
+const indigo = "#1f4e8c";
 
 function wallet(stroke) {
   return `<g fill="none" stroke="#fff" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">
@@ -33,8 +33,8 @@ export function iconSvg({ variant, size = 512 }) {
   const { margin, radius, scale, stroke } = detailFor(size);
   const glyph = `<g transform="translate(256 254) scale(${scale}) translate(-256 -254)">${wallet(stroke)}</g>`;
   const body = variant === "rounded"
-    ? `<rect x="${margin}" y="${margin}" width="${512 - margin * 2}" height="${512 - margin * 2}" rx="${radius}" fill="${purple}" />${glyph}`
-    : `<rect width="512" height="512" fill="${purple}" />${wallet(20)}`;
+    ? `<rect x="${margin}" y="${margin}" width="${512 - margin * 2}" height="${512 - margin * 2}" rx="${radius}" fill="${indigo}" />${glyph}`
+    : `<rect width="512" height="512" fill="${indigo}" />${wallet(20)}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${body}</svg>`;
 }
 
