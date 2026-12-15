@@ -299,7 +299,7 @@ const id: Guide = {
       "Saku menyimpan seluruh anggaran kamu dalam satu berkas SQLite bernama budget.db. Di aplikasi desktop Windows, berkas itu ada di %AppData%\\saku-desktop. Salinan yang kamu host sendiri menyimpannya di tempat yang kamu atur, secara bawaan ./data/budget.db.",
       "Untuk membuat cadangan, buka Pengaturan, lalu Cadangan dan pemulihan, dan pilih Unduh cadangan Saku. Hasilnya berkas JSON portabel berisi riwayat dan pengaturan kamu. Simpan di tempat yang aman, karena isinya data keuangan pribadi. Buat cadangan sebelum memperbarui atau memasang ulang, dan sesekali setelahnya.",
       "Untuk memulihkan atau memindahkan anggaran, buka halaman yang sama di Saku yang baru, pilih berkasnya, lihat pratinjau, lalu konfirmasi. Pemulihan menggantikan seluruh isi Saku tersebut.",
-      "Pindahan dari Actual Budget? Gunakan Impor cadangan Actual di Pengaturan. Panduan migrasi di dokumentasi proyek menjelaskan cara memeriksa angkanya.",
+      "Pindahan dari Actual Budget? Gunakan Impor dari Actual Budget di Pengaturan. Panduan migrasi di dokumentasi proyek menjelaskan cara memeriksa angkanya.",
     ],
     points: [],
     after: [],
