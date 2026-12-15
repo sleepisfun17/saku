@@ -145,11 +145,11 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
         {error && <p className="import-warning">{error}</p>}
 
         <div className="form-footer">
-          <button className="button primary" type="submit" disabled={!file || Boolean(busy)}>
+          <button className={report ? "button secondary" : "button primary"} type="submit" disabled={!file || Boolean(busy)}>
             {busy === "compare" ? (isId ? "Membandingkan…" : "Comparing…") : (isId ? "Bandingkan" : "Compare")}
           </button>
-          {report && totalSelected > 0 && (
-            <button className="button primary" type="button" disabled={Boolean(busy)} onClick={runApply}>
+          {report && (
+            <button className="button primary" type="button" disabled={Boolean(busy) || totalSelected === 0} onClick={runApply}>
               {busy === "apply"
                 ? (isId ? "Menerapkan…" : "Applying…")
                 : (isId ? `Terapkan (${totalSelected})` : `Apply selected (${totalSelected})`)}

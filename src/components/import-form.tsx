@@ -69,7 +69,7 @@ export function ImportForm({ file: controlledFile, onFileChange }: { file?: File
         {(result?.rolloverUpdates ?? preview.rolloverUpdates) > 0 && <p className="muted">
           {result ? "Actual rollover settings were restored for the Calendar comparison." : "This import will restore Actual rollover settings for the Calendar comparison."}
         </p>}
-        {preview.roundedAmounts > 0 && <p className="import-warning">{preview.roundedAmounts} amounts require rounding to {preview.currencyDecimals} decimal places.</p>}
+        {preview.roundedAmounts > 0 && <p className="muted">{preview.roundedAmounts} {preview.roundedAmounts === 1 ? "amount" : "amounts"} {result ? (preview.roundedAmounts === 1 ? "was" : "were") : "will be"} rounded to {preview.currencyDecimals === 0 ? "whole units" : `${preview.currencyDecimals} decimal places`}, because Saku’s currency has fewer decimals than Actual’s.</p>}
         {allocationReferences && (allocationReferences.income > 0 || allocationReferences.missingCategory > 0) &&
           <div className="muted">
             <p>{allocationReferences.income} income {allocationReferences.income === 1 ? "allocation" : "allocations"} and {allocationReferences.missingCategory} {allocationReferences.missingCategory === 1 ? "allocation" : "allocations"} with missing categories are included as references.</p>
