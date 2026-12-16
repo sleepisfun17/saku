@@ -91,7 +91,7 @@ npm run dev
 
 Open [Saku on localhost:3211](http://localhost:3211). Saku starts with an empty SQLite database at `./data/budget.db`. To explore with sample data, run `npm run db:seed` against an empty database before entering or importing your own data. Set the `SAKU_DB_PATH` environment variable to give a test instance its own SQLite file.
 
-1. Open **Settings → Pay cycles and currency** to choose your payday, time zone, holiday calendar, and currency. The default is the 25th, Asia/Tokyo, whole yen, and no weekend shift. Set decimal precision before entering or importing money.
+1. Open **Settings → Pay cycles and currency** to choose your payday, time zone, holiday calendar, and currency. The default is the 25th, Asia/Tokyo, whole yen, and no weekend shift. Setting the currency symbol to `Rp` or `IDR` formats and parses amounts using Indonesian dot grouping (`Rp3.400.000`). Set decimal precision before entering or importing money.
 2. Add accounts and opening balances, then create categories for your spending and savings. If you already use Actual Budget, start with the [migration guide](docs/migration-and-backups.md).
 3. Open **Budget** and assign money to your envelopes. Use **Forecast** to see how bills and other future entries affect a particular account before payday. The Budget page also shows a setup checklist, and the in-app **Guide** explains each idea.
 

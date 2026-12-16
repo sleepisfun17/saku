@@ -8,7 +8,7 @@ Use an Actual Budget ZIP to bring historical data into Saku. Use a Saku JSON bac
 
 1. In Actual, use **Settings → Data → Export data** and save the ZIP. Saku accepts Actual ZIP exports up to 100 MB containing `db.sqlite` and `metadata.json`. [Actual Budget export instructions](https://actualbudget.org/docs/backup-restore/backup/)
 2. In Saku, set decimal precision under **Settings → Pay cycles and currency**. Actual stores amounts in hundredths. Two decimal places preserve those amounts exactly. At lower precision Saku rounds half away from zero and previews affected amounts. Precision locks after you save monetary data.
-3. Open **Settings → Import Actual backup** and choose **Preview backup**. Review the counts of records in the backup, the new records Saku will add, and any warnings about rounding or unbalanced source splits.
+3. Open **Settings → Import Actual backup** and choose **Preview backup**. Review the counts of records in the backup, the new records Saku will add, and any rounding notice or warnings about unbalanced source splits.
 4. Select **Import backup**. Keep the ZIP so you can refer back to the original export.
 
 Saku imports accounts, category groups, categories, payees, transactions, and budget allocations. Split and transfer links follow the source ledger. Each expense allocation maps to the pay cycle for its source month’s scheduled payday. A weekend or holiday shift can move that payday into a neighboring month.

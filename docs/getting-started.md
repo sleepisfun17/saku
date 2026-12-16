@@ -49,6 +49,8 @@ The Budget page shows a **setup checklist** until you finish these five steps. T
 4. **Assign money.** Select an amount in the **Budgeted** column and type how much each envelope should get from this paycheck. The **Available to budget** figure at the top shows what is still unassigned. Try to bring it to zero.
 5. **Record a transaction.** Press **N** or use **Add transaction** to record something you spent or received. Its envelope balance updates straight away.
 
+You can switch between **English** and **Indonesian**, and between **System**, **Light**, and **Dark** themes, using the controls beside the Saku logo in the sidebar.
+
 Coming from Actual Budget? You can [import your accounts, categories, and history](migration-and-backups.md#import-from-actual-budget) instead of doing steps 2 and 3 by hand.
 
 ## Everyday use
@@ -75,7 +77,7 @@ Not directly. Saku has one payday per month, and every pay cycle runs from that 
 
 ### Can I change my currency later?
 
-You can change the symbol at any time. The number of decimal places, though, locks as soon as any money is saved, because Saku stores amounts as exact whole numbers of the smallest unit. If you picked the wrong precision after entering money, you need to start a new, empty budget. Currency presets for yen, rupiah, and dollars in **Settings** set the symbol and decimal places together, so choose one before you enter anything.
+You can change the symbol at any time. When the symbol is `Rp`, `Rp.`, or `IDR`, Saku automatically formats amounts with Indonesian dot grouping (`Rp3.400.000`) and expects typed amounts in the same format (using a comma for decimals). The number of decimal places, though, locks as soon as any money is saved, because Saku stores amounts as exact whole numbers of the smallest unit. If you picked the wrong precision after entering money, you need to start a new, empty budget. Currency presets for yen, rupiah, and dollars in **Settings** set the symbol and decimal places together, so choose one before you enter anything.
 
 ### Where is my data, and is it private?
 
