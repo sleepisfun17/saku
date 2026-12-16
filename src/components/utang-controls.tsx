@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { formatMoney } from "@/domain/money";
+import { formatMoney, formatMoneyInput } from "@/domain/money";
 import { DateField } from "./date-field";
 import type { UtangDirection } from "@/domain/utangEngine";
 import { useLocale } from "@/i18n/client";
@@ -92,8 +92,8 @@ export function NewLoan({ today, accountGroups, contacts }: { today: string; acc
   </FormModal>;
 }
 
-export function Repayment({ id, title, today, accountGroups, accountId, remaining, decimals, settle = false, trackedAccount = false }: {
-  id: string; title: string; today: string; accountGroups: AccountPickerGroup[]; accountId?: string; remaining: number; decimals: number;
+export function Repayment({ id, title, today, accountGroups, accountId, remaining, symbol, decimals, settle = false, trackedAccount = false }: {
+  id: string; title: string; today: string; accountGroups: AccountPickerGroup[]; accountId?: string; remaining: number; symbol: string; decimals: number;
   settle?: boolean; trackedAccount?: boolean;
 }) {
   const { t } = useLocale();
@@ -103,7 +103,7 @@ export function Repayment({ id, title, today, accountGroups, accountId, remainin
       <input name="id" type="hidden" value={id} />
       <p className="muted">{title}</p>
       <div className="form-grid"><Field label={t.common.amount}><input name="amount" inputMode="decimal" required readOnly={settle}
-        defaultValue={settle ? formatMoney(remaining, "", decimals, false) : ""} /></Field>
+        defaultValue={settle ? formatMoneyInput(remaining, symbol, decimals) : ""} /></Field>
         <Field label={t.loans.paymentDate}><DateField name="date" required defaultValue={today} /></Field></div>
       <AccountField accountGroups={accountGroups} accountId={accountId} required={trackedAccount} />
       <Field label={t.common.notes}><input name="notes" /></Field>

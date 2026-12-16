@@ -18,7 +18,7 @@ import { setSetupDismissed } from "@/db/setup";
 import { createUtang, logUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
 import { fundingGoalTypes, maxFundingRepeatMonths, rolloverModes } from "@/domain/envelopeEngine";
-import { parseMoney, parseMoneyExpression } from "@/domain/money";
+import { parseMoneyExpression, parseMoneyInput } from "@/domain/money";
 import { loadPublicHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
 import { format, localizeError, userError } from "@/i18n/errors";
@@ -54,8 +54,14 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
     if (!value) throw userError("errors.form.chooseValid", { field: userError(`errors.form.fields.${key}`) });
     return value;
   };
-  const amount = (value: string) => parseMoney(value, readSettings(database).currencyDecimals);
-  const expressionAmount = (value: string) => parseMoneyExpression(value, readSettings(database).currencyDecimals);
+  const amount = (value: string) => {
+    const { currencySymbol, currencyDecimals } = readSettings(database);
+    return parseMoneyInput(value, currencySymbol, currencyDecimals);
+  };
+  const expressionAmount = (value: string) => {
+    const { currencySymbol, currencyDecimals } = readSettings(database);
+    return parseMoneyExpression(value, currencyDecimals, currencySymbol);
+  };
   const contact = () => {
     const contactId = field("contactId");
     if (contactId && contactId !== "new") return contactId;

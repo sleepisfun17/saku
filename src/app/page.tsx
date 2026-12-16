@@ -128,7 +128,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                 <td className="number"><BudgetActivityLink period={cycle} categoryId={row.categoryId} label={row.category.name}
                   value={money(row.activity)} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
                 <td><span className={`balance number ${row.available < 0 ? "negative" : row.available > 0 ? "positive" : ""}`}>{money(row.available)}</span></td>
-                <td><EditCategory rule={row.editableRule} id={row.categoryId} name={row.category.name} decimals={decimals}
+                <td><EditCategory rule={row.editableRule} id={row.categoryId} name={row.category.name} symbol={symbol} decimals={decimals}
                   targets={rows.filter(({ categoryId }) => categoryId !== row.categoryId).map(({ category }) => category)} /></td>
               </tr>;
               })}

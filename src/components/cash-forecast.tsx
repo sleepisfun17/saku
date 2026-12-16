@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CalendarClock, CheckCheck, CircleAlert, ShieldCheck, Wallet } from "lucide-react";
 import { projectCashBalance, type ForecastEvent } from "@/domain/cashForecast";
 import type { PayCycle } from "@/domain/cycleEngine";
-import { formatMoney, parseMoney, sumMoney } from "@/domain/money";
+import { formatMoney, parseMoneyInput, sumMoney } from "@/domain/money";
 import { getMessages, type Locale } from "@/i18n";
 import { useLocale } from "@/i18n/client";
 import { localizeError } from "@/i18n/errors";
@@ -14,10 +14,10 @@ import { RollingMoney } from "./motion";
 import { AnimatePresence, m } from "motion/react";
 import { dayLabel, EmptyState } from "./page";
 
-function readAmount(input: string, decimals: number, locale: Locale, minimum?: number) {
+function readAmount(input: string, symbol: string, decimals: number, locale: Locale, minimum?: number) {
   if (!input.trim()) return { value: null, error: "" };
   try {
-    const value = parseMoney(input, decimals);
+    const value = parseMoneyInput(input, symbol, decimals);
     if (minimum !== undefined && value < minimum) return { value: null, error: getMessages(locale).ui.amountZeroOrMore };
     return { value, error: "" };
   } catch (error) {
@@ -32,8 +32,8 @@ export function CashForecast({ today, cycle, balance, clearedBalance, events, sy
   const [spending, setSpending] = useState("");
   const [bank, setBank] = useState("");
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
-  const bankInput = readAmount(bank, decimals, locale);
-  const spendingInput = readAmount(spending, decimals, locale, 0);
+  const bankInput = readAmount(bank, symbol, decimals, locale);
+  const spendingInput = readAmount(spending, symbol, decimals, locale, 0);
   const basis = { today, cycle, balance, events };
   const base = projectCashBalance(basis);
   let forecast = base;

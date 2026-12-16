@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { plannedCashEntries, recurringCashEntries } from "@/db/schema";
 import { shiftDate } from "@/domain/cycleEngine";
-import { formatMoney } from "@/domain/money";
+import { formatMoney, formatMoneyInput } from "@/domain/money";
 import { DateField } from "./date-field";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
@@ -33,10 +33,11 @@ export function ForecastAccountPicker({ accountGroups, selected }: { accountGrou
   );
 }
 
-function CashPlanFields({ plan, accountId, today, decimals, categories, recurring }: {
+function CashPlanFields({ plan, accountId, today, symbol, decimals, categories, recurring }: {
   plan?: Pick<Plan, "id" | "title" | "dueDate" | "dueDateEnd" | "amount" | "categoryId">;
   accountId: string;
   today: string;
+  symbol: string;
   decimals: number;
   categories: Category[];
   recurring?: { interval?: Schedule["interval"]; endDate?: string | null; windowDays?: number; businessDayRule?: Schedule["businessDayRule"] };
@@ -96,7 +97,7 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
             name="amount"
             inputMode="decimal"
             required
-            defaultValue={plan && formatMoney(Math.abs(plan.amount), "", decimals, false)}
+            defaultValue={plan && formatMoneyInput(Math.abs(plan.amount), symbol, decimals)}
           />
         </Field>
         <Field label={t.common.category}>
@@ -158,7 +159,7 @@ function CashPlanFields({ plan, accountId, today, decimals, categories, recurrin
   );
 }
 
-export function RecurringCashControl({ schedule, ...props }: { schedule?: Schedule; accountId: string; today: string; decimals: number; categories: Category[] }) {
+export function RecurringCashControl({ schedule, ...props }: { schedule?: Schedule; accountId: string; today: string; symbol: string; decimals: number; categories: Category[] }) {
   const { t } = useLocale();
   return (
     <FormModal
@@ -260,7 +261,7 @@ function ResolveRecurringBody({
               <DateField name="date" defaultValue={occurrence.dueDate > today ? occurrence.dueDate : today} required />
             </Field>
             <Field label={t.forecast.actualAmountLabel} hint={t.forecast.actualAmountHint}>
-              <input name="amount" inputMode="decimal" defaultValue={formatMoney(Math.abs(occurrence.amount), "", decimals, false)} required />
+              <input name="amount" inputMode="decimal" defaultValue={formatMoneyInput(Math.abs(occurrence.amount), symbol, decimals)} required />
             </Field>
           </div>
         </ActionForm>
@@ -308,7 +309,7 @@ export function ResolveRecurringCash({ occurrence, decimals, symbol, today, link
   );
 }
 
-export function CashPlanControl(props: { plan?: Plan; accountId: string; today: string; decimals: number; categories: Category[] }) {
+export function CashPlanControl(props: { plan?: Plan; accountId: string; today: string; symbol: string; decimals: number; categories: Category[] }) {
   const { t } = useLocale();
   const title = props.plan ? t.forecast.editPlannedTitle : t.forecast.newPlannedTitle;
   return (
@@ -379,7 +380,7 @@ function RecordPlanBody({
               <DateField name="date" defaultValue={today} required />
             </Field>
             <Field label={t.forecast.actualAmountLabel} hint={t.forecast.actualAmountHint}>
-              <input name="amount" inputMode="decimal" defaultValue={formatMoney(Math.abs(plan.amount), "", decimals, false)} required />
+              <input name="amount" inputMode="decimal" defaultValue={formatMoneyInput(Math.abs(plan.amount), symbol, decimals)} required />
             </Field>
           </div>
         </ActionForm>

@@ -7,7 +7,7 @@ import { SPRING_CONTROL } from "./motion";
 import { applyChange, type FormState } from "@/app/actions";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
-import { formatMoney, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
+import { formatMoney, formatMoneyInput, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { fill } from "@/i18n";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
@@ -96,7 +96,7 @@ export function QuickTransactionForm({
   const [categoryTouched, setCategoryTouched] = useState(Boolean(entry));
 
   const [amountText, setAmountText] = useState(() =>
-    entry ? formatMoney(Math.abs(entry.amount), "", decimals, false) : "",
+    entry ? formatMoneyInput(Math.abs(entry.amount), symbol, decimals) : "",
   );
   const [date, setDate] = useState(entry?.date ?? today);
   const [notes, setNotes] = useState(entry?.notes ?? "");
@@ -107,7 +107,7 @@ export function QuickTransactionForm({
       ? childrenEntries.map((child, index) => ({
           id: index,
           categoryId: child.categoryId ?? "",
-          amount: formatMoney(Math.abs(child.amount), "", decimals, false),
+          amount: formatMoneyInput(Math.abs(child.amount), symbol, decimals),
           notes: child.notes,
         }))
       : [
@@ -158,14 +158,14 @@ export function QuickTransactionForm({
     [categories, categoryGroups, categoryId, kind, isOpeningBalance, t],
   );
 
-  const evaluatedTotal = tryEvaluateMoneyExpression(amountText, decimals);
+  const evaluatedTotal = tryEvaluateMoneyExpression(amountText, decimals, symbol);
   const signMultiplier = kind === "income" || (kind === "transfer" && transferDirection === "in") ? 1 : -1;
 
   const splitRemaining = useMemo(() => {
     if (categoryId !== "__split__" || evaluatedTotal === null) return null;
-    const parts = splits.map((row) => tryEvaluateMoneyExpression(row.amount, decimals) ?? 0);
+    const parts = splits.map((row) => tryEvaluateMoneyExpression(row.amount, decimals, symbol) ?? 0);
     return evaluatedTotal - sumMoney(parts);
-  }, [categoryId, evaluatedTotal, splits, decimals]);
+  }, [categoryId, evaluatedTotal, splits, decimals, symbol]);
 
   const categoryDisplay =
     categoryId === "__split__"
@@ -203,11 +203,11 @@ export function QuickTransactionForm({
     formData.set("status", isReconciled ? "reconciled" : cleared ? "cleared" : "uncleared");
 
     if (protectedSplit && entry) {
-      formData.set("amount", formatMoney(entry.amount, "", decimals, false));
+      formData.set("amount", formatMoneyInput(entry.amount, symbol, decimals));
     } else {
-      const parsed = tryEvaluateMoneyExpression(amountText, decimals);
+      const parsed = tryEvaluateMoneyExpression(amountText, decimals, symbol);
       const signed = parsed !== null ? parsed * signMultiplier : null;
-      formData.set("amount", signed !== null ? formatMoney(signed, "", decimals, false) : amountText);
+      formData.set("amount", signed !== null ? formatMoneyInput(signed, symbol, decimals) : amountText);
     }
 
     if (kind === "transfer") {
@@ -217,10 +217,10 @@ export function QuickTransactionForm({
       formData.set("payeeName", payeeName);
       if (categoryId === "__split__") {
         for (const row of splits) {
-          const parsed = tryEvaluateMoneyExpression(row.amount, decimals);
+          const parsed = tryEvaluateMoneyExpression(row.amount, decimals, symbol);
           const signed = parsed !== null ? parsed * signMultiplier : null;
           formData.append("splitCategory", row.categoryId);
-          formData.append("splitAmount", signed !== null ? formatMoney(signed, "", decimals, false) : row.amount);
+          formData.append("splitAmount", signed !== null ? formatMoneyInput(signed, symbol, decimals) : row.amount);
           formData.append("splitNotes", row.notes);
         }
       } else {
@@ -283,8 +283,8 @@ export function QuickTransactionForm({
                 value={amountText}
                 onChange={(event) => setAmountText(event.target.value)}
                 onBlur={() => {
-                  const val = tryEvaluateMoneyExpression(amountText, decimals);
-                  if (val !== null) setAmountText(formatMoney(Math.abs(val), "", decimals, false));
+                  const val = tryEvaluateMoneyExpression(amountText, decimals, symbol);
+                  if (val !== null) setAmountText(formatMoneyInput(Math.abs(val), symbol, decimals));
                 }}
                 required
               />
@@ -413,11 +413,11 @@ export function QuickTransactionForm({
                           setSplits(splits.map((s) => (s.id === row.id ? { ...s, amount: event.target.value } : s)))
                         }
                         onBlur={() => {
-                          const val = tryEvaluateMoneyExpression(row.amount, decimals);
+                          const val = tryEvaluateMoneyExpression(row.amount, decimals, symbol);
                           if (val !== null) {
                             setSplits(
                               splits.map((s) =>
-                                s.id === row.id ? { ...s, amount: formatMoney(Math.abs(val), "", decimals, false) } : s,
+                                s.id === row.id ? { ...s, amount: formatMoneyInput(Math.abs(val), symbol, decimals) } : s,
                               ),
                             );
                           }

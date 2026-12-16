@@ -68,7 +68,7 @@ export default async function UtangPage() {
               ? (locale === "id" ? "Dipinjamkan" : "Lent")
               : (locale === "id" ? "Meminjam" : "Borrowed");
             const controls = { id: loan.id, title: loan.title, today, accountGroups, accountId: loan.cashAccountId,
-              remaining: loan.remainingAmount, decimals, trackedAccount: Boolean(loan.account) };
+              remaining: loan.remainingAmount, symbol: currencySymbol, decimals, trackedAccount: Boolean(loan.account) };
             const canRepay = loan.status !== "settled" && (!loan.account || (!loan.account.closed && accountGroups.length > 0));
             return <article className="loan-row" key={loan.account ? `account:${loan.id}` : loan.id}>
               <div className="loan-info"><div><h3>{loan.title}</h3><span className={`pill status ${loan.status}`}>{statusLabel(loan.status)}</span></div>

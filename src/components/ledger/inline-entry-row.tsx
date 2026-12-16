@@ -4,7 +4,7 @@ import { startTransition, useActionState, useEffect, useMemo, useRef, useState, 
 import { Check, Lock, Trash2, X } from "lucide-react";
 import { applyChange, type FormState } from "@/app/actions";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import { formatMoney, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
+import { formatMoneyInput, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "../combobox";
 import { accountSelectGroups, CustomSelect } from "../custom-select";
@@ -80,10 +80,10 @@ export function InlineEntryRow({
   });
   const [categoryTouched, setCategoryTouched] = useState(Boolean(entry));
   const [payment, setPayment] = useState(() =>
-    entry && entry.amount < 0 ? formatMoney(Math.abs(entry.amount), "", decimals, false) : "",
+    entry && entry.amount < 0 ? formatMoneyInput(Math.abs(entry.amount), symbol, decimals) : "",
   );
   const [deposit, setDeposit] = useState(() =>
-    entry && entry.amount > 0 ? formatMoney(entry.amount, "", decimals, false) : "",
+    entry && entry.amount > 0 ? formatMoneyInput(entry.amount, symbol, decimals) : "",
   );
   const [cleared, setCleared] = useState(entry ? entry.status !== "uncleared" : false);
   const [splits, setSplits] = useState<SplitDraft[]>(() =>
@@ -91,8 +91,8 @@ export function InlineEntryRow({
       ? children.map((child, index) => ({
           id: index,
           categoryId: child.categoryId ?? "",
-          payment: child.amount < 0 ? formatMoney(Math.abs(child.amount), "", decimals, false) : "",
-          deposit: child.amount > 0 ? formatMoney(child.amount, "", decimals, false) : "",
+          payment: child.amount < 0 ? formatMoneyInput(Math.abs(child.amount), symbol, decimals) : "",
+          deposit: child.amount > 0 ? formatMoneyInput(child.amount, symbol, decimals) : "",
           notes: child.notes,
         }))
       : [
@@ -195,26 +195,26 @@ export function InlineEntryRow({
 
   const totalMinor = useMemo(() => {
     if (payment.trim()) {
-      const val = tryEvaluateMoneyExpression(payment, decimals);
+      const val = tryEvaluateMoneyExpression(payment, decimals, symbol);
       return val !== null ? -val : null;
     }
     if (deposit.trim()) {
-      return tryEvaluateMoneyExpression(deposit, decimals);
+      return tryEvaluateMoneyExpression(deposit, decimals, symbol);
     }
     return null;
-  }, [payment, deposit, decimals]);
+  }, [payment, deposit, decimals, symbol]);
 
   const splitRemaining = useMemo(() => {
     if (categoryId !== "__split__" || totalMinor === null) return null;
     const sum = sumMoney(
       splits.map((row) => {
-        if (row.payment.trim()) return -(tryEvaluateMoneyExpression(row.payment, decimals) ?? 0);
-        if (row.deposit.trim()) return tryEvaluateMoneyExpression(row.deposit, decimals) ?? 0;
+        if (row.payment.trim()) return -(tryEvaluateMoneyExpression(row.payment, decimals, symbol) ?? 0);
+        if (row.deposit.trim()) return tryEvaluateMoneyExpression(row.deposit, decimals, symbol) ?? 0;
         return 0;
       }),
     );
     return totalMinor - sum;
-  }, [categoryId, totalMinor, splits, decimals]);
+  }, [categoryId, totalMinor, splits, decimals, symbol]);
 
   const handlePayeeSelect = (val: string, label: string) => {
     if (val.startsWith("transfer:")) {
@@ -247,13 +247,13 @@ export function InlineEntryRow({
     formData.set("status", isReconciled ? "reconciled" : cleared ? "cleared" : "uncleared");
 
     if (protectedSplit && entry) {
-      formData.set("amount", formatMoney(entry.amount, "", decimals, false));
+      formData.set("amount", formatMoneyInput(entry.amount, symbol, decimals));
     } else if (payment.trim()) {
-      const val = tryEvaluateMoneyExpression(payment, decimals);
-      formData.set("amount", val !== null ? formatMoney(-val, "", decimals, false) : `-(${payment})`);
+      const val = tryEvaluateMoneyExpression(payment, decimals, symbol);
+      formData.set("amount", val !== null ? formatMoneyInput(-val, symbol, decimals) : `-(${payment})`);
     } else if (deposit.trim()) {
-      const val = tryEvaluateMoneyExpression(deposit, decimals);
-      formData.set("amount", val !== null ? formatMoney(val, "", decimals, false) : deposit);
+      const val = tryEvaluateMoneyExpression(deposit, decimals, symbol);
+      formData.set("amount", val !== null ? formatMoneyInput(val, symbol, decimals) : deposit);
     } else {
       formData.set("amount", "");
     }
@@ -267,11 +267,11 @@ export function InlineEntryRow({
         for (const row of splits) {
           formData.append("splitCategory", row.categoryId);
           if (row.payment.trim()) {
-            const val = tryEvaluateMoneyExpression(row.payment, decimals);
-            formData.append("splitAmount", val !== null ? formatMoney(-val, "", decimals, false) : `-(${row.payment})`);
+            const val = tryEvaluateMoneyExpression(row.payment, decimals, symbol);
+            formData.append("splitAmount", val !== null ? formatMoneyInput(-val, symbol, decimals) : `-(${row.payment})`);
           } else {
-            const val = tryEvaluateMoneyExpression(row.deposit, decimals);
-            formData.append("splitAmount", val !== null ? formatMoney(val, "", decimals, false) : row.deposit);
+            const val = tryEvaluateMoneyExpression(row.deposit, decimals, symbol);
+            formData.append("splitAmount", val !== null ? formatMoneyInput(val, symbol, decimals) : row.deposit);
           }
           formData.append("splitNotes", row.notes);
         }
@@ -386,8 +386,8 @@ export function InlineEntryRow({
               if (event.target.value) setDeposit("");
             }}
             onBlur={() => {
-              const val = tryEvaluateMoneyExpression(payment, decimals);
-              if (val !== null) setPayment(formatMoney(Math.abs(val), "", decimals, false));
+              const val = tryEvaluateMoneyExpression(payment, decimals, symbol);
+              if (val !== null) setPayment(formatMoneyInput(Math.abs(val), symbol, decimals));
             }}
           />
         </td>
@@ -404,8 +404,8 @@ export function InlineEntryRow({
               if (event.target.value) setPayment("");
             }}
             onBlur={() => {
-              const val = tryEvaluateMoneyExpression(deposit, decimals);
-              if (val !== null) setDeposit(formatMoney(Math.abs(val), "", decimals, false));
+              const val = tryEvaluateMoneyExpression(deposit, decimals, symbol);
+              if (val !== null) setDeposit(formatMoneyInput(Math.abs(val), symbol, decimals));
             }}
           />
         </td>

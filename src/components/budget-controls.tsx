@@ -10,7 +10,7 @@ import { DateField } from "./date-field";
 import { CustomSelect } from "./custom-select";
 import type { CycleAlignment } from "@/db/budget";
 import type { categoryRules } from "@/db/schema";
-import { formatMoney } from "@/domain/money";
+import { formatMoney, formatMoneyInput } from "@/domain/money";
 import { fundingRepeatOptions } from "@/domain/envelopeEngine";
 import { HelpTip } from "./help-tip";
 import { RollingMoney } from "./motion";
@@ -111,7 +111,7 @@ export function AllocationCell({ cycleId, categoryId, name, amount, symbol, deci
     <input type="hidden" name="cycleId" value={cycleId} />
     <input type="hidden" name="categoryId" value={categoryId} />
     <input name="amount" inputMode="decimal" autoFocus onFocus={(event) => event.currentTarget.select()}
-      aria-label={fill(text.allocationFor, { name })} defaultValue={formatMoney(amount, "", decimals, false)}
+      aria-label={fill(text.allocationFor, { name })} defaultValue={formatMoneyInput(amount, symbol, decimals)}
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} required />
     <button className="icon-button" type="submit" aria-label={text.saveAllocation}><Check size={15} /></button>
   </ActionForm>;
@@ -119,8 +119,8 @@ export function AllocationCell({ cycleId, categoryId, name, amount, symbol, deci
 
 type Rule = typeof categoryRules.$inferSelect;
 
-function RuleForm({ rule, name, id, targets, decimals, close }: {
-  rule?: Rule; name: string; id: string; targets: { id: string; name: string }[]; decimals: number; close: () => void;
+function RuleForm({ rule, name, id, targets, symbol, decimals, close }: {
+  rule?: Rule; name: string; id: string; targets: { id: string; name: string }[]; symbol: string; decimals: number; close: () => void;
 }) {
   const { t } = useLocale();
   const [rollover, setRollover] = useState<string>(rule?.rolloverMode ?? "carry_over");
@@ -148,7 +148,7 @@ function RuleForm({ rule, name, id, targets, decimals, close }: {
       ]}
       onChange={setGoal} /></Field>
     {goal !== "none" && <Field label={t.budget.goalAmount}><input name="fundingGoalAmount" inputMode="decimal" required
-      defaultValue={rule?.fundingGoalAmount != null ? formatMoney(rule.fundingGoalAmount, "", decimals, false) : ""} /></Field>}
+      defaultValue={rule?.fundingGoalAmount != null ? formatMoneyInput(rule.fundingGoalAmount, symbol, decimals) : ""} /></Field>}
     {goal === "target_by_date" && <Field label={t.budget.targetDate}><DateField name="fundingTargetDate" required defaultValue={rule?.fundingTargetDate ?? ""} /></Field>}
     {goal === "target_by_date" && <Field label={t.budget.goalRepeat} hint={t.budget.goalRepeatHint}><CustomSelect name="fundingRepeatMonths"
       ariaLabel={t.budget.goalRepeat} defaultValue={String(rule?.fundingRepeatMonths ?? 0)}
@@ -163,12 +163,12 @@ function RuleForm({ rule, name, id, targets, decimals, close }: {
   </ActionForm>;
 }
 
-export function EditCategory({ rule, id, name, targets, decimals }: {
-  rule?: Rule; id: string; name: string; targets: { id: string; name: string }[]; decimals: number;
+export function EditCategory({ rule, id, name, targets, symbol, decimals }: {
+  rule?: Rule; id: string; name: string; targets: { id: string; name: string }[]; symbol: string; decimals: number;
 }) {
   const { t } = useLocale();
   return <FormModal title={`${name} · ${t.budget.rulesTitle}`} className="icon-button row-settings" aria-label={`${t.common.edit} ${name}`} trigger={<Settings2 size={16} />}>
-    {(close) => <RuleForm {...{ rule, id, name, targets, decimals, close }} />}
+    {(close) => <RuleForm {...{ rule, id, name, targets, symbol, decimals, close }} />}
   </FormModal>;
 }
 export function BudgetShortcuts({ cycleId }: { cycleId: number }) {

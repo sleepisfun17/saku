@@ -32,7 +32,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
   const { account, today, cycle, balance, clearedBalance, events, plans, recurring, categoryList, linkableTransactions } = forecast;
   const { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } = settings;
   const missingHolidayYear = missingPublicHolidayYear(settings, shiftDate(cycle.endDate, 1));
-  const planProps = { accountId: account.id, today, decimals, categories: categoryList };
+  const planProps = { accountId: account.id, today, symbol, decimals, categories: categoryList };
 
   const formatDueRange = (start: string, end: string | null) =>
     end && end !== start ? `${dayLabel(start, true, locale, dateFormat)} – ${dayLabel(end, true, locale, dateFormat)}` : dayLabel(start, true, locale, dateFormat);

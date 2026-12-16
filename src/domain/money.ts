@@ -12,6 +12,25 @@ export function sumMoney(values: Iterable<number>): number {
   return minorUnits(sum);
 }
 
+// Rupiah is written 3.400.000,50. The currency symbol decides; every other currency keeps 3,400,000.50.
+function usesDotGrouping(symbol: string) {
+  return /^(rp\.?|idr)$/i.test(symbol.trim());
+}
+
+// Turns a typed rupiah number into the plain 3400000.50 form. A dot that is not a
+// thousands separator is rejected, so "3.4" is never read as 3.4 or as 34.
+function fromDotGrouping(text: string): string {
+  if (!/^(?:(?:[1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,\d+)?|,\d+)$/.test(text)) throw userError("errors.money.dotGrouping");
+  return text.replaceAll(".", "").replace(",", ".");
+}
+
+/** Reads an amount typed into a form. Statement files use parseMoney instead. */
+export function parseMoneyInput(text: string, symbol: string, decimals: number): number {
+  if (!usesDotGrouping(symbol)) return parseMoney(text, decimals);
+  const [, sign = "", body = ""] = /^([+-]?)(.*)$/.exec(text.trim()) ?? [];
+  return parseMoney(sign + fromDotGrouping(body), decimals);
+}
+
 export function parseMoney(text: string, decimals: number): number {
   const parts = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text.trim());
   if (!parts || (parts[3]?.length ?? 0) > decimals) {
@@ -38,8 +57,9 @@ type Token =
   | { kind: "lparen" }
   | { kind: "rparen" };
 
-function tokenizeMoneyExpression(text: string, decimals: number): Token[] {
-  const cleaned = text.replace(/[\s,]+/g, "");
+function tokenizeMoneyExpression(text: string, decimals: number, symbol: string): Token[] {
+  const dotGrouping = usesDotGrouping(symbol);
+  const cleaned = text.replace(dotGrouping ? /\s+/g : /[\s,]+/g, "");
   if (!cleaned) throw userError("errors.money.decimals", { decimals });
   const tokens: Token[] = [];
   let index = 0;
@@ -61,22 +81,12 @@ function tokenizeMoneyExpression(text: string, decimals: number): Token[] {
       index += 1;
       continue;
     }
-    if ((ch >= "0" && ch <= "9") || ch === ".") {
-      let end = index;
-      let dots = 0;
-      while (end < cleaned.length) {
-        const c = cleaned[end]!;
-        if (c === ".") {
-          dots += 1;
-          if (dots > 1) throw userError("errors.money.invalidExpression");
-          end += 1;
-        } else if (c >= "0" && c <= "9") {
-          end += 1;
-        } else {
-          break;
-        }
-      }
-      const raw = cleaned.slice(index, end);
+    if (/[\d.,]/.test(ch)) {
+      let end = index + 1;
+      while (end < cleaned.length && /[\d.,]/.test(cleaned[end]!)) end += 1;
+      const typed = cleaned.slice(index, end);
+      const raw = dotGrouping ? fromDotGrouping(typed) : typed;
+      if (raw.indexOf(".") !== raw.lastIndexOf(".")) throw userError("errors.money.invalidExpression");
       const [whole = "", frac = ""] = raw.split(".");
       if (!whole && !frac) throw userError("errors.money.invalidExpression");
       if (frac.length > decimals) {
@@ -92,8 +102,8 @@ function tokenizeMoneyExpression(text: string, decimals: number): Token[] {
   return tokens;
 }
 
-export function parseMoneyExpression(text: string, decimals: number): number {
-  const tokens = tokenizeMoneyExpression(text, decimals);
+export function parseMoneyExpression(text: string, decimals: number, symbol: string): number {
+  const tokens = tokenizeMoneyExpression(text, decimals, symbol);
   const scale = 10n ** BigInt(decimals);
   let pos = 0;
 
@@ -162,18 +172,25 @@ export function parseMoneyExpression(text: string, decimals: number): number {
   return minorUnits(result);
 }
 
-export function tryEvaluateMoneyExpression(text: string, decimals: number): number | null {
+export function tryEvaluateMoneyExpression(text: string, decimals: number, symbol: string): number | null {
   try {
-    return parseMoneyExpression(text, decimals);
+    return parseMoneyExpression(text, decimals, symbol);
   } catch {
     return null;
   }
 }
 
 export function formatMoney(amount: number, symbol: string, decimals: number, grouping = true): string {
+  const [thousands, mark] = usesDotGrouping(symbol) ? [".", ","] : [",", "."];
   const digits = Math.abs(minorUnits(amount)).toString().padStart(decimals + 1, "0");
   const whole = decimals ? digits.slice(0, -decimals) : digits;
-  const fraction = decimals ? `.${digits.slice(-decimals)}` : "";
-  const grouped = grouping ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : whole;
+  const fraction = decimals ? `${mark}${digits.slice(-decimals)}` : "";
+  const grouped = grouping ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, thousands) : whole;
   return `${amount < 0 ? "-" : ""}${symbol}${grouped}${fraction}`;
+}
+
+/** The value to put back into an amount field: no symbol or grouping, the currency's decimal mark. */
+export function formatMoneyInput(amount: number, symbol: string, decimals: number): string {
+  const plain = formatMoney(amount, "", decimals, false);
+  return usesDotGrouping(symbol) ? plain.replace(".", ",") : plain;
 }
