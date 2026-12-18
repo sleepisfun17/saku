@@ -23,6 +23,17 @@ icacls.exe $authFile /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
 
 *(If the server account is not an Administrator, append the key to `C:\Users\<User>\.ssh\authorized_keys` instead.)*
 
+### Optional: LAN Access Alongside Tailscale
+
+Saku binds to `127.0.0.1` so `tailscale serve` and deploy health checks continue to work. To also expose Saku on a private LAN IP without conflicting with `tailscaled`, run `scripts/configure-windows-lan.ps1` from an **Administrator PowerShell** on the server:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\configure-windows-lan.ps1 `
+  -ListenAddress <SERVER_LAN_IP> -RemoteSubnet <LAN_SUBNET_CIDR> -Port 7140
+```
+
+For example: `-ListenAddress 192.168.1.10 -RemoteSubnet 192.168.1.0/24`. This adds a persistent Windows `netsh interface portproxy` rule (`<SERVER_LAN_IP>:7140` → `127.0.0.1:7140`) and an inbound Windows Firewall rule scoped to your LAN subnet on the Private profile. Pass `-Remove` (with the same `-ListenAddress`, `-Port`, and optional `-RuleName`) to undo both rules.
+
 ---
 
 ## 2. One-Time PC Setup

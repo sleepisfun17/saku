@@ -115,6 +115,8 @@ Use the configured Saku port for other deployments. If another app already uses 
 
 For another HTTPS proxy, restrict access to your account and preserve the original host and scheme so Saku can validate requests that change data. Once connected, use the browser’s install option to add Saku as a desktop or mobile app.
 
+On a Windows home server where you also want direct LAN access alongside Tailscale without changing Saku's loopback bind, run `scripts/configure-windows-lan.ps1` as Administrator (see [Windows Home Server Deploy](windows-home-server-deploy.md#optional-lan-access-alongside-tailscale)). Keep the firewall rule scoped to your Private LAN subnet because Saku has no built-in sign-in.
+
 ## Move a budget to this server
 
 Download a backup from the current Saku instance, restore it on the new instance, then verify the active cycle and account balances before switching devices to the new URL. [Backup and restore steps](migration-and-backups.md#back-up-or-move-saku)
