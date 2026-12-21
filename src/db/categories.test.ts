@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { openBudgetDatabase } from ".";
-import { createCategory, createCategoryGroup, savePayeeRule } from "./categories";
+import { createCategory, createCategoryGroup, deleteCategory, deleteCategoryGroup, savePayeeRule, updateCategory, updateCategoryGroup } from "./categories";
 import { categories, categoryGroups, payeeRules, payees } from "./schema";
 
 function fixture() {
@@ -50,6 +50,47 @@ describe("category workflows", () => {
       savePayeeRule(database, "market", null);
       expect(rule()).toBeUndefined();
       expect(() => savePayeeRule(database, "ghost", "food")).toThrow(/Choose a payee/);
+    } finally { database.sqlite.close(); }
+  });
+
+  it("updates and deletes categories with validation and reference checks", () => {
+    const database = fixture();
+    try {
+      createCategoryGroup(database, { name: "Bills", isIncome: false });
+      const bills = database.db.select().from(categoryGroups).all().find((row) => row.name === "Bills")!;
+
+      updateCategory(database, { id: "food", name: " Groceries ", groupId: bills.id, hidden: true });
+      const updated = database.db.select().from(categories).where(eq(categories.id, "food")).get();
+      expect(updated?.name).toBe("Groceries");
+      expect(updated?.groupId).toBe(bills.id);
+      expect(updated?.hidden).toBe(true);
+
+      expect(() => updateCategory(database, { id: "food", name: "Food", groupId: "pay" })).toThrow(/same type/);
+      expect(() => updateCategory(database, { id: "missing", name: "Food", groupId: bills.id })).toThrow(/not found/);
+      expect(() => updateCategory(database, { id: "food", name: " ", groupId: bills.id })).toThrow(/Enter a category name/);
+
+      savePayeeRule(database, "market", "food");
+      expect(() => deleteCategory(database, "food")).toThrow(/in use/);
+
+      savePayeeRule(database, "market", null);
+      deleteCategory(database, "food");
+      expect(database.db.select().from(categories).where(eq(categories.id, "food")).get()).toBeUndefined();
+    } finally { database.sqlite.close(); }
+  });
+
+  it("updates and deletes category groups only when empty", () => {
+    const database = fixture();
+    try {
+      updateCategoryGroup(database, { id: "living", name: " Daily ", hidden: true });
+      const updated = database.db.select().from(categoryGroups).where(eq(categoryGroups.id, "living")).get();
+      expect(updated?.name).toBe("Daily");
+      expect(updated?.hidden).toBe(true);
+
+      expect(() => updateCategoryGroup(database, { id: "living", name: " " })).toThrow(/Enter a group name/);
+      expect(() => deleteCategoryGroup(database, "living")).toThrow(/Move or delete the categories/);
+
+      deleteCategoryGroup(database, "pay");
+      expect(database.db.select().from(categoryGroups).where(eq(categoryGroups.id, "pay")).get()).toBeUndefined();
     } finally { database.sqlite.close(); }
   });
 });

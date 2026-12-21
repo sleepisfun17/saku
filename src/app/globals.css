@@ -292,6 +292,14 @@ table tr > :last-child { padding-right: 19px; }
 .group-row { background: var(--group); font-weight: 700; color: var(--group-ink); }
 .group-row th, .group-row td { padding-top: 8px; padding-bottom: 8px; }
 .category-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.category-name .row-settings { margin-left: auto; flex-shrink: 0; }
+@media (hover: hover) {
+  .category-name .row-settings { opacity: 0; transition: opacity 150ms ease-out; }
+  tr:hover .category-name .row-settings,
+  tr:focus-within .category-name .row-settings,
+  .category-name:hover .row-settings,
+  .category-name:focus-within .row-settings { opacity: 1; }
+}
 .category-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .category-icon { display: inline-flex; flex-shrink: 0; align-items: center; color: var(--primary-dark); }
 .category-icon.goal-icon { color: var(--muted); cursor: help; }

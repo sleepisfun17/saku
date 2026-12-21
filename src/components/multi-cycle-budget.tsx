@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import type { budgetWorkspace } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { getMessages, type Locale } from "@/i18n";
-import { AllocationCell, CycleComparisonScroll } from "./budget-controls";
+import { AllocationCell, CycleComparisonScroll, EditCategory, EditCategoryGroup } from "./budget-controls";
 import { BudgetActivityLink } from "./budget-activity-link";
 import { dayLabel, monthLabel } from "./page";
 
@@ -68,7 +68,7 @@ export function MultiCycleBudget({
         const entries = visibleRows.filter(({ category }) => category.groupId === group.id);
         if (!entries.length) return null;
         return <tbody key={group.id}>
-          <tr className="group-row"><th className="multi-category" scope="rowgroup" title={group.name}><span className="category-label">{group.name}</span></th>
+          <tr className="group-row"><th className="multi-category" scope="rowgroup" title={group.name}><span className="category-name"><span className="category-label">{group.name}</span><EditCategoryGroup id={group.id} name={group.name} hidden={group.hidden} /></span></th>
             {columns.map(({ period, byCategory }) => {
               const amounts = entries.map(({ categoryId }) => byCategory.get(categoryId)!);
               const budgeted = money(sumMoney(amounts.map(({ budgeted }) => budgeted)));
@@ -81,8 +81,10 @@ export function MultiCycleBudget({
               </Fragment>;
             })}
           </tr>
-          {entries.map(({ categoryId, category }) => <tr key={categoryId}>
-            <th className="multi-category" scope="row" title={category.name}><span className="category-label">{category.name}</span></th>
+          {entries.map((row) => {
+            const { categoryId, category } = row;
+            return <tr key={categoryId}>
+            <th className="multi-category" scope="row" title={category.name}><span className="category-name"><span className="category-label">{category.name}</span><EditCategory rule={row.editableRule} id={categoryId} name={category.name} groupId={category.groupId} hidden={category.hidden} isIncome={category.isIncome} groups={groups} symbol={symbol} decimals={decimals} targets={rows.filter((item) => item.categoryId !== categoryId).map((item) => item.category)} /></span></th>
             {columns.map(({ period, cycleId, label, byCategory, imported }) => {
               const { activity, available, budgeted } = byCategory.get(categoryId)!;
               const source = imported?.get(categoryId);
@@ -98,7 +100,8 @@ export function MultiCycleBudget({
                 <td><span title={money(available)} className={`balance number ${available < 0 ? "negative" : available > 0 ? "positive" : ""}`}>{money(available)}</span></td>
               </Fragment>;
             })}
-          </tr>)}
+          </tr>;
+          })}
         </tbody>;
       })}
     </table>

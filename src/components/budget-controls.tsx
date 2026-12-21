@@ -163,12 +163,50 @@ function RuleForm({ rule, name, id, targets, symbol, decimals, close }: {
   </ActionForm>;
 }
 
-export function EditCategory({ rule, id, name, targets, symbol, decimals }: {
-  rule?: Rule; id: string; name: string; targets: { id: string; name: string }[]; symbol: string; decimals: number;
+export function EditCategory({ rule, id, name, groupId, hidden, isIncome, groups, targets, symbol, decimals }: {
+  rule?: Rule; id: string; name: string; groupId: string; hidden: boolean; isIncome: boolean;
+  groups: { id: string; name: string; isIncome: boolean }[]; targets: { id: string; name: string }[]; symbol: string; decimals: number;
 }) {
   const { t } = useLocale();
+  const matchingGroups = groups.filter((group) => group.isIncome === isIncome);
   return <FormModal title={`${name} · ${t.budget.rulesTitle}`} className="icon-button row-settings" aria-label={`${t.common.edit} ${name}`} trigger={<Settings2 size={16} />}>
-    {(close) => <RuleForm {...{ rule, id, name, targets, symbol, decimals, close }} />}
+    {(close) => <div style={{ display: "grid", gap: "1rem" }}>
+      <section>
+        <h3>{t.budget.categoryDetails}</h3>
+        <ActionForm operation="category-update" onSuccess={close} label={t.budget.saveCategory}>
+          <input type="hidden" name="id" value={id} />
+          <Field label={t.budget.categoryName}><input name="name" defaultValue={name} required /></Field>
+          <Field label={t.budget.group}><CustomSelect name="groupId" ariaLabel={t.budget.group} defaultValue={groupId}
+            options={matchingGroups.map((group) => ({ value: group.id, label: group.name }))} /></Field>
+          <label className="checkbox-label"><input type="checkbox" name="hidden" defaultChecked={hidden} /> {t.budget.hideCategory}</label>
+        </ActionForm>
+      </section>
+      <hr />
+      <RuleForm {...{ rule, id, name, targets, symbol, decimals, close }} />
+      <hr />
+      <ActionForm operation="category-delete" onSuccess={close} label={t.budget.deleteCategory}>
+        <input type="hidden" name="id" value={id} />
+        <p className="muted">{t.budget.deleteCategoryConfirm}</p>
+      </ActionForm>
+    </div>}
+  </FormModal>;
+}
+
+export function EditCategoryGroup({ id, name, hidden }: { id: string; name: string; hidden: boolean }) {
+  const { t } = useLocale();
+  return <FormModal title={`${name} · ${t.budget.editGroupTitle}`} className="icon-button row-settings" aria-label={`${t.common.edit} ${name}`} trigger={<Settings2 size={15} />}>
+    {(close) => <div style={{ display: "grid", gap: "1rem" }}>
+      <ActionForm operation="group-update" onSuccess={close} label={t.budget.saveGroup}>
+        <input type="hidden" name="id" value={id} />
+        <Field label={t.budget.groupName}><input name="name" defaultValue={name} required /></Field>
+        <label className="checkbox-label"><input type="checkbox" name="hidden" defaultChecked={hidden} /> {t.budget.hideGroup}</label>
+      </ActionForm>
+      <hr />
+      <ActionForm operation="group-delete" onSuccess={close} label={t.budget.deleteGroup}>
+        <input type="hidden" name="id" value={id} />
+        <p className="muted">{t.budget.deleteGroupConfirm}</p>
+      </ActionForm>
+    </div>}
   </FormModal>;
 }
 export function BudgetShortcuts({ cycleId }: { cycleId: number }) {

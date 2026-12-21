@@ -6,7 +6,7 @@ import { budgetDatabase, readSettings } from "@/db";
 import { changeSidebarAccount, removeSidebarGroup, reorderSidebarGroup, saveSidebarGroup } from "@/db/accountSidebar";
 import { repayAccountUtang, saveUtangAccount, unlinkUtangAccount } from "@/db/accountUtang";
 import { applyBudgetShortcut, setAllocation } from "@/db/budget";
-import { createCategory, createCategoryGroup, savePayeeRule } from "@/db/categories";
+import { createCategory, createCategoryGroup, deleteCategory, deleteCategoryGroup, savePayeeRule, updateCategory, updateCategoryGroup } from "@/db/categories";
 import { recordCashPlan, removeCashPlan, saveCashPlan } from "@/db/cashForecast";
 import { createLedgerAccount, deleteLedgerEntry, saveLedgerEntry, toggleLedgerStatus } from "@/db/ledger";
 import { reconcileAccount } from "@/db/reconciliation";
@@ -243,8 +243,20 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
       case "group":
         createCategoryGroup(database, { name: required("name", "groupName"), isIncome: field("isIncome") === "on" });
         break;
+      case "group-update":
+        updateCategoryGroup(database, { id: field("id"), name: required("name", "groupName"), hidden: field("hidden") === "on" });
+        break;
+      case "group-delete":
+        deleteCategoryGroup(database, field("id"));
+        break;
       case "category":
         createCategory(database, { name: required("name", "categoryName"), groupId: field("groupId") });
+        break;
+      case "category-update":
+        updateCategory(database, { id: field("id"), name: required("name", "categoryName"), groupId: field("groupId"), hidden: field("hidden") === "on" });
+        break;
+      case "category-delete":
+        deleteCategory(database, field("id"));
         break;
       case "setup-dismiss":
         setSetupDismissed(database, true);
