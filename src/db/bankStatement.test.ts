@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { openBudgetDatabase, type BudgetDatabase } from ".";
 import { commitStatement, previewStatement } from "./bankStatement";
-import { accounts, statementMatches, transactions } from "./schema";
+import { accounts, cycleSettings, statementMatches, transactions } from "./schema";
 
 const header = "Date,Amount,Payee,Memo";
 const payment = "2026-11-24,-550,Market,Groceries";
@@ -14,6 +14,24 @@ function withBankAccount(run: (database: BudgetDatabase) => void) {
     run(database);
   } finally { database.sqlite.close(); }
 }
+
+describe("statement amounts", () => {
+  const amounts = (database: BudgetDatabase, ...values: string[]) =>
+    previewStatement(database, "bank", ["Date,Amount", ...values.map((value) => `2026-11-24,"${value}"`)].join("\n")).rows.map(({ amount }) => amount);
+
+  it("reads dot-grouped rupiah as thousands", () => withBankAccount((database) => {
+    database.db.update(cycleSettings).set({ currencySymbol: "Rp", currencyDecimals: 0 }).run();
+    expect(amounts(database, "3.000", "-25.500", "(1.000.000)", "1.000.000,00", "3,000", "3000.00", "3000"))
+      .toEqual([3000, -25_500, -1_000_000, 1_000_000, 3000, 3000, 3000]);
+    database.db.update(cycleSettings).set({ currencyDecimals: 2 }).run();
+    expect(amounts(database, "3.000", "3.000,50", "12,50", "12.50")).toEqual([300_000, 300_050, 1250, 1250]);
+  }));
+
+  it("refuses an ambiguous 3.000 in other currencies", () => withBankAccount((database) => {
+    expect(() => amounts(database, "3.000")).toThrow(/decimal places/);
+    expect(amounts(database, "3,000", "3000.00", "1234.000", "0.000")).toEqual([3000, 3000, 1234, 0]);
+  }));
+});
 
 describe("statement retry and overlap review", () => {
   it("counts identical rows separately and resumes a partial import of the same file", () => withBankAccount((database) => {

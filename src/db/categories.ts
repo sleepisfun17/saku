@@ -71,7 +71,7 @@ export function deleteCategory(database: BudgetDatabase, id: string) {
   if (!category) throw userError("errors.category.notFound");
   const inUse = Boolean(
     db.select({ id: transactions.id }).from(transactions).where(eq(transactions.categoryId, id)).get() ||
-    db.select({ categoryId: budgetAllocations.categoryId }).from(budgetAllocations).where(eq(budgetAllocations.categoryId, id)).get() ||
+    db.select({ categoryId: budgetAllocations.categoryId }).from(budgetAllocations).where(and(eq(budgetAllocations.categoryId, id), ne(budgetAllocations.amount, 0))).get() ||
     db.select({ categoryId: actualAllocations.categoryId }).from(actualAllocations).where(eq(actualAllocations.categoryId, id)).get() ||
     db.select({ categoryId: actualAllocationReferences.categoryId }).from(actualAllocationReferences).where(eq(actualAllocationReferences.categoryId, id)).get() ||
     db.select({ categoryId: categoryRules.categoryId }).from(categoryRules).where(and(eq(categoryRules.sweepTargetId, id), ne(categoryRules.categoryId, id))).get() ||
@@ -83,6 +83,8 @@ export function deleteCategory(database: BudgetDatabase, id: string) {
   );
   if (inUse) throw userError("errors.category.inUse");
   sqlite.transaction(() => {
+    // Only zero assignments can remain here.
+    db.delete(budgetAllocations).where(eq(budgetAllocations.categoryId, id)).run();
     db.delete(categoryRules).where(eq(categoryRules.categoryId, id)).run();
     db.delete(categories).where(eq(categories.id, id)).run();
   })();

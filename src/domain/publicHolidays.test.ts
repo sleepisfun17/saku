@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadPublicHolidays, missingPublicHolidayYear, parseJapanHolidayCsv } from "./publicHolidays";
+import { loadPublicHolidays, missingPublicHolidayYear, parseJapanHolidayCsv, shouldLoadHolidays } from "./publicHolidays";
 
 describe("public holiday calendars", () => {
   const csv = (rows: string) => new TextEncoder().encode(`国民の祝日・休日月日,国民の祝日・休日名称\r\n${rows}`);
@@ -44,6 +44,16 @@ describe("public holiday calendars", () => {
     expect(dates).not.toContain("2027-12-24");
     await expect(loadPublicHolidays("manual", { request })).resolves.toEqual({ dates: [] });
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("reloads Indonesia on every save, and Japan only when asked or empty", () => {
+    const saved = (holidayCountry: "ID" | "JP" | "manual", publicHolidays = ["2026-01-01"]) => ({ holidayCountry, publicHolidays });
+    expect(shouldLoadHolidays("ID", saved("ID"), false)).toBe(true);
+    expect(shouldLoadHolidays("JP", saved("JP"), false)).toBe(false);
+    expect(shouldLoadHolidays("JP", saved("JP"), true)).toBe(true);
+    expect(shouldLoadHolidays("JP", saved("JP", []), false)).toBe(true);
+    expect(shouldLoadHolidays("JP", saved("ID"), false)).toBe(true);
+    expect(shouldLoadHolidays("manual", saved("manual", []), false)).toBe(false);
   });
 
   it("only flags a forecast boundary year with no loaded holidays when public holiday shifts apply", () => {

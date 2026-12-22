@@ -93,7 +93,7 @@ describe("pay-cycle workflows", () => {
     const next = previewStatement(database, "bank", source);
     expect(next.rows.map(({ suggested }) => suggested)).toEqual(["imported", "skip", "imported"]);
     expect(commitStatement(database, "bank", source, next.token, { [next.rows[1].key]: "other" })).toEqual({ added: 0, matched: 1, skipped: 2 });
-    expect(readBankStatement("<OFX><BANKTRANLIST><STMTTRN><DTPOSTED>20261127<TRNAMT>-.50<NAME>A &amp; B<FITID>42</STMTTRN></BANKTRANLIST></OFX>", 2))
+    expect(readBankStatement("<OFX><BANKTRANLIST><STMTTRN><DTPOSTED>20261127<TRNAMT>-.50<NAME>A &amp; B<FITID>42</STMTTRN></BANKTRANLIST></OFX>", 2, "$"))
       .toEqual([{ date: "2026-11-27", amount: -50, payee: "A & B", memo: "", sourceId: "42" }]);
   }));
 

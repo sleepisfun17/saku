@@ -19,7 +19,7 @@ import { createUtang, logUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
 import { fundingGoalTypes, maxFundingRepeatMonths, rolloverModes } from "@/domain/envelopeEngine";
 import { parseMoneyExpression, parseMoneyInput } from "@/domain/money";
-import { loadPublicHolidays } from "@/domain/publicHolidays";
+import { loadPublicHolidays, shouldLoadHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
 import { format, localizeError, userError } from "@/i18n/errors";
 import { getMessages, type Messages } from "@/i18n";
@@ -175,8 +175,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         const existing = readSettings(database);
         const holidayCountry = form.has("holidayCountry") ? choice("holidayCountry", holidayCountries) : existing.holidayCountry;
         let publicHolidays = existing.publicHolidays;
-        if (holidayCountry !== existing.holidayCountry ||
-          (holidayCountry === "JP" && (field("refreshHolidays") === "on" || !publicHolidays.length))) {
+        if (shouldLoadHolidays(holidayCountry, existing, field("refreshHolidays") === "on")) {
           const calendar = await loadPublicHolidays(holidayCountry, {
             cachedJapanDates: existing.holidayCountry === "JP" ? publicHolidays : [],
           });

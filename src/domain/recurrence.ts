@@ -12,7 +12,6 @@ export function recurrenceDates(
   calendar?: { holidays?: readonly string[]; publicHolidays?: readonly string[] },
 ) {
   const last = rule.endDate && rule.endDate < through ? rule.endDate : through;
-  if (last < rule.startDate) return [];
   if (rule.interval === "payday") return paydays.filter((date) => date >= rule.startDate && date <= last);
   const dates: string[] = [];
   if (rule.interval === "weekly") {
@@ -28,7 +27,10 @@ export function recurrenceDates(
           : "exact";
     // Yearly repeats keep the start date's month and day (Feb 29 falls back to Feb 28 in other years).
     const step = rule.interval === "yearly" ? 12 : 1;
-    for (let month = rule.startDate.slice(0, 7); month <= last.slice(0, 7); month = shiftMonth(month, step)) {
+    // A business day rule can pull next month's date back into this one, so look one month past the horizon.
+    const horizon = shiftMonth(through.slice(0, 7), 1);
+    const lastMonth = rule.endDate && rule.endDate.slice(0, 7) < horizon ? rule.endDate.slice(0, 7) : horizon;
+    for (let month = rule.startDate.slice(0, 7); month <= lastMonth; month = shiftMonth(month, step)) {
       const date = paydayForMonth(month, {
         paydayDay,
         weekendRule,

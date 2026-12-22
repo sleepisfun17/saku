@@ -1,5 +1,5 @@
 import { assertDate } from "./cycleEngine";
-import { parseMoney, sumMoney } from "./money";
+import { parseMoney, sumMoney, usesDotGrouping } from "./money";
 import { UserError, userError } from "../i18n/errors";
 
 export const statementSizeLimit = 2 * 1024 * 1024;
@@ -40,7 +40,18 @@ function statementAmount(raw: string, decimals: number) {
     ? `${whole}${decimals ? `.${fraction.slice(0, decimals)}` : ""}` : value, decimals);
 }
 
-function readCsv(source: string, decimals: number): StatementEntry[] {
+// Rupiah banks write 3.000 or 3.000,50. Elsewhere 3.000 could be three or three thousand, so refuse to guess.
+function csvAmount(raw: string, decimals: number, symbol: string) {
+  const value = raw.trim().replace(/^\((.+)\)$/, "-$1");
+  if (usesDotGrouping(symbol)) {
+    return statementAmount(/^[+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{1,2})$/.test(value)
+      ? value.replaceAll(".", "").replace(",", ".") : value, decimals);
+  }
+  if (/^[+-]?[1-9]\d{0,2}\.\d{3}$/.test(value)) throw userError("errors.money.decimals", { decimals });
+  return statementAmount(value, decimals);
+}
+
+function readCsv(source: string, decimals: number, symbol: string): StatementEntry[] {
   const [head, ...rows] = csvRows(source);
   if (!head) return [];
   const headers = head.map((name) => name.toLowerCase().trim().replace(/[^a-z0-9]/g, ""));
@@ -57,10 +68,10 @@ function readCsv(source: string, decimals: number): StatementEntry[] {
   }
   return rows.map((row, rowIndex) => {
     const get = (field: number) => row[field]?.trim() ?? "";
-    const read = (field: number) => get(field) ? statementAmount(get(field), decimals) : 0;
+    const read = (field: number) => get(field) ? csvAmount(get(field), decimals, symbol) : 0;
     try {
       if (amount < 0 && !get(debit) && !get(credit)) throw userError("errors.statement.csvAmount");
-      return { date: assertDate(get(date)), amount: amount >= 0 ? statementAmount(get(amount), decimals)
+      return { date: assertDate(get(date)), amount: amount >= 0 ? csvAmount(get(amount), decimals, symbol)
         : sumMoney([Math.abs(read(credit)), -Math.abs(read(debit))]), payee: get(payee), memo: get(memo), sourceId: get(id) || undefined };
     } catch (error) {
       throw userError("errors.statement.csvRecord", { row: rowIndex + 2,
@@ -83,8 +94,8 @@ function readOfx(source: string, decimals: number): StatementEntry[] {
   });
 }
 
-export function readBankStatement(source: string, decimals: number): StatementEntry[] {
-  const rows = /<OFX\b/i.test(source) ? readOfx(source, decimals) : readCsv(source.replace(/^\uFEFF/, ""), decimals);
+export function readBankStatement(source: string, decimals: number, symbol: string): StatementEntry[] {
+  const rows = /<OFX\b/i.test(source) ? readOfx(source, decimals) : readCsv(source.replace(/^\uFEFF/, ""), decimals, symbol);
   if (!rows.length || rows.length > 2500) throw userError("errors.statement.count");
   return rows;
 }

@@ -13,7 +13,7 @@ export function sumMoney(values: Iterable<number>): number {
 }
 
 // Rupiah is written 3.400.000,50. The currency symbol decides; every other currency keeps 3,400,000.50.
-function usesDotGrouping(symbol: string) {
+export function usesDotGrouping(symbol: string) {
   return /^(rp\.?|idr)$/i.test(symbol.trim());
 }
 
@@ -24,11 +24,17 @@ function fromDotGrouping(text: string): string {
   return text.replaceAll(".", "").replace(",", ".");
 }
 
+// Commas may only separate thousands, so "12,50" is never read as 1250.
+function fromCommaGrouping(text: string): string {
+  if (!text.includes(",")) return text;
+  if (!/^\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(text)) throw userError("errors.money.commaGrouping");
+  return text.replaceAll(",", "");
+}
+
 /** Reads an amount typed into a form. Statement files use parseMoney instead. */
 export function parseMoneyInput(text: string, symbol: string, decimals: number): number {
-  if (!usesDotGrouping(symbol)) return parseMoney(text, decimals);
   const [, sign = "", body = ""] = /^([+-]?)(.*)$/.exec(text.trim()) ?? [];
-  return parseMoney(sign + fromDotGrouping(body), decimals);
+  return parseMoney(sign + (usesDotGrouping(symbol) ? fromDotGrouping(body) : fromCommaGrouping(body)), decimals);
 }
 
 export function parseMoney(text: string, decimals: number): number {
@@ -59,7 +65,7 @@ type Token =
 
 function tokenizeMoneyExpression(text: string, decimals: number, symbol: string): Token[] {
   const dotGrouping = usesDotGrouping(symbol);
-  const cleaned = text.replace(dotGrouping ? /\s+/g : /[\s,]+/g, "");
+  const cleaned = text.replace(/\s+/g, "");
   if (!cleaned) throw userError("errors.money.decimals", { decimals });
   const tokens: Token[] = [];
   let index = 0;
@@ -85,7 +91,7 @@ function tokenizeMoneyExpression(text: string, decimals: number, symbol: string)
       let end = index + 1;
       while (end < cleaned.length && /[\d.,]/.test(cleaned[end]!)) end += 1;
       const typed = cleaned.slice(index, end);
-      const raw = dotGrouping ? fromDotGrouping(typed) : typed;
+      const raw = dotGrouping ? fromDotGrouping(typed) : fromCommaGrouping(typed);
       if (raw.indexOf(".") !== raw.lastIndexOf(".")) throw userError("errors.money.invalidExpression");
       const [whole = "", frac = ""] = raw.split(".");
       if (!whole && !frac) throw userError("errors.money.invalidExpression");

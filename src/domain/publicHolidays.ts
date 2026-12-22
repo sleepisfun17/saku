@@ -19,6 +19,12 @@ export function missingPublicHolidayYear(settings: Pick<CycleSettings, "holidayR
   return settings.publicHolidays?.some((holiday) => holiday.startsWith(`${year}-`)) ? null : year;
 }
 
+/** Indonesia's dates ship with Saku, so every save picks up newly added years. Japan's need a download. */
+export function shouldLoadHolidays(country: HolidayCountry, saved: { holidayCountry: HolidayCountry; publicHolidays: readonly string[] },
+  refresh: boolean) {
+  return country !== saved.holidayCountry || country === "ID" || (country === "JP" && (refresh || !saved.publicHolidays.length));
+}
+
 export function parseJapanHolidayCsv(bytes: Uint8Array): string[] {
   const utf8 = new TextDecoder().decode(bytes);
   const text = utf8.split("\n", 1)[0].includes("国民の祝日") ? utf8 : new TextDecoder("shift_jis").decode(bytes);

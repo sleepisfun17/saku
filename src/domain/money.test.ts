@@ -69,9 +69,15 @@ describe("rupiah number format", () => {
     }
   });
 
-  it("leaves the other format as it was", () => {
+  it("accepts commas only as thousands separators in other currencies", () => {
     expect(parseMoneyInput("1234.56", "$", 2)).toBe(123_456);
-    expect(() => parseMoneyInput("1,234", "$", 2)).toThrow();
+    expect(parseMoneyInput("1,234", "$", 2)).toBe(123_400);
+    expect(parseMoneyInput("-1,234.5", "$", 2)).toBe(-123_450);
+    expect(parseMoneyExpression("1,250 + 0.50", 2, "$")).toBe(125_050);
+    for (const text of ["12,50", "1,2", "12,5000", "1234,567", "1,", ",50"]) {
+      expect(() => parseMoneyInput(text, "$", 2), text).toThrow(/dot for decimals/);
+      expect(() => parseMoneyExpression(text, 2, "$"), text).toThrow(/dot for decimals/);
+    }
     expect(parseMoneyExpression("3,400,000", 0, "¥")).toBe(3_400_000);
     expect(() => parseMoneyExpression("3.400.000", 0, "¥")).toThrow();
   });

@@ -15,6 +15,15 @@ describe("recurring schedules", () => {
       .toEqual(["2025-02-28", "2026-03-02"]);
   });
 
+  it("includes a date the business day rule pulls back into the last month", () => {
+    // 2026-08-01 is a Saturday, so that occurrence is due on Friday 2026-07-31.
+    const rule = { startDate: "2026-06-01", endDate: null, interval: "monthly", businessDayRule: "previous_business_day" } as const;
+    expect(recurrenceDates(rule, "2026-07-31")).toEqual(["2026-06-01", "2026-07-01", "2026-07-31"]);
+    expect(recurrenceDates(rule, "2026-07-30")).toEqual(["2026-06-01", "2026-07-01"]);
+    expect(recurrenceDates({ ...rule, endDate: "2026-07-31" }, "2026-12-31")).toEqual(["2026-06-01", "2026-07-01"]);
+    expect(recurrenceDates({ ...rule, startDate: "2025-08-01", interval: "yearly" }, "2026-07-31")).toEqual(["2025-08-01", "2026-07-31"]);
+  });
+
   it("still repeats monthly", () => {
     expect(recurrenceDates({ startDate: "2026-01-31", endDate: null, interval: "monthly" }, "2026-03-31"))
       .toEqual(["2026-01-31", "2026-02-28", "2026-03-31"]);

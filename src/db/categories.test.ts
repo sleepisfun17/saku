@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { openBudgetDatabase } from ".";
+import { ensureCycleMonths, openBudgetDatabase } from ".";
+import { setAllocation } from "./budget";
 import { createCategory, createCategoryGroup, deleteCategory, deleteCategoryGroup, savePayeeRule, updateCategory, updateCategoryGroup } from "./categories";
-import { categories, categoryGroups, payeeRules, payees } from "./schema";
+import { budgetAllocations, categories, categoryGroups, payeeRules, payees } from "./schema";
 
 function fixture() {
   const database = openBudgetDatabase(":memory:");
@@ -75,6 +76,19 @@ describe("category workflows", () => {
       savePayeeRule(database, "market", null);
       deleteCategory(database, "food");
       expect(database.db.select().from(categories).where(eq(categories.id, "food")).get()).toBeUndefined();
+    } finally { database.sqlite.close(); }
+  });
+
+  it("deletes a category whose assignments are all back to zero", () => {
+    const database = fixture();
+    try {
+      const cycle = ensureCycleMonths(database, "2026-12", "2026-12").get("2026-12")!;
+      setAllocation(database, cycle.id, "food", 500);
+      expect(() => deleteCategory(database, "food")).toThrow(/in use/);
+      setAllocation(database, cycle.id, "food", 0);
+      deleteCategory(database, "food");
+      expect(database.db.select().from(categories).all()).toEqual([]);
+      expect(database.db.select().from(budgetAllocations).all()).toEqual([]);
     } finally { database.sqlite.close(); }
   });
 
