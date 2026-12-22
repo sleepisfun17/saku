@@ -591,7 +591,6 @@ const en = {
     backupCycles: "Pay cycles",
     typeRestore: "Type RESTORE to confirm",
     replaceBudget: "Replace budget from backup",
-    invalidOrigin: "Invalid request origin.",
     typeReset: "Type RESET BUDGET to confirm.",
     resetFailed: "Failed to reset budget.",
     accountCash: "Cash",
@@ -819,8 +818,6 @@ const en = {
       unexpectedFields: "The upload contains unexpected or repeated fields.",
       tooLarge: "The upload is too large.",
       wrongOrigin: "Open the form on this Saku instance.",
-      wrongOriginImport: "Open the import form on this Saku instance.",
-      wrongOriginImportPage: "Open the import page on this Saku instance.",
       jsonRequired: "Send a JSON removal request.",
       jsonInvalid: "Send a valid JSON removal request.",
     },
@@ -873,6 +870,7 @@ const en = {
     generic: {
       constraint: "Check the selected values and required fields.",
       notSaved: "The change could not be saved. Please try again.",
+      unknownHost: "This address isn't on Saku's list of allowed hosts. Add its host name to SAKU_ALLOWED_HOSTS and restart Saku.",
     },
   },
 } as const;
@@ -1464,7 +1462,6 @@ const id: Messages = {
     backupCycles: "Siklus gaji",
     typeRestore: "Ketik RESTORE untuk mengonfirmasi",
     replaceBudget: "Ganti anggaran dari cadangan",
-    invalidOrigin: "Asal permintaan tidak valid.",
     typeReset: "Ketik RESET BUDGET untuk mengonfirmasi.",
     resetFailed: "Gagal mereset anggaran.",
     accountCash: "Tunai",
@@ -1692,8 +1689,6 @@ const id: Messages = {
       unexpectedFields: "Unggahan berisi kolom yang tidak terduga atau berulang.",
       tooLarge: "Unggahan terlalu besar.",
       wrongOrigin: "Buka formulir di instans Saku ini.",
-      wrongOriginImport: "Buka formulir impor di instans Saku ini.",
-      wrongOriginImportPage: "Buka halaman impor di instans Saku ini.",
       jsonRequired: "Kirim permintaan penghapusan dalam format JSON.",
       jsonInvalid: "Kirim permintaan penghapusan JSON yang valid.",
     },
@@ -1746,6 +1741,7 @@ const id: Messages = {
     generic: {
       constraint: "Periksa nilai yang dipilih dan kolom yang wajib diisi.",
       notSaved: "Perubahan tidak dapat disimpan. Silakan coba lagi.",
+      unknownHost: "Alamat ini tidak ada dalam daftar host yang diizinkan Saku. Tambahkan nama hostnya ke SAKU_ALLOWED_HOSTS lalu mulai ulang Saku.",
     },
   },
 };

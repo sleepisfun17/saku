@@ -117,6 +117,16 @@ For another HTTPS proxy, restrict access to your account and preserve the origin
 
 On a Windows home server where you also want direct LAN access alongside Tailscale without changing Saku's loopback bind, run `scripts/configure-windows-lan.ps1` as Administrator (see [Windows Home Server Deploy](windows-home-server-deploy.md#optional-lan-access-alongside-tailscale)). Keep the firewall rule scoped to your Private LAN subnet because Saku has no built-in sign-in.
 
+### Allowed host names
+
+Saku only answers requests for addresses it recognizes, so a website can't reach your budget by pointing its own domain at your server. IP addresses, `localhost`, single-word computer names, `*.local`, and Tailscale `*.ts.net` names work without setup. For any other domain, list the names in `.env.saku` (or the Compose `.env`), separated by commas, and restart Saku.
+
+```dotenv
+SAKU_ALLOWED_HOSTS=budget.example.com
+```
+
+This is not a sign-in. Anyone who can reach Saku at an allowed address still has full access.
+
 ## Move a budget to this server
 
 Download a backup from the current Saku instance, restore it on the new instance, then verify the active cycle and account balances before switching devices to the new URL. [Backup and restore steps](migration-and-backups.md#back-up-or-move-saku)

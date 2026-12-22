@@ -9,11 +9,6 @@ export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   const text = getMessages(await getServerLocale()).ui;
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (origin && (!host || !["http", "https"].some((protocol) => origin === `${protocol}://${host}`))) {
-    return NextResponse.json({ error: text.invalidOrigin }, { status: 403 });
-  }
 
   try {
     const body = (await request.json()) as { mode?: string; confirmation?: string };

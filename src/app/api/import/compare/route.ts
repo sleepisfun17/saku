@@ -11,11 +11,6 @@ import { getServerLocale } from "@/i18n/server";
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (origin && (!host || !["http", "https"].some((protocol) => origin === `${protocol}://${host}`))) {
-    return NextResponse.json({ error: getMessages(await getServerLocale()).errors.upload.wrongOriginImport }, { status: 403 });
-  }
   try {
     const formData = await uploadForm(request, maxActualZipBytes + 65536, [
       "file",

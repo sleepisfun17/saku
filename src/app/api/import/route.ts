@@ -13,11 +13,6 @@ import { getServerLocale } from "@/i18n/server";
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (origin && (!host || !["http", "https"].some((protocol) => origin === `${protocol}://${host}`))) {
-    return NextResponse.json({ error: getMessages(await getServerLocale()).errors.upload.wrongOriginImport }, { status: 403 });
-  }
   try {
     const form = await uploadForm(request, maxActualZipBytes + 65536, ["backup","operation","digest","decimals"]);
     const file = form.get("backup");

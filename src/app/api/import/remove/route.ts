@@ -9,11 +9,6 @@ import { getServerLocale } from "@/i18n/server";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (origin && origin !== `https://${host}` && origin !== `http://${host}`) {
-    return Response.json({ error: getMessages(await getServerLocale()).errors.upload.wrongOriginImportPage }, { status: 403 });
-  }
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
     return Response.json({ error: getMessages(await getServerLocale()).errors.upload.jsonRequired }, { status: 415 });
   }

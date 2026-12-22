@@ -2,11 +2,21 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm, rmdir } from "node:fs/promises";
+import { get } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+
+function statusForHost(url, host) {
+  return new Promise((resolve, reject) => {
+    get(url, { headers: { host }, timeout: 2000 }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on("error", reject);
+  });
+}
 
 async function checkServer(url) {
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -20,12 +30,19 @@ async function checkServer(url) {
       const backup = await fetch(backupUrl, { signal: AbortSignal.timeout(2000) });
       assert.equal(backup.status, 200);
       const body = new FormData();
-      body.set("backup", await backup.blob(), "smoke-backup.json");
+      // Padding past 10 MB catches Next cutting off large uploads.
+      body.set("backup", new Blob([await backup.blob(), " ".repeat(11 * 1024 * 1024)]), "smoke-backup.json");
       body.set("operation", "preview");
-      const preview = await fetch(backupUrl, { method: "POST", body, signal: AbortSignal.timeout(2000) });
+      const preview = await fetch(backupUrl, { method: "POST", body, signal: AbortSignal.timeout(10000) });
       assert.equal(preview.status, 200);
       assert.equal((await preview.json()).counts.cycle_settings, 1);
-      console.log("Saku served the workspace and manifest, and previewed a database backup.");
+      const crossSite = await fetch(backupUrl, { method: "POST", headers: { origin: "http://evil.example" }, signal: AbortSignal.timeout(2000) });
+      assert.equal(crossSite.status, 403);
+      for (const path of ["/", "/api/backup", "/manifest.json"]) {
+        assert.equal(await statusForHost(new URL(path, url), "evil.example"), 403);
+      }
+      assert.equal(await statusForHost(backupUrl, "saku.tail1234.ts.net"), 200);
+      console.log("Saku served the workspace and manifest, previewed a large backup, and refused unknown hosts and origins.");
       return;
     }
     await page?.body?.cancel();
