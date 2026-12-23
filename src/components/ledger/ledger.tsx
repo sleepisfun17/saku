@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, startTransition, useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, ListFilter, Lock, Plus, Search, X } from "lucide-react";
 import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
+import { Modal } from "../forms";
 import { useApplyChange } from "../use-apply-change";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import { runningLedgerBalance } from "@/domain/ledgerBalance";
@@ -61,7 +62,7 @@ export function Ledger({
       if (event.key.toLowerCase() !== "n" || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
-      if (!hasOpenAccount) return;
+      if (!hasOpenAccount || document.querySelector("dialog[open]")) return;
       event.preventDefault();
       setEditing("new");
     };
@@ -386,13 +387,7 @@ export function Ledger({
       )}
 
       {isMobile && editing && (
-        <div className="entry-editor mobile-only-editor">
-          <div className="entry-heading">
-            <h3>{editing === "new" ? t.ledger.newTransactionTitle : t.ledger.editTransactionTitle}</h3>
-            <button type="button" className="icon-button" aria-label={t.common.closeEditor} onClick={() => setEditing(null)}>
-              <X size={19} />
-            </button>
-          </div>
+        <Modal title={editing === "new" ? t.ledger.newTransactionTitle : t.ledger.editTransactionTitle} onClose={() => setEditing(null)}>
           <QuickTransactionForm
             key={editing}
             accounts={data.accounts}
@@ -405,6 +400,7 @@ export function Ledger({
             symbol={symbol}
             decimals={decimals}
             initialAccountId={accountId || undefined}
+            focusAmount={editing === "new"}
             entry={editingEntry}
             childrenEntries={editingEntry ? data.entries.filter((e) => e.parentTransactionId === editingEntry.id) : []}
             linkedEntry={
@@ -415,7 +411,7 @@ export function Ledger({
             onSuccess={() => setEditing(null)}
             onCancel={() => setEditing(null)}
           />
-        </div>
+        </Modal>
       )}
 
       <div className="ledger-toolbar">

@@ -103,7 +103,7 @@ export function Sidebar({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "n" || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (path === "/ledger" || !hasOpenAccount) return;
+      if (path === "/ledger" || !hasOpenAccount || document.querySelector("dialog[open]")) return;
       const target = event.target as HTMLElement | null;
       if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
       event.preventDefault();

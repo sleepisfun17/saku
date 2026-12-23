@@ -54,6 +54,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } } = budget;
   const summary = calendar ?? budget;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
+  // On a phone, long amounts such as Rp12.500.000 go on their own line below the category name.
+  const wideAmounts = rows.some(({ budgeted, activity, available }) => [budgeted, activity, available].some((amount) => money(amount).length > 9));
   const viewLink = (nextMonthly = false, nextHidden = showHidden) => {
     const parameters = new URLSearchParams();
     if (selectedMonth) parameters.set("cycle", selectedMonth);
@@ -86,7 +88,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       </nav>
     </div>
     {!multiView && <section className="metrics" aria-label={t.nav.budget}>
-      <article className="metric hero-metric"><div className="metric-icon"><Wallet size={20} /></div><p>{t.budget.availableToBudget}<HelpTip topic="availableToBudget" /></p><strong><RollingMoney amount={summary.available} symbol={symbol} decimals={decimals} /></strong><small>{t.budget.availableHint}</small></article>
+      <article className={`metric hero-metric ${summary.available < 0 ? "is-over" : ""}`}><div className="metric-icon"><Wallet size={20} /></div><p>{t.budget.availableToBudget}<HelpTip topic="availableToBudget" /></p><strong><RollingMoney amount={summary.available} symbol={symbol} decimals={decimals} /></strong><small>{summary.available < 0 ? t.budget.overAssignedHint : t.budget.availableHint}</small></article>
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong><RollingMoney amount={summary.budgeted} symbol={symbol} decimals={decimals} /></strong><small>{summary.rows.filter(({ budgeted }) => budgeted !== 0).length} {t.budget.categoryCol.toLowerCase()}</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{t.budget.spentThisCycle}</p><strong><RollingMoney amount={summary.spent} symbol={symbol} decimals={decimals} /></strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
     </section>}
@@ -108,7 +110,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     </header>
       {rows.length === 0 ? <EmptyState title={t.budget.emptyTitle}>{t.budget.emptyHint}</EmptyState> :
         multiView ? <MultiCycleBudget budget={budget} budgetHref={budgetHref} calendar={monthly} locale={locale} /> :
-        <div className="table-scroll"><table className="envelope-table">
+        <div className="table-scroll"><table className={`envelope-table ${wideAmounts ? "wide-amounts" : ""}`}>
           <thead><tr><th scope="col">{t.budget.categoryCol}</th><th scope="col">{t.budget.rolloverCol}<HelpTip topic="rollover" /></th><th scope="col">{t.budget.budgetedCol}</th><th scope="col">{t.budget.activityCol}<HelpTip topic="activity" /></th><th scope="col">{t.budget.balanceCol}</th></tr></thead>
           {expenseGroups.map((group) => {
             const entries = rows.filter((row) => row.category.groupId === group.id && (showHidden || !row.category.hidden || row.available !== 0 || row.budgeted !== 0 || row.activity !== 0));

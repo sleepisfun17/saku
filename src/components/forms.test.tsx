@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { DateField } from "./date-field";
 import { ActionForm, Field, Modal } from "./forms";
 import { InlineEntryRow } from "./ledger/inline-entry-row";
+import { Ledger } from "./ledger/ledger";
 import { QuickTransactionForm } from "./quick-transaction-form";
 import { PayeeRuleForm } from "./settings-controls";
 
@@ -158,5 +159,41 @@ describe("payee rules", () => {
     expect(sent()).toMatchObject([{ operation: "payee-rule", payeeId: "market", categoryId: "food" }]);
     choose("Assign category", "Remove rule");
     expect(screen.getByRole("button", { name: /Remove rule|Saved/ })).toBeTruthy();
+  });
+});
+
+describe("transactions page", () => {
+  const entry = {
+    id: "lunch", accountId: "bank", amount: -500, date: "2026-12-24", payeeId: null, categoryId: null, notes: "Lunch", status: "uncleared",
+    parentTransactionId: null, isSplitParent: false, transferTransactionId: null,
+  };
+  const open = (narrow: boolean) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: narrow, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<Ledger data={{ ...lists, entries: [entry] } as unknown as ReturnType<typeof ledgerWorkspace>} accountGroups={accountGroups}
+      today="2026-12-24" symbol="¥" decimals={0} reconciledDates={{}} />);
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("edits in a dialog on narrow screens", () => {
+    open(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
+    expect(within(screen.getByRole("dialog", { name: "Edit transaction" })).getByLabelText<HTMLInputElement>("Amount").value).toBe("500");
+  });
+
+  it("edits in the table on wide screens", () => {
+    open(false);
+    fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Payment" }).value).toBe("500");
+  });
+
+  it("ignores the N shortcut while a dialog is open", () => {
+    open(true);
+    const other = render(<Modal title="Other" onClose={() => {}}>Text</Modal>);
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    other.unmount();
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(screen.getByRole("dialog", { name: "New transaction" })).toBeTruthy();
   });
 });

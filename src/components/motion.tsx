@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, LazyMotion, MotionConfig, domMax, m, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { formatMoney } from "@/domain/money";
 
 export const SPRING_CONTROL = {
@@ -36,13 +36,15 @@ export function RollingMoney({
 }) {
   const reduced = useReducedMotion();
   const formatted = formatMoney(amount, symbol, decimals);
+  // Lets the metric cards shrink a long amount until it fits.
+  const style = { "--chars": formatted.length } as CSSProperties;
 
   if (reduced) {
-    return <span className={className ? `number ${className}` : "number"}>{formatted}</span>;
+    return <span className={className ? `number ${className}` : "number"} style={style}>{formatted}</span>;
   }
 
   return (
-    <span className={className ? `number rolling-money ${className}` : "number rolling-money"} aria-label={formatted}>
+    <span className={className ? `number rolling-money ${className}` : "number rolling-money"} style={style} aria-label={formatted}>
       <span className="sr-only">{formatted}</span>
       <span aria-hidden="true" className="rolling-money-track">
         {Array.from(formatted).map((char, index) => {
