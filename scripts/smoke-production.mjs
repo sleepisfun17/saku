@@ -23,6 +23,10 @@ async function checkServer(url) {
     const page = await fetch(url, { signal: AbortSignal.timeout(2000) }).catch(() => null);
     if (page?.ok) {
       assert.match(await page.text(), /<title>[^<]*Saku/);
+      assert.match(page.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+      assert.equal(page.headers.get("x-frame-options"), "DENY");
+      assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(page.headers.get("x-powered-by"), null);
       const manifest = await fetch(new URL("/manifest.json", url), { signal: AbortSignal.timeout(2000) });
       assert.equal(manifest.status, 200);
       assert.equal((await manifest.json()).display, "standalone");
