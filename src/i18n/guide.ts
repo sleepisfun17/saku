@@ -142,7 +142,7 @@ const en: Guide = {
     title: "Utang (loans)",
     paragraphs: [
       "Utang is the Indonesian word for debt. The Loans page tracks money you lent to someone and money you borrowed, kept separate from your budget categories.",
-      "Create a loan with the person, direction, amount, and optional due date. Log partial or full repayments as they happen, and Saku shows who owes what and your net position. If money moves through one of your accounts, link that account so the ledger and the loan stay in sync.",
+      "Create a loan with the person, direction, amount, and optional due date. Log partial or full repayments as they happen, and Saku shows who owes what and your net position. If money moves through one of your accounts, link that account so the ledger and the loan stay in sync. Use Edit on a loan, or the pencil beside a repayment, to correct or delete it; its ledger transaction changes with it.",
       "If you keep an account for a single debt, such as a loan account at a bank or a card you are paying off, use Settings, Accounts, Track as Utang. Saku then derives the debt and its repayment history from that account's transactions, so you do not enter things twice.",
     ],
     points: [],
@@ -287,7 +287,7 @@ const id: Guide = {
     title: "Utang",
     paragraphs: [
       "Halaman Utang mencatat uang yang kamu pinjamkan kepada orang lain dan uang yang kamu pinjam, terpisah dari kategori anggaran.",
-      "Buat catatan utang dengan nama orangnya, arah, jumlah, dan tanggal jatuh tempo (opsional). Catat pembayaran sebagian maupun lunas saat terjadi, dan Saku menampilkan siapa berutang berapa serta posisi bersih kamu. Jika uangnya lewat salah satu akun kamu, tautkan akun itu agar buku besar dan catatan utang tetap sinkron.",
+      "Buat catatan utang dengan nama orangnya, arah, jumlah, dan tanggal jatuh tempo (opsional). Catat pembayaran sebagian maupun lunas saat terjadi, dan Saku menampilkan siapa berutang berapa serta posisi bersih kamu. Jika uangnya lewat salah satu akun kamu, tautkan akun itu agar buku besar dan catatan utang tetap sinkron. Pakai Edit di catatan utang, atau ikon pensil di samping pembayaran, untuk memperbaiki atau menghapusnya; transaksinya ikut berubah.",
       "Jika kamu punya akun khusus untuk satu utang, seperti rekening pinjaman atau kartu yang sedang dilunasi, pakai Pengaturan, Akun, Lacak sebagai Utang. Saku lalu menurunkan utang dan riwayat pembayarannya dari transaksi akun itu, jadi tidak perlu mencatat dua kali.",
     ],
     points: [],

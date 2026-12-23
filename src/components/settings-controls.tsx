@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import type { cycleSettings } from "@/db/schema";
+import type { accounts, cycleSettings } from "@/db/schema";
 import type { HolidayCountry } from "@/domain/cycleEngine";
 import { dateFormats, formatDate } from "@/domain/dateFormat";
 import { useLocale } from "@/i18n/client";
@@ -128,6 +128,36 @@ export function AddAccount({ today }: { today: string }) {
       <Field label={t.settings.openingAmount}><input name="openingAmount" inputMode="decimal" /></Field>
       <Field label={t.settings.openingDate}><DateField name="openingDate" defaultValue={today} /></Field>
     </ActionForm>}
+  </FormModal>;
+}
+
+export function EditAccount({ account, scopeLocked }: {
+  account: Pick<typeof accounts.$inferSelect, "id" | "name" | "type" | "onBudget" | "closed">; scopeLocked: boolean;
+}) {
+  const { t } = useLocale();
+  return <FormModal className="button secondary" title={t.settings.editAccount} trigger={t.common.edit} aria-label={`${t.common.edit} ${account.name}`}>
+    {(close) => <div className="form-stack">
+      <ActionForm operation="account-update" label={t.settings.saveAccount} onSuccess={close}>
+        <input type="hidden" name="id" value={account.id} />
+        <Field label={t.settings.accountName}><input name="name" required defaultValue={account.name} /></Field>
+        <Field label={t.settings.accountType}><CustomSelect name="type" ariaLabel={t.settings.accountType} defaultValue={account.type}
+          options={Object.entries(accountTypeKeys).map(([value, key]) => ({ value, label: t.ui[key] }))} /></Field>
+        <Field label={t.settings.budgetScope} hint={scopeLocked ? t.settings.scopeLocked : undefined}><CustomSelect name={scopeLocked ? undefined : "scope"}
+          ariaLabel={t.settings.budgetScope} defaultValue={account.onBudget ? "on" : "off"} disabled={scopeLocked}
+          options={[{ value: "on", label: t.settings.onBudget }, { value: "off", label: t.settings.offBudget }]} /></Field>
+      </ActionForm>
+      <hr />
+      <ActionForm operation={account.closed ? "account-reopen" : "account-close"} onSuccess={close}
+        label={account.closed ? t.settings.reopenAccount : t.settings.closeAccount}>
+        <input type="hidden" name="id" value={account.id} />
+        <p className="muted">{account.closed ? t.settings.reopenAccountNote : t.settings.closeAccountNote}</p>
+      </ActionForm>
+      <hr />
+      <ActionForm operation="account-delete" label={t.settings.deleteAccount} onSuccess={close}>
+        <input type="hidden" name="id" value={account.id} />
+        <p className="muted">{t.settings.deleteAccountNote}</p>
+      </ActionForm>
+    </div>}
   </FormModal>;
 }
 

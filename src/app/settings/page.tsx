@@ -2,11 +2,12 @@ import Link from "next/link";
 import { FileUp } from "lucide-react";
 import { budgetDatabase, readSettings } from "@/db";
 import { sidebarAccountLayout } from "@/db/accountSidebar";
+import { accountsWithActivity } from "@/db/accounts";
 import { ledgerAccounts, ledgerPayeesAndCategories } from "@/db/ledger";
 import { contacts, payeeRules, utangAccountLinks } from "@/db/schema";
 import { currencyScaleLocked } from "@/db/settings";
 import { EmptyState, PageHeader } from "@/components/page";
-import { AddAccount, CycleSettingsFields, PayeeRuleForm } from "@/components/settings-controls";
+import { AddAccount, CycleSettingsFields, EditAccount, PayeeRuleForm } from "@/components/settings-controls";
 import { TrackAccount } from "@/components/utang-controls";
 import { AccountOrganizer } from "@/components/account-organizer";
 import { ResetBudget } from "@/components/reset-budget";
@@ -36,6 +37,7 @@ export default async function SettingsPage() {
   const loanLinks = new Map(db.select().from(utangAccountLinks).all().map((link) => [link.accountId, link]));
   const selectablePayees = payees.filter(({ transferAccountId }) => !transferAccountId);
   const rules = db.select().from(payeeRules).all();
+  const activeAccounts = accountsWithActivity(database);
   const scaleLocked = currencyScaleLocked(database);
   return <>
     <PageHeader title={t.settings.title} description={t.settings.description}
@@ -50,6 +52,8 @@ export default async function SettingsPage() {
           <Link className="text-link" href={`/ledger?account=${encodeURIComponent(account.id)}`}>{account.name}</Link>
           <div className="account-settings-meta">
             <span>{accountLabels[account.type]} · {account.onBudget ? t.settings.onBudget : t.settings.offBudget}{account.closed ? (locale === "id" ? " · Ditutup" : " · Closed") : ""}</span>
+            <EditAccount account={{ id: account.id, name: account.name, type: account.type, onBudget: account.onBudget, closed: account.closed }}
+              scopeLocked={activeAccounts.has(account.id)} />
             <TrackAccount account={account} contacts={people} linked={loanLinks.get(account.id)} symbol={settings.currencySymbol} decimals={settings.currencyDecimals} />
           </div>
         </li>)}</ul>}

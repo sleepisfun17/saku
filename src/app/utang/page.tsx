@@ -3,14 +3,14 @@ import { ArrowDownLeft, ArrowUpRight, Scale } from "lucide-react";
 import { budgetDatabase, readSettings } from "@/db";
 import { accountUtangLoans } from "@/db/accountUtang";
 import { accountPickerGroups } from "@/db/accountSidebar";
-import { contacts, transactions, utangPayments, utangRecords } from "@/db/schema";
+import { accounts, contacts, transactions, utangPayments, utangRecords } from "@/db/schema";
 import { localDate } from "@/domain/cycleEngine";
 import { formatMoney } from "@/domain/money";
 import { summarizeUtang } from "@/domain/utangEngine";
 import { dayLabel, EmptyState, PageHeader } from "@/components/page";
 import { RollingMoney } from "@/components/motion";
 import { AnimatedDetails, StaggeredPanel } from "@/components/animated-details";
-import { NewLoan, Repayment } from "@/components/utang-controls";
+import { EditLoan, EditRepayment, NewLoan, Repayment } from "@/components/utang-controls";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
 
@@ -34,6 +34,11 @@ export default async function UtangPage() {
   const people = db.select().from(contacts).orderBy(contacts.name).all();
   const payments = db.select().from(utangPayments).orderBy(utangPayments.date).all().reverse();
   const cashAccounts = new Map(db.select({ id: transactions.id, accountId: transactions.accountId }).from(transactions).all().map(({ id, accountId }) => [id, accountId]));
+  const accountNames = new Map(db.select({ id: accounts.id, name: accounts.name }).from(accounts).all().map(({ id, name }) => [id, name]));
+  const cashAccount = (transactionId: string | null) => {
+    const accountId = transactionId ? cashAccounts.get(transactionId) : undefined;
+    return { accountId, accountName: accountId && accountNames.get(accountId) };
+  };
   const manual = db.select().from(utangRecords).all().map((loan) => ({
     ...loan, account: null, cashAccountId: loan.transactionId ? cashAccounts.get(loan.transactionId) : undefined,
     history: payments.filter(({ recordId }) => recordId === loan.id),
@@ -76,9 +81,17 @@ export default async function UtangPage() {
                   : `${direction} ${money(loan.principalAmount)} · ${dayLabel(loan.createdDate, true, locale, dateFormat)}`}{loan.dueDate ? ` · ${t.loans.due} ${dayLabel(loan.dueDate, true, locale, dateFormat)}` : ""}</p>
                 {loan.notes && <p>{loan.notes}</p>}</div>
               <div className="loan-balance"><strong><RollingMoney amount={loan.remainingAmount} symbol={currencySymbol} decimals={decimals} /></strong><span>{t.ledger.remaining}</span></div>
-              {canRepay && <div className="loan-actions"><Repayment {...controls} /><Repayment {...controls} settle /></div>}
+              {(canRepay || !loan.account) && <div className="loan-actions">
+                {canRepay && <><Repayment {...controls} /><Repayment {...controls} settle /></>}
+                {!loan.account && <EditLoan loan={{ id: loan.id, title: loan.title, contactId: loan.contactId, direction: loan.direction,
+                  principalAmount: loan.principalAmount, createdDate: loan.createdDate, dueDate: loan.dueDate, notes: loan.notes,
+                  hasPayments: history.length > 0, ...cashAccount(loan.transactionId) }}
+                  {...{ today, accountGroups }} contacts={people} symbol={currencySymbol} decimals={decimals} />}
+              </div>}
               {history.length > 0 && <AnimatedDetails className="payments" summary={<>{history.length} {locale === "id" ? "pembayaran" : (history.length === 1 ? "repayment" : "repayments")}</>}>
-                <ul>{history.map((payment) => <li key={payment.id}><span><time dateTime={payment.date}>{dayLabel(payment.date, true, locale, dateFormat)}</time>{payment.notes ? ` · ${payment.notes}` : ""}</span><strong className="number">{money(payment.amount)}</strong></li>)}</ul>
+                <ul>{history.map((payment) => <li key={payment.id}><span><time dateTime={payment.date}>{dayLabel(payment.date, true, locale, dateFormat)}</time>{payment.notes ? ` · ${payment.notes}` : ""}</span><span className="payment-amount"><strong className="number">{money(payment.amount)}</strong>
+                  {"recordId" in payment && <EditRepayment payment={{ id: payment.id, date: payment.date, amount: payment.amount, notes: payment.notes, ...cashAccount(payment.transactionId) }}
+                    title={loan.title} {...{ accountGroups, decimals }} symbol={currencySymbol} />}</span></li>)}</ul>
               </AnimatedDetails>}
             </article>;
           })}

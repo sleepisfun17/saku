@@ -19,7 +19,7 @@ type EntryInput = {
 };
 type AccountingFields = Pick<typeof transactions.$inferSelect, "accountId" | "date" | "amount" | "status">;
 
-function assertLedgerChangeAllowed(database: BudgetDatabase, previous: (AccountingFields & { id: string }) | undefined, next: AccountingFields) {
+export function assertLedgerChangeAllowed(database: BudgetDatabase, previous: (AccountingFields & { id: string }) | undefined, next: AccountingFields) {
   const identityChanged = !previous || previous.accountId !== next.accountId || previous.date !== next.date || previous.amount !== next.amount;
   if (previous && identityChanged && database.db.select({ id: statementMatches.transactionId }).from(statementMatches)
     .where(eq(statementMatches.transactionId, previous.id)).get()) {
@@ -155,6 +155,22 @@ export function toggleLedgerStatus(database: BudgetDatabase, id: string): "uncle
   }).immediate();
 }
 
+/** Deletes ledger rows after checking that no statement depends on them. Planned entries they fulfilled become due again. */
+export function removeLedgerRows(database: BudgetDatabase, rows: readonly (typeof transactions.$inferSelect)[], childIds: readonly string[] = []) {
+  const { db } = database;
+  if (rows.some(({ status }) => status === "reconciled")) throw userError("errors.ledger.reconciledDelete");
+  const ids = [...rows.map(({ id }) => id), ...childIds];
+  if (db.select({ id: statementMatches.transactionId }).from(statementMatches).where(inArray(statementMatches.transactionId, ids)).get()) {
+    throw userError("errors.ledger.matchedDelete");
+  }
+  assertReconciliationsUnaffected(database, rows);
+  db.update(plannedCashEntries).set({ transactionId: null }).where(inArray(plannedCashEntries.transactionId, ids)).run();
+  db.delete(recurringCashResolutions).where(inArray(recurringCashResolutions.transactionId, ids)).run();
+  const rootIds = rows.map(({ id }) => id);
+  db.update(transactions).set({ transferTransactionId: null }).where(inArray(transactions.id, rootIds)).run();
+  db.delete(transactions).where(inArray(transactions.id, rootIds)).run();
+}
+
 export function deleteLedgerEntry(database: BudgetDatabase, id: string) {
   const { db, sqlite } = database;
   sqlite.transaction(() => {
@@ -173,25 +189,7 @@ export function deleteLedgerEntry(database: BudgetDatabase, id: string) {
     if (children.some(({ kind }) => kind === "transfer") || counterpart?.parentTransactionId) {
       throw userError("errors.ledger.importedSplitDelete");
     }
-    if (row.status === "reconciled" || counterpart?.status === "reconciled") {
-      throw userError("errors.ledger.reconciledDelete");
-    }
-
-    const idsToDelete = [row.id, ...children.map((child) => child.id), ...(counterpart ? [counterpart.id] : [])];
-    if (db.select({ id: statementMatches.transactionId }).from(statementMatches).where(inArray(statementMatches.transactionId, idsToDelete)).get()) {
-      throw userError("errors.ledger.matchedDelete");
-    }
-    assertReconciliationsUnaffected(database, counterpart ? [row, counterpart] : [row]);
-
-    db.update(plannedCashEntries).set({ transactionId: null }).where(inArray(plannedCashEntries.transactionId, idsToDelete)).run();
-    db.delete(recurringCashResolutions).where(inArray(recurringCashResolutions.transactionId, idsToDelete)).run();
-
-    if (counterpart) {
-      db.update(transactions).set({ transferTransactionId: null }).where(inArray(transactions.id, [row.id, counterpart.id])).run();
-      db.delete(transactions).where(inArray(transactions.id, [row.id, counterpart.id])).run();
-    } else {
-      db.delete(transactions).where(eq(transactions.id, row.id)).run();
-    }
+    removeLedgerRows(database, counterpart ? [row, counterpart] : [row], children.map((child) => child.id));
   }).immediate();
 }
 

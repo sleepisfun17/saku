@@ -565,6 +565,8 @@ table .editor-cell { padding: 0; }
 .loan-balance { text-align: right; }
 .loan-balance strong { font-size: 1.05rem; }
 .loan-actions { display: flex; gap: 6px; }
+.payment-amount { display: inline-flex; align-items: center; gap: 6px; }
+.payments li:has(.payment-amount .icon-button) { align-items: center; }
 .payments { grid-column: 1 / -1; font-size: .85rem; color: var(--muted); }
 .payments summary, .animated-details-summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-weight: 620; color: var(--ink); }
 .animated-details-summary { border: 0; background: transparent; padding: 0; font: inherit; text-align: left; }

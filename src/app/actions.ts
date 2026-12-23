@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { budgetDatabase, readSettings } from "@/db";
 import { changeSidebarAccount, removeSidebarGroup, reorderSidebarGroup, saveSidebarGroup } from "@/db/accountSidebar";
+import { deleteAccount, setAccountClosed, updateAccount } from "@/db/accounts";
 import { repayAccountUtang, saveUtangAccount, unlinkUtangAccount } from "@/db/accountUtang";
 import { applyBudgetShortcut, setAllocation } from "@/db/budget";
 import { createCategory, createCategoryGroup, deleteCategory, deleteCategoryGroup, savePayeeRule, updateCategory, updateCategoryGroup } from "@/db/categories";
@@ -15,7 +16,7 @@ import { accountTypes, contacts, recurrenceIntervals, transactionStatuses } from
 import { dateFormats } from "@/domain/dateFormat";
 import { saveCategoryRule, saveSettings } from "@/db/settings";
 import { setSetupDismissed } from "@/db/setup";
-import { createUtang, logUtangPayment } from "@/db/utang";
+import { createUtang, deleteUtang, deleteUtangPayment, logUtangPayment, updateUtang, updateUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
 import { fundingGoalTypes, maxFundingRepeatMonths, rolloverModes } from "@/domain/envelopeEngine";
 import { parseMoneyExpression, parseMoneyInput } from "@/domain/money";
@@ -160,6 +161,22 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
       case "repay":
         logUtangPayment(database, { recordId: field("id"), date: field("date"), amount: amount(field("amount")), notes: field("notes"), accountId: field("accountId") });
         break;
+      case "loan-update":
+        sqlite.transaction(() => {
+          updateUtang(database, { id: field("id"), contactId: contact(), title: required("title", "loanTitle"),
+            direction: form.has("direction") ? choice("direction", utangDirections) : undefined,
+            principal: amount(field("amount")), date: field("date"), dueDate: field("dueDate"), notes: field("notes"), accountId: field("accountId") });
+        }).immediate();
+        break;
+      case "loan-delete":
+        deleteUtang(database, field("id"));
+        break;
+      case "repay-update":
+        updateUtangPayment(database, { id: field("id"), date: field("date"), amount: amount(field("amount")), notes: field("notes"), accountId: field("accountId") });
+        break;
+      case "repay-delete":
+        deleteUtangPayment(database, field("id"));
+        break;
       case "link-utang-account":
         sqlite.transaction(() => {
           saveUtangAccount(database, { accountId: field("accountId"), contactId: contact(), direction: choice("direction", utangDirections), dueDate: field("dueDate") });
@@ -214,6 +231,19 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
           opening ? { date: field("openingDate"), amount: amount(opening) } : undefined);
         break;
       }
+      case "account-update":
+        updateAccount(database, { id: field("id"), name: required("name", "accountName"), type: choice("type", accountTypes),
+          onBudget: form.has("scope") ? field("scope") === "on" : undefined });
+        break;
+      case "account-close":
+        setAccountClosed(database, field("id"), true);
+        break;
+      case "account-reopen":
+        setAccountClosed(database, field("id"), false);
+        break;
+      case "account-delete":
+        deleteAccount(database, field("id"));
+        break;
       case "sidebar-group-create":
         saveSidebarGroup(database, field("name"));
         break;
