@@ -44,6 +44,8 @@ Use **Remove Actual import** when you need to replace source rows that a re-impo
 
 A production server writes one snapshot a day, `auto-YYYYMMDD.db`, to a `backups` folder and keeps the newest 14. It checks at startup and every six hours. These are plain SQLite files: to restore one, stop Saku, replace `budget.db` with it (and delete `budget.db-wal` and `budget.db-shm`), then start Saku.
 
+Before a restore or a budget reset, Saku also saves the current budget to the same folder as `pre-restore-<time>.json` or `pre-reset-<time>.json`, keeping the newest five of each. If that copy can't be written, the restore or reset stops. Restore these files from **Settings → Budget backups**.
+
 On a published Windows install, set these in `.env.saku`:
 
 - `SAKU_BACKUP_DIR`: another folder, such as a synced drive, so a copy survives a disk failure
@@ -52,7 +54,7 @@ On a published Windows install, set these in `.env.saku`:
 ## Back up or move Saku
 
 1. Go to **Settings → Budget backups → Download Saku backup**. Store the JSON file somewhere private. It contains your financial history and settings.
-2. On the destination, use the current Saku release and open **Settings → Budget backups**. It accepts version 1 backups from releases before public holiday calendars and Actual rollover metadata were added. Save a backup of the destination first if it has data you want to keep.
+2. On the destination, use the current Saku release and open **Settings → Budget backups**. It accepts backups from any earlier release, and asks you to update if the backup came from a newer one.
 3. Choose the JSON file (up to 128 MB) and select **Preview restore**. Review the record counts. Restoring replaces the full budget and settings on that instance.
 4. Type `RESTORE` and choose **Replace budget from backup**.
 5. Check the payday settings, active cycle, and account balances. Open Forecast or Utang if you use them and verify the entries you rely on before switching over.

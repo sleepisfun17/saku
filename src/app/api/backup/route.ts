@@ -31,9 +31,9 @@ export async function POST(request: Request) {
     if (form.get("operation") !== "restore" || form.get("digest") !== digest || form.get("confirm") !== "RESTORE") {
       throw userError("errors.backup.confirmRestore");
     }
-    restoreBudgetBackup(database, source);
+    const { backupPath } = restoreBudgetBackup(database, source);
     revalidatePath("/", "layout");
-    return Response.json({ restored: true });
+    return Response.json({ restored: true, backupPath });
   } catch (error) {
     const locale = await getServerLocale();
     const { errors } = getMessages(locale);

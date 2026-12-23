@@ -1,7 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import type { BudgetDatabase } from ".";
 import { exportBudgetBackup } from "./backup";
+import { saveSafetyBackup } from "./safetyBackup";
 import {
   accountReconciliations,
   accounts,
@@ -30,19 +29,8 @@ import {
 
 export type ResetBudgetMode = "empty" | "keep_setup";
 
-function savePreResetBackup(database: BudgetDatabase): string | null {
-  const dbPath = database.sqlite.name;
-  if (!dbPath || dbPath === ":memory:") return null;
-  const backupsDir = join(dirname(dbPath), "backups");
-  mkdirSync(backupsDir, { recursive: true });
-  const stamp = new Date().toISOString().replaceAll(":", "-").replace(/\.\d+Z$/, "Z");
-  const backupPath = join(backupsDir, `pre-reset-${stamp}.json`);
-  writeFileSync(backupPath, exportBudgetBackup(database), "utf8");
-  return backupPath;
-}
-
 export function resetBudget(database: BudgetDatabase, mode: ResetBudgetMode): { backupPath: string | null } {
-  const backupPath = savePreResetBackup(database);
+  const backupPath = saveSafetyBackup(database, "pre-reset", exportBudgetBackup(database));
   const { db, sqlite } = database;
 
   sqlite

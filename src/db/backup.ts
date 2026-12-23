@@ -1,6 +1,7 @@
 import { assertDate, holidayCountries, holidayRules, localDate, weekendRules } from "../domain/cycleEngine";
 import { isDateFormat } from "../domain/dateFormat";
 import type { BudgetDatabase } from ".";
+import { saveSafetyBackup } from "./safetyBackup";
 import { userError } from "../i18n/errors";
 
 export const backupSizeLimit = 128 * 1024 * 1024;
@@ -8,7 +9,16 @@ const format = "saku-budget";
 const version = 1;
 const identifier = (value: string) => `"${value.replaceAll('"', '""')}"`;
 type Cell = string | number | null;
-type Column = { name: string; type: string; notnull: number };
+type Column = { name: string; type: string; notnull: number; dflt_value: string | null };
+// Backups made before the schema number was recorded come from migration 15 or earlier.
+const unrecordedSchema = 15;
+// Every backup ever made has these tables, so one without them is damaged. Don't add new tables here:
+// a table missing from this list is restored as empty when the backup is older than the table.
+const originalTables = new Set(["account_reconciliations", "accounts", "actual_allocation_references", "actual_allocations",
+  "budget_allocations", "categories", "category_groups", "category_rule_history", "category_rules", "contacts", "cycle_settings",
+  "pay_cycles", "payee_rules", "payees", "planned_cash_entries", "recurring_cash_entries", "recurring_cash_resolutions",
+  "sidebar_account_groups", "statement_matches", "transactions", "utang_account_links", "utang_payments", "utang_records"]);
+// Defaults for columns added before the schema number was recorded. Later columns use their database default.
 const legacyColumns = new Map<string, Record<string, Cell>>([
   ["cycle_settings", { holiday_country: "manual", public_holidays: "[]", date_format: "yyyy/MM/dd", settings_reviewed: 0, setup_dismissed: 0 }],
   ["actual_allocations", { source_carryover: null }],
@@ -25,11 +35,17 @@ function schema({ sqlite }: BudgetDatabase) {
   return tables.map((name) => ({ name, columns: sqlite.pragma(`table_info(${identifier(name)})`) as Column[] }));
 }
 
+/** The number of migrations applied, which orders database layouts from oldest to newest. */
+function schemaNumber({ sqlite }: BudgetDatabase) {
+  const tracked = sqlite.prepare("select 1 from sqlite_schema where type = 'table' and name = '__drizzle_migrations'").get();
+  return tracked ? sqlite.prepare("select count(*) from __drizzle_migrations").pluck().get() as number : undefined;
+}
+
 export function exportBudgetBackup(database: BudgetDatabase) {
   const { sqlite } = database;
   return sqlite.transaction(() => {
     const tables = Object.fromEntries(schema(database).map(({ name }) => [name, sqlite.prepare(`select * from ${identifier(name)}`).all()]));
-    return JSON.stringify({ format, version, tables });
+    return JSON.stringify({ format, version, schema: schemaNumber(database), tables });
   })();
 }
 
@@ -63,28 +79,41 @@ function validateSettings(row: Record<string, unknown>) {
   }
 }
 
+/** What the database itself would store for each column that can be left out. */
+function columnDefaults({ sqlite }: BudgetDatabase, columns: Column[]) {
+  return Object.fromEntries(columns.filter(({ notnull, dflt_value }) => dflt_value !== null || !notnull)
+    .map(({ name, dflt_value }) => [name, dflt_value === null ? null : sqlite.prepare(`select ${dflt_value}`).pluck().get() as Cell]));
+}
+
 function readBackup(database: BudgetDatabase, source: string) {
   const invalid = () => userError("errors.backup.invalid");
-  let parsed: { format?: unknown; version?: unknown; tables?: Record<string, unknown> };
+  let parsed: { format?: unknown; version?: unknown; schema?: unknown; tables?: Record<string, unknown> };
   try { parsed = JSON.parse(source); } catch { throw invalid(); }
   if (!parsed || parsed.format !== format || parsed.version !== version || !parsed.tables || typeof parsed.tables !== "object") throw invalid();
   const layout = schema(database);
-  if (Object.keys(parsed.tables).length !== layout.length) throw invalid();
+  const backupSchema = parsed.schema === undefined ? unrecordedSchema : parsed.schema;
+  if (typeof backupSchema !== "number" || !Number.isSafeInteger(backupSchema) || backupSchema < 1) throw invalid();
+  const currentSchema = schemaNumber(database) ?? unrecordedSchema;
+  if (backupSchema > currentSchema) throw userError("errors.backup.newer");
+  const older = backupSchema < currentSchema;
+  const known = new Set(layout.map(({ name }) => name));
+  if (Object.keys(parsed.tables).some((name) => !known.has(name))) throw invalid();
   return layout.map(({ name, columns }) => {
-    const rows = parsed.tables![name];
+    const rows = parsed.tables![name] ?? (older && !originalTables.has(name) ? [] : undefined);
     if (!Array.isArray(rows)) throw invalid();
     if (name === "cycle_settings" && rows.length !== 1) throw userError("errors.backup.oneSettingsRow");
     const legacy = legacyColumns.get(name);
     // A budget that already has accounts was set up before the checklist existed.
-    const defaults = legacy && name === "cycle_settings"
+    const legacyDefaults: Record<string, Cell> | undefined = legacy && name === "cycle_settings"
       ? { ...legacy, settings_reviewed: Array.isArray(parsed.tables!.accounts) && parsed.tables!.accounts.length > 0 ? 1 : 0 }
       : legacy;
-    const legacyKeys = defaults ? Object.keys(defaults) : [];
+    const defaults: Record<string, Cell> = { ...(older ? columnDefaults(database, columns) : {}), ...legacyDefaults };
+    const legacyKeys = Object.keys(defaults);
     const values = rows.map((input: Record<string, unknown> | null) => {
       if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid();
-      const missing = defaults ? legacyKeys.filter((key) => !Object.hasOwn(input, key)) : [];
+      const missing = legacyKeys.filter((key) => !Object.hasOwn(input, key));
       const row = missing.length > 0 && Object.keys(input).length + missing.length === columns.length
-        ? { ...Object.fromEntries(missing.map((key) => [key, defaults![key]])), ...input }
+        ? { ...Object.fromEntries(missing.map((key) => [key, defaults[key]])), ...input }
         : input;
       if (Object.keys(row).length !== columns.length) throw invalid();
       const cells = columns.map(({ name: key, type, notnull }) => {
@@ -115,7 +144,8 @@ export function previewBudgetBackup(database: BudgetDatabase, source: string) {
 export function restoreBudgetBackup(database: BudgetDatabase, source: string) {
   const { sqlite } = database;
   const tables = readBackup(database, source);
-  return sqlite.transaction(() => {
+  const backupPath = saveSafetyBackup(database, "pre-restore", exportBudgetBackup(database));
+  sqlite.transaction(() => {
     sqlite.pragma("defer_foreign_keys = ON");
     for (const { name } of tables) sqlite.prepare(`delete from ${identifier(name)}`).run();
     for (const { name, columns, values } of tables) {
@@ -126,4 +156,5 @@ export function restoreBudgetBackup(database: BudgetDatabase, source: string) {
     }
     if ((sqlite.pragma("foreign_key_check") as unknown[]).length) throw userError("errors.backup.brokenLinks");
   }).immediate();
+  return { backupPath };
 }

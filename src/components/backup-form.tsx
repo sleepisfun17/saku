@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Field } from "./forms";
 import { useLocale } from "@/i18n/client";
+import { format } from "@/i18n/errors";
 
 export function BackupForm() {
   const router = useRouter();
@@ -15,13 +16,13 @@ export function BackupForm() {
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [restored, setRestored] = useState(false);
+  const [restored, setRestored] = useState<{ backupPath: string | null }>();
 
   async function submit(operation: "preview" | "restore") {
     if (!file || busy) return;
     setBusy(true);
     setError("");
-    setRestored(false);
+    setRestored(undefined);
     const form = new FormData();
     form.set("backup", file);
     form.set("operation", operation);
@@ -33,7 +34,7 @@ export function BackupForm() {
       const response = await fetch("/api/backup", { method: "POST", body: form });
       const result = await readUploadResponse(response, text.backupRequestFailed);
       if (operation === "preview") { setPreview(result); setConfirmation(""); }
-      else { setPreview(undefined); setConfirmation(""); setRestored(true); router.refresh(); }
+      else { setPreview(undefined); setConfirmation(""); setRestored(result); router.refresh(); }
     } catch (failure) { setError(failure instanceof Error ? failure.message : text.restoreFailed); }
     finally { setBusy(false); }
   }
@@ -41,11 +42,11 @@ export function BackupForm() {
   return <div className="panel-body form-stack">
     <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void submit("preview"); }}>
       <Field label={text.backupFile} hint={text.backupFileHint}><input type="file" accept=".json,application/json" required disabled={busy}
-        onChange={(event) => { setFile(event.target.files?.[0]); setPreview(undefined); setError(""); setRestored(false); }} /></Field>
+        onChange={(event) => { setFile(event.target.files?.[0]); setPreview(undefined); setError(""); setRestored(undefined); }} /></Field>
       <div className="form-footer"><button className="button secondary" disabled={!file || busy}>{text.previewRestore}</button></div>
     </form>
     {error && <p className="form-error" role="alert">{error}</p>}
-    {restored && <p className="form-success" role="status">{text.budgetRestored}</p>}
+    {restored && <p className="form-success" role="status">{text.budgetRestored}{restored.backupPath && ` ${format(text.previousBudgetSaved, { path: restored.backupPath })}`}</p>}
     {preview && <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void submit("restore"); }}>
       <p className="form-error">{text.restoreWarning}</p>
       <dl className="bank-differences">

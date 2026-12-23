@@ -171,6 +171,66 @@ describe("Saku v1 backup settings and historical layouts", () => {
     } finally { database.sqlite.close(); }
   });
 
+  describe("after a later release adds a table and columns", () => {
+    const upgraded = () => {
+      const database = openBudgetDatabase(":memory:");
+      database.sqlite.exec(`
+        create table tags (id text primary key not null, name text not null);
+        alter table accounts add color text not null default 'blue';
+        alter table accounts add nickname text;
+        insert into __drizzle_migrations (hash, created_at) values ('later', 9999999999999);
+      `);
+      return database;
+    };
+    const currentBackup = () => {
+      const database = openBudgetDatabase(":memory:");
+      try {
+        database.db.insert(schema.accounts).values({ id: "wallet", name: "Wallet", type: "cash" }).run();
+        return JSON.parse(exportBudgetBackup(database));
+      } finally { database.sqlite.close(); }
+    };
+
+    it.each(["recorded", "unrecorded"])("restores a backup with a %s schema number", (kind) => {
+      const database = upgraded();
+      try {
+        database.sqlite.exec("insert into tags values ('old', 'Old')");
+        const backup = currentBackup();
+        expect(backup.schema).toBe(readMigrationFiles({ migrationsFolder: "drizzle" }).length);
+        if (kind === "unrecorded") delete backup.schema;
+        const source = JSON.stringify(backup);
+        expect(previewBudgetBackup(database, source)).toMatchObject({ accounts: 1, tags: 0 });
+        restoreBudgetBackup(database, source);
+        expect(database.sqlite.prepare("select id, color, nickname from accounts").all()).toEqual([{ id: "wallet", color: "blue", nickname: null }]);
+        expect(database.sqlite.prepare("select * from tags").all()).toEqual([]);
+      } finally { database.sqlite.close(); }
+    });
+
+    it("still rejects damaged backups", () => {
+      const database = upgraded();
+      try {
+        const withoutOriginal = currentBackup();
+        delete withoutOriginal.tables.transactions;
+        const withUnknown = currentBackup();
+        withUnknown.tables.mystery = [];
+        const withoutName = currentBackup();
+        delete withoutName.tables.accounts[0].name;
+        const sameRelease = JSON.parse(exportBudgetBackup(database));
+        delete sameRelease.tables.tags;
+        for (const backup of [withoutOriginal, withUnknown, withoutName, sameRelease, { ...currentBackup(), schema: "15" }]) {
+          expect(() => previewBudgetBackup(database, JSON.stringify(backup))).toThrow(/invalid/);
+        }
+      } finally { database.sqlite.close(); }
+    });
+
+    it("asks for an update when the backup is newer than Saku", () => {
+      const newer = upgraded();
+      const database = openBudgetDatabase(":memory:");
+      try {
+        expect(() => previewBudgetBackup(database, exportBudgetBackup(newer))).toThrow(/newer version/);
+      } finally { newer.sqlite.close(); database.sqlite.close(); }
+    });
+  });
+
   it("rejects a missing settings row in preview", () => {
     const database = openBudgetDatabase(":memory:");
     try {
