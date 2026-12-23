@@ -66,7 +66,7 @@ export default async function UtangPage() {
         const summary = summarizeUtang(records);
         return <StaggeredPanel key={person.id} index={index}>
           <header className="panel-header person-header"><div className="person"><div className="avatar">{person.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</div>
-            <div><h2>{person.name}</h2><p>{money(summary.owedToMe)} {t.loans.owedToMe.toLowerCase()} · {money(summary.iOwe)} {t.loans.iOwe.toLowerCase()}</p></div></div></header>
+            <div><h2>{person.name}</h2><p>{t.loans.owedToMe}: {money(summary.owedToMe)} · {t.loans.iOwe}: {money(summary.iOwe)}</p></div></div></header>
           {records.map((loan) => {
             const { history } = loan;
             const direction = loan.direction === "lent"

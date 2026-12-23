@@ -31,12 +31,6 @@ function fromCommaGrouping(text: string): string {
   return text.replaceAll(",", "");
 }
 
-/** Reads an amount typed into a form. Statement files use parseMoney instead. */
-export function parseMoneyInput(text: string, symbol: string, decimals: number): number {
-  const [, sign = "", body = ""] = /^([+-]?)(.*)$/.exec(text.trim()) ?? [];
-  return parseMoney(sign + (usesDotGrouping(symbol) ? fromDotGrouping(body) : fromCommaGrouping(body)), decimals);
-}
-
 export function parseMoney(text: string, decimals: number): number {
   const parts = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text.trim());
   if (!parts || (parts[3]?.length ?? 0) > decimals) {
@@ -108,6 +102,7 @@ function tokenizeMoneyExpression(text: string, decimals: number, symbol: string)
   return tokens;
 }
 
+/** Reads an amount or a sum typed into a form. Statement files use parseMoney instead. */
 export function parseMoneyExpression(text: string, decimals: number, symbol: string): number {
   const tokens = tokenizeMoneyExpression(text, decimals, symbol);
   const scale = 10n ** BigInt(decimals);

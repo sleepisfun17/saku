@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray, isNull, or } from "drizzle-orm";
 import { assertDate } from "../domain/cycleEngine";
 import { minorUnits, sumMoney } from "../domain/money";
+import { assertAccountNameFree } from "./accounts";
 import { ensureCycleDates, type BudgetDatabase } from ".";
 import { assertReconciliationsUnaffected } from "./reconciliation";
 import {
@@ -16,6 +17,8 @@ type Split = { amount: number; categoryId: string | null; notes: string };
 type EntryInput = {
   id?: string; accountId: string; date: string; amount: number; payeeName?: string; categoryId?: string | null;
   notes: string; status: Status; transferAccountId?: string; splits?: Split[];
+  /** Set for typed entries. Imports may carry rows of zero. */
+  requireAmount?: boolean;
 };
 type AccountingFields = Pick<typeof transactions.$inferSelect, "accountId" | "date" | "amount" | "status">;
 
@@ -44,6 +47,7 @@ export function createLedgerAccount(database: BudgetDatabase, account: Pick<type
   opening?: { date: string; amount: number }) {
   const { db, sqlite } = database;
   return sqlite.transaction(() => {
+    assertAccountNameFree(database, account.name);
     const id = randomUUID();
     db.insert(accounts).values({ ...account, id }).run();
     if (opening && minorUnits(opening.amount) !== 0) {
@@ -63,6 +67,9 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
     const previous = input.id ? db.select().from(transactions).where(eq(transactions.id, input.id)).get() : undefined;
     if (input.id && !previous) throw userError("errors.ledger.notFound");
     if (previous?.kind === "utang" || previous?.parentTransactionId) throw userError("errors.ledger.openParent");
+    if (input.requireAmount && !input.amount && !input.splits?.length && !input.transferAccountId && previous?.amount !== 0) {
+      throw userError("errors.ledger.amountNonzero");
+    }
     const accountList = db.select().from(accounts).all();
     const account = accountList.find(({ id }) => id === input.accountId);
     const counterpart = previous?.transferTransactionId ? db.select().from(transactions).where(eq(transactions.id, previous.transferTransactionId)).get() : undefined;

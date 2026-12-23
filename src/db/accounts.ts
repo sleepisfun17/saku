@@ -10,6 +10,14 @@ function findAccount({ db }: BudgetDatabase, id: string) {
   return account;
 }
 
+/** Two accounts with one name can't be told apart in the account lists. */
+export function assertAccountNameFree({ db }: BudgetDatabase, name: string) {
+  const wanted = name.trim().toLowerCase();
+  if (db.select({ name: accounts.name }).from(accounts).all().some((account) => account.name.trim().toLowerCase() === wanted)) {
+    throw userError("errors.account.nameTaken");
+  }
+}
+
 const beyondOpening = ne(transactions.kind, "opening_balance");
 
 /** Accounts with entries other than an opening balance. Their budget scope is fixed, since changing it would rewrite past cycles. */
@@ -23,6 +31,8 @@ export function updateAccount(database: BudgetDatabase, input: Pick<typeof accou
   if (!name) throw userError("errors.account.nameRequired");
   sqlite.transaction(() => {
     const account = findAccount(database, input.id);
+    // Imported accounts may already share a name, so only a changed name is checked.
+    if (name.toLowerCase() !== account.name.trim().toLowerCase()) assertAccountNameFree(database, name);
     const onBudget = input.onBudget ?? account.onBudget;
     if (onBudget !== account.onBudget && accountsWithActivity(database).has(account.id)) throw userError("errors.account.scopeLocked");
     db.update(accounts).set({ name, type: input.type, onBudget }).where(eq(accounts.id, account.id)).run();

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CheckCheck } from "lucide-react";
 import { statementBalance } from "@/domain/ledgerBalance";
-import { formatMoney, parseMoneyInput, sumMoney } from "@/domain/money";
+import { formatMoney, parseMoneyExpression, sumMoney } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { localizeError } from "@/i18n/errors";
 import { ActionForm, Field, FormModal } from "./forms";
@@ -27,7 +27,7 @@ function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: P
   let difference: number | null = null;
   let inputError = "";
   if (bank.trim()) {
-    try { difference = sumMoney([parseMoneyInput(bank, symbol, decimals), -cleared]); }
+    try { difference = sumMoney([parseMoneyExpression(bank, decimals, symbol), -cleared]); }
     catch (error) { inputError = error instanceof Error ? localizeError(error, locale) : t.ui.validStatementBalance; }
   }
 

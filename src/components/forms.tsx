@@ -5,6 +5,8 @@ import { Check, Loader2, X } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { FormState } from "@/app/actions";
 import { useLocale } from "@/i18n/client";
+import { Combobox } from "./combobox";
+import { CustomSelect } from "./custom-select";
 import { DateField } from "./date-field";
 import { EASE_EXIT, EASE_OUT } from "./motion";
 import { useApplyChange } from "./use-apply-change";
@@ -67,10 +69,8 @@ export function Field({ label, children, hint, help }: { label: string; children
       if (typeof child.type === "string" && ["input", "select", "textarea"].includes(child.type) && child.props.type !== "hidden") {
         return cloneElement(child, { id, "aria-describedby": hint ? hintId : undefined });
       }
-      if (child.type === DateField) return cloneElement(child, { id, ariaDescribedBy: hint ? hintId : undefined });
-      if (typeof child.type === "function" && (child.type as { name?: string }).name === "CustomSelect") {
-        return cloneElement(child, { id, ariaDescribedBy: hint ? hintId : undefined });
-      }
+      if (child.type === DateField || child.type === CustomSelect) return cloneElement(child, { id, ariaDescribedBy: hint ? hintId : undefined });
+      if (child.type === Combobox) return cloneElement(child, { id });
       return child;
     })}
     {hint && <small id={hintId}>{hint}</small>}

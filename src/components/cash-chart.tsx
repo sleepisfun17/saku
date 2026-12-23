@@ -22,7 +22,7 @@ export function CashChart({ data, symbol, decimals, label, mode = "cashflow", ti
           itemStyle={{ color: "var(--ink)" }} formatter={(value) => value != null && typeof value === "number" ? formatMoney(value, symbol, decimals) : ""} />
         {mode !== "spending" && <Legend wrapperStyle={{ paddingTop: 12 }} formatter={(value) => <span className="muted">{value}</span>} />}
         {mode === "cashflow" && <Bar dataKey="income" name={t.analytics.income} fill="var(--chart-income)" radius={[4, 4, 0, 0]} isAnimationActive={!reduced} />}
-        {mode === "spending" && <Bar dataKey="spending" name={t.analytics.spending} fill="var(--chart-spending)" radius={[4, 4, 0, 0]} isAnimationActive={!reduced} />}
+        {mode !== "cumulative" && <Bar dataKey="spending" name={t.analytics.spending} fill="var(--chart-spending)" radius={[4, 4, 0, 0]} isAnimationActive={!reduced} />}
         {mode === "cashflow" && hasUtang && <Bar dataKey="utang" name={t.analytics.loanFlow} fill="var(--chart-utang)" radius={[4, 4, 0, 0]} isAnimationActive={!reduced} />}
         {mode === "cumulative" && <Line type="monotone" dataKey="cumulativeSpending" name={t.analytics.cumulativeSpending} stroke="var(--chart-spending)" strokeWidth={2.5} dot={false} isAnimationActive={!reduced} />}
         {mode === "cumulative" && <Line type="linear" dataKey="budgetTotal" name={t.analytics.allocatedBudget} stroke="var(--chart-income)" strokeWidth={1.5} dot={false} isAnimationActive={!reduced} />}

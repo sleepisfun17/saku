@@ -19,7 +19,7 @@ import { setSetupDismissed } from "@/db/setup";
 import { createUtang, deleteUtang, deleteUtangPayment, logUtangPayment, updateUtang, updateUtangPayment } from "@/db/utang";
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
 import { fundingGoalTypes, maxFundingRepeatMonths, rolloverModes } from "@/domain/envelopeEngine";
-import { parseMoneyExpression, parseMoneyInput } from "@/domain/money";
+import { parseMoneyExpression } from "@/domain/money";
 import { loadPublicHolidays, shouldLoadHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
 import { format, localizeError, userError } from "@/i18n/errors";
@@ -57,10 +57,6 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
   };
   const amount = (value: string) => {
     const { currencySymbol, currencyDecimals } = readSettings(database);
-    return parseMoneyInput(value, currencySymbol, currencyDecimals);
-  };
-  const expressionAmount = (value: string) => {
-    const { currencySymbol, currencyDecimals } = readSettings(database);
     return parseMoneyExpression(value, currencyDecimals, currencySymbol);
   };
   const contact = () => {
@@ -72,6 +68,19 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
     const id = randomUUID();
     db.insert(contacts).values({ id, name }).run();
     return id;
+  };
+
+  const categoryRule = (categoryId: string) => {
+    const rolloverMode = choice("rolloverMode", rolloverModes);
+    const fundingGoalType = choice("fundingGoalType", fundingGoalTypes);
+    const isFixedBill = field("isFixedBill") === "on";
+    return { categoryId, rolloverMode,
+      sweepTargetId: rolloverMode === "sweep_to_category" ? required("sweepTargetId", "sweepTarget") : null,
+      fundingGoalType, fundingGoalAmount: fundingGoalType === "none" ? null : amount(field("fundingGoalAmount")),
+      fundingTargetDate: fundingGoalType === "target_by_date" ? required("fundingTargetDate", "targetDate") : null,
+      fundingRepeatMonths: fundingGoalType === "target_by_date" && field("fundingRepeatMonths") && field("fundingRepeatMonths") !== "0"
+        ? integer("fundingRepeatMonths", "repeatMonths", { min: 1, max: maxFundingRepeatMonths }) : null,
+      isFixedBill, dueDay: isFixedBill && field("dueDay") ? integer("dueDay", "dueDay", { min: 1, max: 31 }) : null };
   };
 
   const locale = await getServerLocale();
@@ -90,10 +99,11 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         const splitCategories = form.getAll("splitCategory").map(String);
         const splitNotes = form.getAll("splitNotes").map(String);
         saveLedgerEntry(database, {
-          id: field("id") || undefined, accountId: field("accountId"), date: field("date"), amount: expressionAmount(field("amount")),
+          id: field("id") || undefined, accountId: field("accountId"), date: field("date"), amount: amount(field("amount")),
           payeeName: field("payeeName"), categoryId: !form.has("categoryId") || categoryId === "auto" ? undefined : categoryId || null,
           notes: field("notes"), status: choice("status", transactionStatuses), transferAccountId: field("transferAccountId") || undefined,
-          splits: splitAmounts.map((value, index) => ({ amount: expressionAmount(value), categoryId: splitCategories[index] || null, notes: splitNotes[index] ?? "" })),
+          requireAmount: true,
+          splits: splitAmounts.map((value, index) => ({ amount: amount(value), categoryId: splitCategories[index] || null, notes: splitNotes[index] ?? "" })),
         });
         break;
       }
@@ -104,7 +114,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         deleteLedgerEntry(database, required("id", "transaction"));
         break;
       case "cash-plan": {
-        const signedAmount = expressionAmount(field("amount"));
+        const signedAmount = amount(field("amount"));
         if (signedAmount <= 0) throw userError("errors.money.positive");
         const kind = choice("kind", ["payment", "income"] as const);
         saveCashPlan(database, { id: field("id") || undefined, accountId: field("accountId"), title: field("title"),
@@ -120,13 +130,13 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         if (existingTransactionId) {
           recordCashPlan(database, field("id"), "", undefined, existingTransactionId);
         } else {
-          const actual = field("amount") ? expressionAmount(field("amount")) : undefined;
+          const actual = field("amount") ? amount(field("amount")) : undefined;
           recordCashPlan(database, field("id"), field("date"), actual);
         }
         break;
       }
       case "recurring-cash": {
-        const value = expressionAmount(field("amount"));
+        const value = amount(field("amount"));
         if (value <= 0) throw userError("errors.money.positive");
         const windowDays = field("windowDays") ? integer("windowDays", "windowDays", { min: 0 }) : 0;
         const businessDayRule = form.has("businessDayRule") ? choice("businessDayRule", holidayRules) : "exact";
@@ -146,7 +156,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         if (existingTransactionId) {
           resolveRecurringCash(database, field("id"), field("dueDate"), undefined, undefined, existingTransactionId);
         } else {
-          const actual = field("amount") ? expressionAmount(field("amount")) : undefined;
+          const actual = field("amount") ? amount(field("amount")) : undefined;
           resolveRecurringCash(database, field("id"), field("dueDate"), field("skip") === "true" ? undefined : required("date", "transactionDate"), actual);
         }
         break;
@@ -214,19 +224,6 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
           undefined, field("cycleScope") === "all" ? "all" : "transition");
         break;
       }
-      case "category-rule": {
-        const rolloverMode = choice("rolloverMode", rolloverModes);
-        const fundingGoalType = choice("fundingGoalType", fundingGoalTypes);
-        const isFixedBill = field("isFixedBill") === "on";
-        saveCategoryRule(database, { categoryId: field("categoryId"), rolloverMode,
-          sweepTargetId: rolloverMode === "sweep_to_category" ? required("sweepTargetId", "sweepTarget") : null,
-          fundingGoalType, fundingGoalAmount: fundingGoalType === "none" ? null : amount(field("fundingGoalAmount")),
-          fundingTargetDate: fundingGoalType === "target_by_date" ? required("fundingTargetDate", "targetDate") : null,
-          fundingRepeatMonths: fundingGoalType === "target_by_date" && field("fundingRepeatMonths") && field("fundingRepeatMonths") !== "0"
-            ? integer("fundingRepeatMonths", "repeatMonths", { min: 1, max: maxFundingRepeatMonths }) : null,
-          isFixedBill, dueDay: isFixedBill && field("dueDay") ? integer("dueDay", "dueDay", { min: 1, max: 31 }) : null });
-        break;
-      }
       case "account": {
         const opening = field("openingAmount");
         createLedgerAccount(database, { name: required("name", "accountName"),
@@ -285,7 +282,11 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         createCategory(database, { name: required("name", "categoryName"), groupId: field("groupId") });
         break;
       case "category-update":
-        updateCategory(database, { id: field("id"), name: required("name", "categoryName"), groupId: field("groupId"), hidden: field("hidden") === "on" });
+        // One transaction, so a mistake in the rules also leaves the name and group unsaved.
+        sqlite.transaction(() => {
+          updateCategory(database, { id: field("id"), name: required("name", "categoryName"), groupId: field("groupId"), hidden: field("hidden") === "on" });
+          if (form.has("rolloverMode")) saveCategoryRule(database, categoryRule(field("id")));
+        }).immediate();
         break;
       case "category-delete":
         deleteCategory(database, field("id"));

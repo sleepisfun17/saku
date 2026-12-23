@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CalendarClock, CheckCheck, CircleAlert, ShieldCheck, Wallet } from "lucide-react";
 import { projectCashBalance, type ForecastEvent } from "@/domain/cashForecast";
 import type { PayCycle } from "@/domain/cycleEngine";
-import { formatMoney, parseMoneyInput, sumMoney } from "@/domain/money";
+import { formatMoney, parseMoneyExpression, sumMoney } from "@/domain/money";
 import { getMessages, type Locale } from "@/i18n";
 import { useLocale } from "@/i18n/client";
 import { localizeError } from "@/i18n/errors";
@@ -17,7 +17,7 @@ import { dayLabel, EmptyState } from "./page";
 function readAmount(input: string, symbol: string, decimals: number, locale: Locale, minimum?: number) {
   if (!input.trim()) return { value: null, error: "" };
   try {
-    const value = parseMoneyInput(input, symbol, decimals);
+    const value = parseMoneyExpression(input, decimals, symbol);
     if (minimum !== undefined && value < minimum) return { value: null, error: getMessages(locale).ui.amountZeroOrMore };
     return { value, error: "" };
   } catch (error) {
@@ -89,7 +89,7 @@ export function CashForecast({ today, cycle, balance, clearedBalance, events, sy
     <section className="panel forecast-section"><header className="panel-header"><div><h2>{t.forecast.timelineTitle}</h2>
       <p>{locale === "id" ? `Proyeksi saldo harian hingga ${dayLabel(cycle.endDate, true, locale, dateFormat)}.` : `Daily balances through ${dayLabel(cycle.endDate, true, locale, dateFormat)}. Past-due or in-window items are counted today.`}</p></div></header>
       {forecast.timeline.length ? <div className="table-scroll"><table className="forecast-table">
-        <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{locale === "id" ? "Aktivitas" : "Activity"}</th><th scope="col">{locale === "id" ? "Perubahan" : "Net change"}</th><th scope="col">{t.forecast.projectedEnd}</th></tr></thead>
+        <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{locale === "id" ? "Aktivitas" : "Activity"}</th><th scope="col">{locale === "id" ? "Perubahan" : "Net change"}</th><th scope="col">{t.forecast.projectedBalance}</th></tr></thead>
         <tbody>{forecast.timeline.map(({ date, entries, change, balance }) => <tr key={date}>
           <th scope="row"><time dateTime={date}>{dayLabel(date, false, locale, dateFormat)}</time></th>
           <td>{entries.map(({ id, label }) => <div key={id}>{label}</div>)}</td><td className="number">{money(change)}</td>

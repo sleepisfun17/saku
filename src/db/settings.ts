@@ -56,7 +56,9 @@ export function saveSettings(database: BudgetDatabase, input: SettingsInput,
   const { db, sqlite } = database;
   const currencySymbol = input.currencySymbol.trim();
   if (!currencySymbol || currencySymbol.length > 8) throw userError("errors.settings.currencySymbol");
-  const today = assertDate(date ?? localDate(input.timeZone));
+  let today: string;
+  try { today = localDate(input.timeZone); } catch { throw userError("errors.settings.timeZone"); }
+  if (date) today = assertDate(date);
   return sqlite.transaction(() => {
     const existing = readSettings(database);
     const holidayRule = input.holidayRule ?? existing.holidayRule;
@@ -132,6 +134,8 @@ export function saveCategoryRule(database: BudgetDatabase, input: typeof categor
       categoryId: input.categoryId, rolloverMode: "carry_over" as const, sweepTargetId: null,
       fundingGoalType: "none" as const, fundingGoalAmount: null, fundingTargetDate: null, fundingRepeatMonths: null, isFixedBill: false, dueDay: null,
     };
+    // An unchanged rule leaves no history, which would stop the category from being deleted.
+    if ((Object.keys(previous) as (keyof typeof previous)[]).every((key) => previous[key] === input[key])) return;
     db.insert(categoryRuleHistory).values({ ...previous, endingBefore: active.startDate }).onConflictDoNothing().run();
     db.insert(categoryRules).values(input).onConflictDoUpdate({ target: categoryRules.categoryId, set: input }).run();
   }).immediate();

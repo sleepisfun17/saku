@@ -56,6 +56,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   // On a phone, long amounts such as Rp12.500.000 go on their own line below the category name.
   const wideAmounts = rows.some(({ budgeted, activity, available }) => [budgeted, activity, available].some((amount) => money(amount).length > 9));
+  const budgetedCount = summary.rows.filter(({ budgeted }) => budgeted !== 0).length;
   const viewLink = (nextMonthly = false, nextHidden = showHidden) => {
     const parameters = new URLSearchParams();
     if (selectedMonth) parameters.set("cycle", selectedMonth);
@@ -89,8 +90,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     </div>
     {!multiView && <section className="metrics" aria-label={t.nav.budget}>
       <article className={`metric hero-metric ${summary.available < 0 ? "is-over" : ""}`}><div className="metric-icon"><Wallet size={20} /></div><p>{t.budget.availableToBudget}<HelpTip topic="availableToBudget" /></p><strong><RollingMoney amount={summary.available} symbol={symbol} decimals={decimals} /></strong><small>{summary.available < 0 ? t.budget.overAssignedHint : t.budget.availableHint}</small></article>
-      <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong><RollingMoney amount={summary.budgeted} symbol={symbol} decimals={decimals} /></strong><small>{summary.rows.filter(({ budgeted }) => budgeted !== 0).length} {t.budget.categoryCol.toLowerCase()}</small></article>
-      <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{t.budget.spentThisCycle}</p><strong><RollingMoney amount={summary.spent} symbol={symbol} decimals={decimals} /></strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
+      <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong><RollingMoney amount={summary.budgeted} symbol={symbol} decimals={decimals} /></strong><small>{budgetedCount} {budgetedCount === 1 ? t.budget.categoryUnit : t.budget.categoriesUnit}</small></article>
+      <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{calendar ? t.budget.spentThisMonth : t.budget.spentThisCycle}</p><strong><RollingMoney amount={summary.spent} symbol={symbol} decimals={decimals} /></strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
     </section>}
     {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} density={density} locale={locale} /> : <section className="panel envelopes" id="envelopes" data-density={density}><header className="panel-header"><div>
       <h2>{monthly ? t.budget.calendarView : t.budget.envelopes}</h2>

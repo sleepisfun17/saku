@@ -28,7 +28,7 @@ export function MultiCycleControls({ calendar, count, countOptions, selectedMont
   const [pending, startTransition] = useTransition();
   const [selection, setSelection] = useOptimistic({ count, range, month: selectedMonth });
   const isMulti = Number(selection.count) > 1;
-  const unit = calendar ? t.budget.monthsUnit : t.budget.cyclesUnit;
+  const unit = (option: string) => option === "1" ? (calendar ? t.budget.monthUnit : t.budget.cycleUnit) : calendar ? t.budget.monthsUnit : t.budget.cyclesUnit;
   const change = (patch: Partial<typeof selection>) => {
     const next = { ...selection, ...patch };
     if (patch.count) {
@@ -51,7 +51,7 @@ export function MultiCycleControls({ calendar, count, countOptions, selectedMont
     </div>}
     <div className="cycle-count">{t.budget.showLabel}
       <CustomSelect compact ariaLabel={t.budget.showLabel} value={selection.count}
-        options={countOptions.map((option) => ({ value: option, label: `${option} ${unit}` }))}
+        options={countOptions.map((option) => ({ value: option, label: `${option} ${unit(option)}` }))}
         onChange={(next) => change({ count: next })} />
     </div>
     {isMulti && <div className="cycle-count">{t.budget.rangeLabel}
@@ -119,16 +119,15 @@ export function AllocationCell({ cycleId, categoryId, name, amount, symbol, deci
 
 type Rule = typeof categoryRules.$inferSelect;
 
-function RuleForm({ rule, name, id, targets, symbol, decimals, close }: {
-  rule?: Rule; name: string; id: string; targets: { id: string; name: string }[]; symbol: string; decimals: number; close: () => void;
+function RuleFields({ rule, targets, symbol, decimals }: {
+  rule?: Rule; targets: { id: string; name: string }[]; symbol: string; decimals: number;
 }) {
   const { t } = useLocale();
   const [rollover, setRollover] = useState<string>(rule?.rolloverMode ?? "carry_over");
   const [goal, setGoal] = useState<string>(rule?.fundingGoalType ?? "none");
   const [bill, setBill] = useState(rule?.isFixedBill ?? false);
-  return <ActionForm operation="category-rule" onSuccess={close} label={t.budget.saveRules}>
-    <input type="hidden" name="categoryId" value={id} />
-    <p className="muted">{name} — {t.budget.rulesNote}</p>
+  return <>
+    <p className="muted">{t.budget.rulesNote}</p>
     <Field label={t.budget.rolloverAtClose} help={<HelpTip topic="rollover" />}><CustomSelect name="rolloverMode" ariaLabel={t.budget.rolloverAtClose} value={rollover}
       options={[
         { value: "carry_over", label: t.budget.carryForward },
@@ -160,7 +159,7 @@ function RuleForm({ rule, name, id, targets, symbol, decimals, close }: {
       ]} /></Field>}
     <label className="checkbox-label"><input type="checkbox" name="isFixedBill" checked={bill} onChange={(event) => setBill(event.target.checked)} /> {t.budget.fixedBill}</label>
     {bill && <Field label={t.budget.dueDayOfMonth}><input name="dueDay" type="number" min={1} max={31} defaultValue={rule?.dueDay ?? ""} /></Field>}
-  </ActionForm>;
+  </>;
 }
 
 export function EditCategory({ rule, id, name, groupId, hidden, isIncome, groups, targets, symbol, decimals }: {
@@ -171,18 +170,17 @@ export function EditCategory({ rule, id, name, groupId, hidden, isIncome, groups
   const matchingGroups = groups.filter((group) => group.isIncome === isIncome);
   return <FormModal title={`${name} · ${t.budget.rulesTitle}`} className="icon-button row-settings" aria-label={`${t.common.edit} ${name}`} trigger={<Settings2 size={16} />}>
     {(close) => <div style={{ display: "grid", gap: "1rem" }}>
-      <section>
+      <ActionForm operation="category-update" onSuccess={close} label={t.budget.saveCategory}>
+        <input type="hidden" name="id" value={id} />
         <h3>{t.budget.categoryDetails}</h3>
-        <ActionForm operation="category-update" onSuccess={close} label={t.budget.saveCategory}>
-          <input type="hidden" name="id" value={id} />
-          <Field label={t.budget.categoryName}><input name="name" defaultValue={name} required /></Field>
-          <Field label={t.budget.group}><CustomSelect name="groupId" ariaLabel={t.budget.group} defaultValue={groupId}
-            options={matchingGroups.map((group) => ({ value: group.id, label: group.name }))} /></Field>
-          <label className="checkbox-label"><input type="checkbox" name="hidden" defaultChecked={hidden} /> {t.budget.hideCategory}</label>
-        </ActionForm>
-      </section>
-      <hr />
-      <RuleForm {...{ rule, id, name, targets, symbol, decimals, close }} />
+        <Field label={t.budget.categoryName}><input name="name" defaultValue={name} required /></Field>
+        <Field label={t.budget.group}><CustomSelect name="groupId" ariaLabel={t.budget.group} defaultValue={groupId}
+          options={matchingGroups.map((group) => ({ value: group.id, label: group.name }))} /></Field>
+        <label className="checkbox-label"><input type="checkbox" name="hidden" defaultChecked={hidden} /> {t.budget.hideCategory}</label>
+        {!isIncome && <><hr />
+          <h3>{t.budget.rulesHeading}</h3>
+          <RuleFields {...{ rule, targets, symbol, decimals }} /></>}
+      </ActionForm>
       <hr />
       <ActionForm danger operation="category-delete" onSuccess={close} label={t.budget.deleteCategory}>
         <input type="hidden" name="id" value={id} />
