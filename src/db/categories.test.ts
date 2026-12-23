@@ -50,6 +50,7 @@ describe("category workflows", () => {
       expect(database.db.select().from(payeeRules).all()).toHaveLength(1);
       savePayeeRule(database, "market", null);
       expect(rule()).toBeUndefined();
+      expect(() => savePayeeRule(database, "market", null)).toThrow(/Choose a category/);
       expect(() => savePayeeRule(database, "ghost", "food")).toThrow(/Choose a payee/);
     } finally { database.sqlite.close(); }
   });

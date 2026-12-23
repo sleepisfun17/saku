@@ -1,14 +1,15 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Check, Lock, Trash2, X } from "lucide-react";
-import { applyChange, type FormState } from "@/app/actions";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import { formatMoneyInput, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
+import { formatMoneyInput, sumMoney, tryEvaluateMoneyMagnitude } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "../combobox";
 import { accountSelectGroups, CustomSelect } from "../custom-select";
 import { DateField } from "../date-field";
+import { useApplyChange } from "../use-apply-change";
+import { useConfirm } from "../use-confirm";
 import { SplitEditor } from "./split-editor";
 import type { Entry, LedgerData, SplitDraft } from "./types";
 
@@ -54,9 +55,9 @@ export function InlineEntryRow({
   const isOpeningBalance = entry?.kind === "opening_balance";
   const isReconciled = entry?.status === "reconciled";
 
-  const [state, action, pending] = useActionState<FormState, FormData>(applyChange, {});
-  const [deleteState, deleteAction, deleting] = useActionState<FormState, FormData>(applyChange, {});
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [state, action, pending] = useApplyChange();
+  const [deleteState, deleteAction, deleting] = useApplyChange();
+  const { confirming: confirmDelete, confirm, reset: cancelDelete } = useConfirm();
 
   const payeeInputRef = useRef<HTMLInputElement>(null);
 
@@ -195,11 +196,11 @@ export function InlineEntryRow({
 
   const totalMinor = useMemo(() => {
     if (payment.trim()) {
-      const val = tryEvaluateMoneyExpression(payment, decimals, symbol);
+      const val = tryEvaluateMoneyMagnitude(payment, decimals, symbol);
       return val !== null ? -val : null;
     }
     if (deposit.trim()) {
-      return tryEvaluateMoneyExpression(deposit, decimals, symbol);
+      return tryEvaluateMoneyMagnitude(deposit, decimals, symbol);
     }
     return null;
   }, [payment, deposit, decimals, symbol]);
@@ -208,8 +209,8 @@ export function InlineEntryRow({
     if (categoryId !== "__split__" || totalMinor === null) return null;
     const sum = sumMoney(
       splits.map((row) => {
-        if (row.payment.trim()) return -(tryEvaluateMoneyExpression(row.payment, decimals, symbol) ?? 0);
-        if (row.deposit.trim()) return tryEvaluateMoneyExpression(row.deposit, decimals, symbol) ?? 0;
+        if (row.payment.trim()) return -(tryEvaluateMoneyMagnitude(row.payment, decimals, symbol) ?? 0);
+        if (row.deposit.trim()) return tryEvaluateMoneyMagnitude(row.deposit, decimals, symbol) ?? 0;
         return 0;
       }),
     );
@@ -249,10 +250,10 @@ export function InlineEntryRow({
     if (protectedSplit && entry) {
       formData.set("amount", formatMoneyInput(entry.amount, symbol, decimals));
     } else if (payment.trim()) {
-      const val = tryEvaluateMoneyExpression(payment, decimals, symbol);
+      const val = tryEvaluateMoneyMagnitude(payment, decimals, symbol);
       formData.set("amount", val !== null ? formatMoneyInput(-val, symbol, decimals) : `-(${payment})`);
     } else if (deposit.trim()) {
-      const val = tryEvaluateMoneyExpression(deposit, decimals, symbol);
+      const val = tryEvaluateMoneyMagnitude(deposit, decimals, symbol);
       formData.set("amount", val !== null ? formatMoneyInput(val, symbol, decimals) : deposit);
     } else {
       formData.set("amount", "");
@@ -267,10 +268,10 @@ export function InlineEntryRow({
         for (const row of splits) {
           formData.append("splitCategory", row.categoryId);
           if (row.payment.trim()) {
-            const val = tryEvaluateMoneyExpression(row.payment, decimals, symbol);
+            const val = tryEvaluateMoneyMagnitude(row.payment, decimals, symbol);
             formData.append("splitAmount", val !== null ? formatMoneyInput(-val, symbol, decimals) : `-(${row.payment})`);
           } else {
-            const val = tryEvaluateMoneyExpression(row.deposit, decimals, symbol);
+            const val = tryEvaluateMoneyMagnitude(row.deposit, decimals, symbol);
             formData.append("splitAmount", val !== null ? formatMoneyInput(val, symbol, decimals) : row.deposit);
           }
           formData.append("splitNotes", row.notes);
@@ -297,10 +298,7 @@ export function InlineEntryRow({
 
   const handleDelete = () => {
     if (!entry || pending || deleting) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
+    if (!confirm()) return;
     const formData = new FormData();
     formData.set("operation", "ledger-delete");
     formData.set("id", entry.id);
@@ -386,8 +384,8 @@ export function InlineEntryRow({
               if (event.target.value) setDeposit("");
             }}
             onBlur={() => {
-              const val = tryEvaluateMoneyExpression(payment, decimals, symbol);
-              if (val !== null) setPayment(formatMoneyInput(Math.abs(val), symbol, decimals));
+              const val = tryEvaluateMoneyMagnitude(payment, decimals, symbol);
+              if (val !== null) setPayment(formatMoneyInput(val, symbol, decimals));
             }}
           />
         </td>
@@ -404,8 +402,8 @@ export function InlineEntryRow({
               if (event.target.value) setPayment("");
             }}
             onBlur={() => {
-              const val = tryEvaluateMoneyExpression(deposit, decimals, symbol);
-              if (val !== null) setDeposit(formatMoneyInput(Math.abs(val), symbol, decimals));
+              const val = tryEvaluateMoneyMagnitude(deposit, decimals, symbol);
+              if (val !== null) setDeposit(formatMoneyInput(val, symbol, decimals));
             }}
           />
         </td>
@@ -429,19 +427,20 @@ export function InlineEntryRow({
         </td>
         <td>
           <div className="inline-entry-actions">
-            <button type="button" className="button primary inline-save" disabled={pending || deleting} onClick={submitRow}>
+            {!confirmDelete && <button type="button" className="button primary inline-save" disabled={pending || deleting} onClick={submitRow}>
               {pending ? "…" : isNew ? t.ledger.add : t.common.save}
-            </button>
+            </button>}
             {entry && !isReconciled && entry.kind !== "utang" && !protectedSplit && (
               <button
                 type="button"
-                className="icon-button danger-text"
-                aria-label={confirmDelete ? t.common.confirmDelete : t.common.delete}
-                title={confirmDelete ? t.common.confirmDelete : t.common.delete}
+                className={confirmDelete ? "button danger inline-save" : "icon-button danger-text"}
+                aria-label={confirmDelete ? undefined : t.common.delete}
+                title={confirmDelete ? undefined : t.common.delete}
                 disabled={pending || deleting}
                 onClick={handleDelete}
+                onBlur={cancelDelete}
               >
-                <Trash2 size={16} />
+                {confirmDelete ? t.common.confirmDelete : <Trash2 size={16} />}
               </button>
             )}
             <button type="button" className="icon-button" aria-label={t.common.cancel} onClick={onClose}>

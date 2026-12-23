@@ -1,9 +1,9 @@
 "use client";
 
-import { startTransition, useActionState, useState, type PointerEventHandler } from "react";
+import { startTransition, useState, type PointerEventHandler } from "react";
 import { m } from "motion/react";
 import { ChevronDown, ChevronUp, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
-import { applyChange, type FormState } from "@/app/actions";
+import { useApplyChange } from "./use-apply-change";
 import { Field, FormModal } from "./forms";
 import { CustomSelect } from "./custom-select";
 import { useAccountSortDrag } from "./account-sort-drag";
@@ -35,12 +35,10 @@ function Organizer({ layout }: { layout: AccountLayout }) {
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editedName, setEditedName] = useState("");
-  const [state, submit, pending] = useActionState<FormState, FormData>(async (previous, form) => {
-    const result = await applyChange(previous, form);
+  const [state, submit, pending] = useApplyChange((result, form) => {
     if (result.success && form.get("operation") === "sidebar-group-create") setNewName("");
     if (result.success && form.get("operation") === "sidebar-group-rename") setEditingId(null);
-    return result;
-  }, {});
+  });
 
   function change(operation: string, fields: Record<string, string>) {
     if (pending) return;

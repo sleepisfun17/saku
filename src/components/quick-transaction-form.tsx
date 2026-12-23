@@ -1,19 +1,20 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useMemo, useState, type FormEvent } from "react";
+import { startTransition, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { m } from "motion/react";
 import { SPRING_CONTROL } from "./motion";
-import { applyChange, type FormState } from "@/app/actions";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
-import { formatMoney, formatMoneyInput, sumMoney, tryEvaluateMoneyExpression } from "@/domain/money";
+import { formatMoney, formatMoneyInput, sumMoney, tryEvaluateMoneyMagnitude } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { fill } from "@/i18n";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
 import { DateField } from "./date-field";
+import { useApplyChange } from "./use-apply-change";
+import { useConfirm } from "./use-confirm";
 
 type LedgerData = ReturnType<typeof ledgerWorkspace>;
 type Entry = LedgerData["entries"][number];
@@ -57,9 +58,9 @@ export function QuickTransactionForm({
   onCancel?: () => void;
 }) {
   const { t } = useLocale();
-  const [state, action, pending] = useActionState<FormState, FormData>(applyChange, {});
-  const [deleteState, deleteAction, deleting] = useActionState<FormState, FormData>(applyChange, {});
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [state, action, pending] = useApplyChange();
+  const [deleteState, deleteAction, deleting] = useApplyChange();
+  const { confirming: confirmDelete, confirm } = useConfirm();
 
   const protectedSplit = Boolean(linkedEntry?.parentTransactionId || childrenEntries.some(({ kind }) => kind === "transfer"));
   const isOpeningBalance = entry?.kind === "opening_balance";
@@ -158,12 +159,12 @@ export function QuickTransactionForm({
     [categories, categoryGroups, categoryId, kind, isOpeningBalance, t],
   );
 
-  const evaluatedTotal = tryEvaluateMoneyExpression(amountText, decimals, symbol);
+  const evaluatedTotal = tryEvaluateMoneyMagnitude(amountText, decimals, symbol);
   const signMultiplier = kind === "income" || (kind === "transfer" && transferDirection === "in") ? 1 : -1;
 
   const splitRemaining = useMemo(() => {
     if (categoryId !== "__split__" || evaluatedTotal === null) return null;
-    const parts = splits.map((row) => tryEvaluateMoneyExpression(row.amount, decimals, symbol) ?? 0);
+    const parts = splits.map((row) => tryEvaluateMoneyMagnitude(row.amount, decimals, symbol) ?? 0);
     return evaluatedTotal - sumMoney(parts);
   }, [categoryId, evaluatedTotal, splits, decimals, symbol]);
 
@@ -205,7 +206,7 @@ export function QuickTransactionForm({
     if (protectedSplit && entry) {
       formData.set("amount", formatMoneyInput(entry.amount, symbol, decimals));
     } else {
-      const parsed = tryEvaluateMoneyExpression(amountText, decimals, symbol);
+      const parsed = tryEvaluateMoneyMagnitude(amountText, decimals, symbol);
       const signed = parsed !== null ? parsed * signMultiplier : null;
       formData.set("amount", signed !== null ? formatMoneyInput(signed, symbol, decimals) : amountText);
     }
@@ -217,7 +218,7 @@ export function QuickTransactionForm({
       formData.set("payeeName", payeeName);
       if (categoryId === "__split__") {
         for (const row of splits) {
-          const parsed = tryEvaluateMoneyExpression(row.amount, decimals, symbol);
+          const parsed = tryEvaluateMoneyMagnitude(row.amount, decimals, symbol);
           const signed = parsed !== null ? parsed * signMultiplier : null;
           formData.append("splitCategory", row.categoryId);
           formData.append("splitAmount", signed !== null ? formatMoneyInput(signed, symbol, decimals) : row.amount);
@@ -233,10 +234,7 @@ export function QuickTransactionForm({
 
   const handleDelete = () => {
     if (!entry || pending || deleting) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
+    if (!confirm()) return;
     const formData = new FormData();
     formData.set("operation", "ledger-delete");
     formData.set("id", entry.id);
@@ -283,8 +281,8 @@ export function QuickTransactionForm({
                 value={amountText}
                 onChange={(event) => setAmountText(event.target.value)}
                 onBlur={() => {
-                  const val = tryEvaluateMoneyExpression(amountText, decimals, symbol);
-                  if (val !== null) setAmountText(formatMoneyInput(Math.abs(val), symbol, decimals));
+                  const val = tryEvaluateMoneyMagnitude(amountText, decimals, symbol);
+                  if (val !== null) setAmountText(formatMoneyInput(val, symbol, decimals));
                 }}
                 required
               />
@@ -413,11 +411,11 @@ export function QuickTransactionForm({
                           setSplits(splits.map((s) => (s.id === row.id ? { ...s, amount: event.target.value } : s)))
                         }
                         onBlur={() => {
-                          const val = tryEvaluateMoneyExpression(row.amount, decimals, symbol);
+                          const val = tryEvaluateMoneyMagnitude(row.amount, decimals, symbol);
                           if (val !== null) {
                             setSplits(
                               splits.map((s) =>
-                                s.id === row.id ? { ...s, amount: formatMoneyInput(Math.abs(val), symbol, decimals) } : s,
+                                s.id === row.id ? { ...s, amount: formatMoneyInput(val, symbol, decimals) } : s,
                               ),
                             );
                           }
@@ -487,7 +485,7 @@ export function QuickTransactionForm({
         {entry && !isReconciled && entry.kind !== "utang" && !protectedSplit && (
           <button
             type="button"
-            className="button secondary danger-text"
+            className={`button ${confirmDelete ? "danger" : "secondary danger-text"}`}
             disabled={pending || deleting}
             onClick={handleDelete}
           >

@@ -138,17 +138,16 @@ export function DateField({ name, id, value, defaultValue = "", onChange, requir
   }, [open]);
 
   useEffect(() => {
-    if (open) popoverRef.current?.querySelector<HTMLButtonElement>(`button[data-iso="${focusIso}"]`)?.focus();
+    if (!open) return;
+    // The calendar is still hidden until its first painted frame, and a hidden button can't take focus.
+    const frame = requestAnimationFrame(() => popoverRef.current?.querySelector<HTMLButtonElement>(`button[data-iso="${focusIso}"]`)?.focus());
+    return () => cancelAnimationFrame(frame);
   }, [open, focusIso]);
 
   const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" && event.altKey) {
       event.preventDefault();
       openCalendar();
-    } else if (event.key === "Escape" && open) {
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
     } else if (event.key === "Enter" && !open) {
       commit();
       // Invalid text must not submit the surrounding form or inline row; valid text is already emitted via onChange.
@@ -159,8 +158,8 @@ export function DateField({ name, id, value, defaultValue = "", onChange, requir
   const handlePopoverKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Tab") { setOpen(false); inputRef.current?.focus(); return; }
     // Keep key presses inside the calendar from reaching row-level handlers (Enter submits, Escape closes the row).
+    if (event.key === "Escape") return;
     event.stopPropagation();
-    if (event.key === "Escape") { event.preventDefault(); setOpen(false); inputRef.current?.focus(); return; }
     const moves: Record<string, () => string> = {
       ArrowLeft: () => shiftDate(focusIso, -1), ArrowRight: () => shiftDate(focusIso, 1),
       ArrowUp: () => shiftDate(focusIso, -7), ArrowDown: () => shiftDate(focusIso, 7),
@@ -186,7 +185,14 @@ export function DateField({ name, id, value, defaultValue = "", onChange, requir
   const monthStart = `${month}-01`;
   const monthEnd = `${month}-${String(daysInMonth(month || "2000-01")).padStart(2, "0")}`;
 
-  return <div ref={rootRef} className={`date-field ${open ? "is-open" : ""} ${className ?? ""}`}>
+  return <div ref={rootRef} className={`date-field ${open ? "is-open" : ""} ${className ?? ""}`} onKeyDown={(event) => {
+    // Wherever focus sits inside the field, Escape closes the calendar and not the dialog around it.
+    if (event.key !== "Escape" || !open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen(false);
+    inputRef.current?.focus();
+  }}>
     {name && <input type="hidden" name={name} value={iso} />}
     <input ref={inputRef} id={inputId} type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
       className="date-field-input" value={text} placeholder={inputFormat} required={required} disabled={disabled}

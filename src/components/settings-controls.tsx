@@ -153,7 +153,7 @@ export function EditAccount({ account, scopeLocked }: {
         <p className="muted">{account.closed ? t.settings.reopenAccountNote : t.settings.closeAccountNote}</p>
       </ActionForm>
       <hr />
-      <ActionForm operation="account-delete" label={t.settings.deleteAccount} onSuccess={close}>
+      <ActionForm danger operation="account-delete" label={t.settings.deleteAccount} onSuccess={close}>
         <input type="hidden" name="id" value={account.id} />
         <p className="muted">{t.settings.deleteAccountNote}</p>
       </ActionForm>
@@ -162,14 +162,19 @@ export function EditAccount({ account, scopeLocked }: {
 }
 
 type Option = { id: string; name: string };
-export function PayeeRuleForm({ payees, categories, rule }: { payees: Option[]; categories: Option[]; rule?: { payeeId: string; categoryId: string } }) {
+export function PayeeRuleForm({ payees, categories, rules }: { payees: Option[]; categories: Option[]; rules: { payeeId: string; categoryId: string }[] }) {
   const { t } = useLocale();
-  return <ActionForm operation="payee-rule" label={rule ? t.settings.updateRule : t.settings.saveRule} className="form-stack panel-body">
+  const [payeeId, setPayeeId] = useState("");
+  const [chosen, setChosen] = useState<string>();
+  const rule = rules.find((entry) => entry.payeeId === payeeId);
+  const categoryId = chosen ?? rule?.categoryId ?? "";
+  return <ActionForm operation="payee-rule" label={!rule ? t.settings.saveRule : categoryId ? t.settings.updateRule : t.settings.removeRule} className="form-stack panel-body">
     <div className="form-grid">
-      <Field label={t.common.payee}><CustomSelect name="payeeId" ariaLabel={t.common.payee} defaultValue={rule?.payeeId ?? ""}
+      <Field label={t.common.payee}><CustomSelect name="payeeId" ariaLabel={t.common.payee} value={payeeId}
+        onChange={(next) => { setPayeeId(next); setChosen(undefined); }}
         options={[{ value: "", label: t.settings.choosePayee }, ...payees.map(({ id, name }) => ({ value: id, label: name }))]} /></Field>
-      <Field label={t.settings.assignCategory}><CustomSelect name="categoryId" ariaLabel={t.settings.assignCategory} defaultValue={rule?.categoryId ?? ""}
-        options={[{ value: "", label: t.settings.removeRule }, ...categories.map(({ id, name }) => ({ value: id, label: name }))]} /></Field>
+      <Field label={t.settings.assignCategory}><CustomSelect name="categoryId" ariaLabel={t.settings.assignCategory} value={categoryId} onChange={setChosen}
+        options={[{ value: "", label: rule ? t.settings.removeRule : t.budget.chooseCategory }, ...categories.map(({ id, name }) => ({ value: id, label: name }))]} /></Field>
     </div>
   </ActionForm>;
 }

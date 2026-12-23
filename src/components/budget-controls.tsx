@@ -184,7 +184,7 @@ export function EditCategory({ rule, id, name, groupId, hidden, isIncome, groups
       <hr />
       <RuleForm {...{ rule, id, name, targets, symbol, decimals, close }} />
       <hr />
-      <ActionForm operation="category-delete" onSuccess={close} label={t.budget.deleteCategory}>
+      <ActionForm danger operation="category-delete" onSuccess={close} label={t.budget.deleteCategory}>
         <input type="hidden" name="id" value={id} />
         <p className="muted">{t.budget.deleteCategoryConfirm}</p>
       </ActionForm>
@@ -202,7 +202,7 @@ export function EditCategoryGroup({ id, name, hidden }: { id: string; name: stri
         <label className="checkbox-label"><input type="checkbox" name="hidden" defaultChecked={hidden} /> {t.budget.hideGroup}</label>
       </ActionForm>
       <hr />
-      <ActionForm operation="group-delete" onSuccess={close} label={t.budget.deleteGroup}>
+      <ActionForm danger operation="group-delete" onSuccess={close} label={t.budget.deleteGroup}>
         <input type="hidden" name="id" value={id} />
         <p className="muted">{t.budget.deleteGroupConfirm}</p>
       </ActionForm>

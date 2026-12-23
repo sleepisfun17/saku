@@ -188,7 +188,7 @@ export function RecurringCashControl({ schedule, ...props }: { schedule?: Schedu
           )}
           {schedule && <>
             <hr />
-            <ActionForm operation="recurring-delete" label={t.forecast.deleteSchedule} onSuccess={close}>
+            <ActionForm danger operation="recurring-delete" label={t.forecast.deleteSchedule} onSuccess={close}>
               <input type="hidden" name="id" value={schedule.id} />
               <p className="muted">{t.forecast.deleteScheduleNote}</p>
             </ActionForm>
@@ -332,13 +332,8 @@ export function CashPlanControl(props: { plan?: Plan; accountId: string; today: 
             <CashPlanFields {...props} />
           </ActionForm>
           {props.plan && (
-            <ActionForm operation="cash-plan-remove" embedded onSuccess={close}>
+            <ActionForm danger operation="cash-plan-remove" label={t.forecast.removePlan} onSuccess={close}>
               <input name="id" type="hidden" value={props.plan.id} />
-              <div className="form-footer">
-                <button className="button secondary" type="submit">
-                  {t.forecast.removePlan}
-                </button>
-              </div>
             </ActionForm>
           )}
         </div>

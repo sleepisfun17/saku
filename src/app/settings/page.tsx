@@ -62,7 +62,7 @@ export default async function SettingsPage() {
         {rules.length > 0 && <ul className="settings-list">{rules.map((rule) => <li key={rule.payeeId}>
           <strong>{payees.find(({ id }) => id === rule.payeeId)?.name}</strong><span>{categories.find(({ id }) => id === rule.categoryId)?.name}</span>
         </li>)}</ul>}
-        {selectablePayees.length && categories.length ? <PayeeRuleForm payees={selectablePayees} categories={categories} /> : <EmptyState title={locale === "id" ? "Tambahkan penerima dan kategori terlebih dahulu." : "Add a payee and a category to create a rule"} />}
+        {selectablePayees.length && categories.length ? <PayeeRuleForm payees={selectablePayees} categories={categories} rules={rules} /> : <EmptyState title={locale === "id" ? "Tambahkan penerima dan kategori terlebih dahulu." : "Add a payee and a category to create a rule"} />}
       </section>
       <ResetBudget locale={locale} />
       <UpdateCheck currentVersion={readCurrentVersion()} locale={locale} />

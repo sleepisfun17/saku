@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, startTransition, useActionState, useEffect, useMemo, useState } from "react";
+import { Fragment, startTransition, useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, ListFilter, Lock, Plus, Search, X } from "lucide-react";
 import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
-import { applyChange, type FormState } from "@/app/actions";
+import { useApplyChange } from "../use-apply-change";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import { runningLedgerBalance } from "@/domain/ledgerBalance";
 import { formatMoney } from "@/domain/money";
@@ -51,7 +51,7 @@ export function Ledger({
   const [editing, setEditing] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [lastEntryDate, setLastEntryDate] = useState(today);
-  const [toggleState, toggleAction, toggling] = useActionState<FormState, FormData>(applyChange, {});
+  const [toggleState, toggleAction, toggling] = useApplyChange();
 
   const selected = data.accounts.find(({ id }) => id === accountId);
   const hasOpenAccount = data.accounts.some(({ closed }) => !closed);

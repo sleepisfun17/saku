@@ -186,6 +186,12 @@ export function tryEvaluateMoneyExpression(text: string, decimals: number, symbo
   }
 }
 
+/** For fields where the form decides the direction (expense, payment, deposit): a typed minus sign is ignored. */
+export function tryEvaluateMoneyMagnitude(text: string, decimals: number, symbol: string): number | null {
+  const amount = tryEvaluateMoneyExpression(text, decimals, symbol);
+  return amount === null ? null : Math.abs(amount);
+}
+
 export function formatMoney(amount: number, symbol: string, decimals: number, grouping = true): string {
   const [thousands, mark] = usesDotGrouping(symbol) ? [".", ","] : [",", "."];
   const digits = Math.abs(minorUnits(amount)).toString().padStart(decimals + 1, "0");

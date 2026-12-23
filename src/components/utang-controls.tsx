@@ -105,7 +105,7 @@ export function NewLoan({ today, accountGroups, contacts }: { today: string; acc
 }
 
 function DeleteForm({ operation, id, label, note, close }: { operation: string; id: string; label: string; note: string; close: () => void }) {
-  return <ActionForm operation={operation} label={label} onSuccess={close}>
+  return <ActionForm danger operation={operation} label={label} onSuccess={close}>
     <input type="hidden" name="id" value={id} />
     <p className="muted">{note}</p>
   </ActionForm>;

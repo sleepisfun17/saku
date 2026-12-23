@@ -94,5 +94,5 @@ export function savePayeeRule(database: BudgetDatabase, payeeId: string, categor
   const { db } = database;
   if (!db.select().from(payees).where(eq(payees.id, payeeId)).get()) throw userError("errors.category.choosePayee");
   if (categoryId) db.insert(payeeRules).values({ payeeId, categoryId }).onConflictDoUpdate({ target: payeeRules.payeeId, set: { categoryId } }).run();
-  else db.delete(payeeRules).where(eq(payeeRules.payeeId, payeeId)).run();
+  else if (!db.delete(payeeRules).where(eq(payeeRules.payeeId, payeeId)).run().changes) throw userError("errors.category.chooseCategory");
 }

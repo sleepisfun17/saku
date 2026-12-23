@@ -1,18 +1,23 @@
 "use client";
 
-import { Children, cloneElement, isValidElement, startTransition, useActionState, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, startTransition, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Check, Loader2, X } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { applyChange, type FormState } from "@/app/actions";
+import type { FormState } from "@/app/actions";
 import { useLocale } from "@/i18n/client";
 import { DateField } from "./date-field";
 import { EASE_EXIT, EASE_OUT } from "./motion";
+import { useApplyChange } from "./use-apply-change";
+import { useConfirm } from "./use-confirm";
 
-export function ActionForm({ operation, children, label, onSuccess, className, embedded = false }: {
+export function ActionForm({ operation, children, label, onSuccess, className, embedded = false, danger = false }: {
   operation: string; children: ReactNode; label?: string; onSuccess?: () => void; className?: string; embedded?: boolean;
+  /** The form deletes something: its button is red and needs a second click. */
+  danger?: boolean;
 }) {
   const { t } = useLocale();
-  const [state, action, pending] = useActionState<FormState, FormData>(applyChange, {});
+  const [state, action, pending] = useApplyChange();
+  const { confirming, confirm, reset } = useConfirm();
   const [settledState, setSettledState] = useState<FormState | null>(null);
   const justSaved = Boolean(state.success && state !== settledState);
   useEffect(() => {
@@ -26,7 +31,7 @@ export function ActionForm({ operation, children, label, onSuccess, className, e
   const buttonState = pending ? "loading" : justSaved ? "success" : "idle";
   return <form className={className ?? "form-stack"} onSubmit={(event) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || (danger && !confirm())) return;
     const data = new FormData(event.currentTarget);
     startTransition(() => action(data));
   }}>
@@ -34,10 +39,10 @@ export function ActionForm({ operation, children, label, onSuccess, className, e
     {children}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     {state.success && !onSuccess && !embedded && <p className="form-success" role="status">{state.message ?? t.common.saved}</p>}
-    {!embedded && <div className="form-footer"><button className="button primary morph-button" type="submit" disabled={pending}>
+    {!embedded && <div className="form-footer"><button className={`button ${danger ? "danger" : "primary"} morph-button`} type="submit" disabled={pending} onBlur={reset}>
       <AnimatePresence mode="popLayout" initial={false}>
         <m.span
-          key={buttonState}
+          key={confirming && buttonState === "idle" ? "confirm" : buttonState}
           className="morph-button-inner"
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
@@ -46,7 +51,7 @@ export function ActionForm({ operation, children, label, onSuccess, className, e
         >
           {buttonState === "loading" && <><Loader2 size={15} className="spin" aria-hidden="true" /> {t.common.saving}</>}
           {buttonState === "success" && <><Check size={15} aria-hidden="true" /> {t.common.saved}</>}
-          {buttonState === "idle" && (label ?? t.common.save)}
+          {buttonState === "idle" && (confirming ? t.common.confirmDelete : label ?? t.common.save)}
         </m.span>
       </AnimatePresence>
     </button></div>}
@@ -76,6 +81,10 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   const { t } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
+  // Once something was typed or chosen, only the buttons and Escape close the dialog, not a click beside it.
+  const used = useRef(false);
+  const markUsed = () => { used.current = true; };
+  const pressedBackdrop = useRef(false);
   useEffect(() => { ref.current?.showModal(); }, []);
   const handleClose = () => {
     if (closing) return;
@@ -83,9 +92,13 @@ export function Modal({ title, children, onClose }: { title: string; children: R
     window.setTimeout(() => onClose(), 140);
   };
   return <dialog ref={ref} className="dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); handleClose(); }}
-    onClick={(event) => { if (event.target === event.currentTarget) handleClose(); }}>
+    onPointerDown={(event) => { pressedBackdrop.current = event.target === event.currentTarget; }}
+    onClick={(event) => { if (event.target === event.currentTarget && pressedBackdrop.current && !used.current) handleClose(); }}>
     <m.div
       className="dialog-content"
+      onInputCapture={markUsed}
+      onPointerDownCapture={markUsed}
+      onKeyDownCapture={(event) => { if (!["Tab", "Escape"].includes(event.key)) markUsed(); }}
       initial={{ opacity: 0, scale: 0.97, y: 6 }}
       animate={closing ? { opacity: 0, scale: 0.97, y: 4 } : { opacity: 1, scale: 1, y: 0 }}
       transition={closing ? { duration: 0.14, ease: EASE_EXIT } : { duration: 0.2, ease: EASE_OUT }}

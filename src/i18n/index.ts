@@ -702,6 +702,7 @@ const en = {
       categoryName: "Enter a category name.",
       chooseGroup: "Choose a category group.",
       choosePayee: "Choose a payee.",
+      chooseCategory: "Choose a category.",
       notFound: "The category was not found.",
       sameTypeGroup: "Choose a group of the same type (expense or income).",
       inUse: "This category is in use. Hide it instead of deleting it.",
@@ -908,6 +909,7 @@ const en = {
     generic: {
       constraint: "Check the selected values and required fields.",
       notSaved: "The change could not be saved. Please try again.",
+      noResponse: "Saku didn't respond, so this may not be saved. What you entered is still here. Check your connection, then try again. If it keeps happening, reload the page.",
       unknownHost: "This address isn't on Saku's list of allowed hosts. Add its host name to SAKU_ALLOWED_HOSTS and restart Saku.",
     },
   },
@@ -1611,6 +1613,7 @@ const id: Messages = {
       categoryName: "Masukkan nama kategori.",
       chooseGroup: "Pilih grup kategori.",
       choosePayee: "Pilih penerima.",
+      chooseCategory: "Pilih kategori.",
       notFound: "Kategori tidak ditemukan.",
       sameTypeGroup: "Pilih grup dengan tipe yang sama (pengeluaran atau pemasukan).",
       inUse: "Kategori ini sedang dipakai. Sembunyikan saja daripada menghapusnya.",
@@ -1817,6 +1820,7 @@ const id: Messages = {
     generic: {
       constraint: "Periksa nilai yang dipilih dan kolom yang wajib diisi.",
       notSaved: "Perubahan tidak dapat disimpan. Silakan coba lagi.",
+      noResponse: "Saku tidak merespons, jadi perubahan ini mungkin belum tersimpan. Isian kamu masih ada di sini. Periksa koneksi, lalu coba lagi. Jika terus terjadi, muat ulang halaman.",
       unknownHost: "Alamat ini tidak ada dalam daftar host yang diizinkan Saku. Tambahkan nama hostnya ke SAKU_ALLOWED_HOSTS lalu mulai ulang Saku.",
     },
   },

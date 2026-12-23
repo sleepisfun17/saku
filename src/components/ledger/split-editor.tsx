@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, X } from "lucide-react";
-import { formatMoney, formatMoneyInput, tryEvaluateMoneyExpression } from "@/domain/money";
+import { formatMoney, formatMoneyInput, tryEvaluateMoneyMagnitude } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { fill } from "@/i18n";
 import { buildCategoryGroups, Combobox } from "../combobox";
@@ -67,11 +67,11 @@ export function SplitEditor({ data, splits, onChange, remaining, colSpan, symbol
                     )
                   }
                   onBlur={() => {
-                    const val = tryEvaluateMoneyExpression(row.payment, decimals, symbol);
+                    const val = tryEvaluateMoneyMagnitude(row.payment, decimals, symbol);
                     if (val !== null) {
                       onChange(
                         splits.map((s) =>
-                          s.id === row.id ? { ...s, payment: formatMoneyInput(Math.abs(val), symbol, decimals) } : s,
+                          s.id === row.id ? { ...s, payment: formatMoneyInput(val, symbol, decimals) } : s,
                         ),
                       );
                     }
@@ -91,11 +91,11 @@ export function SplitEditor({ data, splits, onChange, remaining, colSpan, symbol
                     )
                   }
                   onBlur={() => {
-                    const val = tryEvaluateMoneyExpression(row.deposit, decimals, symbol);
+                    const val = tryEvaluateMoneyMagnitude(row.deposit, decimals, symbol);
                     if (val !== null) {
                       onChange(
                         splits.map((s) =>
-                          s.id === row.id ? { ...s, deposit: formatMoneyInput(Math.abs(val), symbol, decimals) } : s,
+                          s.id === row.id ? { ...s, deposit: formatMoneyInput(val, symbol, decimals) } : s,
                         ),
                       );
                     }
