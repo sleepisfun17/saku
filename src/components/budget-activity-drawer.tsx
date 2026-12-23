@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
@@ -17,6 +17,13 @@ export function BudgetActivityDrawer({ children }: { children: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const activeElement = useRef<HTMLElement | null>(null);
+
+  const close = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    closeTimer.current = window.setTimeout(() => router.back(), 150);
+  }, [router]);
 
   useEffect(() => {
     activeElement.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -46,14 +53,7 @@ export function BudgetActivityDrawer({ children }: { children: ReactNode }) {
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
       if (activeElement.current?.isConnected) activeElement.current.focus();
     };
-  }, []);
-
-  function close() {
-    if (closingRef.current) return;
-    closingRef.current = true;
-    setClosing(true);
-    closeTimer.current = window.setTimeout(() => router.back(), 150);
-  }
+  }, [close]);
 
   return <m.div className="activity-drawer-backdrop" initial={{ opacity: 0 }} animate={{ opacity: closing ? 0 : 1 }} transition={{ duration: closing ? 0.14 : 0.18, ease: closing ? EASE_EXIT : EASE_OUT }}
     onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>

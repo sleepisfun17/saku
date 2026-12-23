@@ -397,7 +397,7 @@ table tr > :last-child { padding-right: 19px; }
 .multi-cycle-table .allocation-form input { flex: 1; width: 0; }
 .multi-cycle-table .allocation-form .icon-button { min-width: 27px; padding: 0 4px; }
 
-.dialog { width: min(550px, calc(100% - 28px)); max-height: calc(100dvh - 32px); margin: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 70px var(--shadow); }
+.dialog { text-align: left; width: min(550px, calc(100% - 28px)); max-height: calc(100dvh - 32px); margin: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 70px var(--shadow); }
 .dialog::backdrop { background: var(--scrim); }
 .dialog-content { padding: 19px 21px; }
 .dialog header, .entry-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 13px; }
@@ -565,6 +565,9 @@ table .editor-cell { padding: 0; }
 .loan-balance { text-align: right; }
 .loan-balance strong { font-size: 1.05rem; }
 .loan-actions { display: flex; gap: 6px; }
+.error-actions { display: flex; justify-content: center; }
+.global-error { display: grid; justify-items: center; gap: 18px; max-width: 460px; margin: 18vh auto 0; padding: 0 20px; text-align: center; }
+.global-error h1 { font-size: 1.2rem; }
 .payment-amount { display: inline-flex; align-items: center; gap: 6px; }
 .payments li:has(.payment-amount .icon-button) { align-items: center; }
 .payments { grid-column: 1 / -1; font-size: .85rem; color: var(--muted); }

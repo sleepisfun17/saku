@@ -19,7 +19,7 @@ export function CategorySpendingList({
       {groups.map((group) => <section className="category-group" key={group.id}>
         <h3>{group.name}</h3>
         <ul className="category-report">
-          {group.items.map(({ id, name, amount, formatted, allocation, available, share, usedPct, href, status }, index) => {
+          {group.items.map(({ id, name, formatted, allocation, available, share, usedPct, href, status }, index) => {
             const delay = Math.min(index, 9) * STAGGER_STEP;
             return <m.li key={id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, delay, ease: EASE_OUT }}>
               <div className="category-report-name"><Link className="text-link" href={href}>{name}</Link>{status && <span className={`category-status ${status.kind === "over" ? "is-over" : "is-used"}`}>{status.label}</span>}</div>

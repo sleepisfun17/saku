@@ -65,8 +65,8 @@ export function StatementImport({ accountGroups, initial }: { accountGroups: Acc
       <div className="form-footer"><button className="button primary" disabled={!account || !file || busy}>{t.imports.previewBtn}</button></div>
     </form>
     <p className="muted">{locale === "id"
-      ? "CSV mendukung tanggal YYYY-MM-DD, kolom Amount atau Debit & Credit terpisah, serta kolom Payee, Memo, dan ID."
-      : "CSV uses YYYY-MM-DD dates, a signed Amount column or separate Debit and Credit columns, and optional Payee, Memo and ID columns."}</p>
+      ? "CSV memerlukan kolom Tanggal serta kolom Jumlah, atau Debit dan Kredit terpisah. Kolom Keterangan, Memo, dan ID opsional. Ekspor asli dari banyak bank bisa langsung dipakai."
+      : "CSV needs a Date column and either an Amount column or separate Debit and Credit columns. Payee, Memo and ID columns are optional. Exports from many banks work as downloaded."}</p>
     {error && <p className="form-error" role="alert">{error}</p>}
     {message && <p className="form-success" role="status">{message}</p>}
     {preview && <>

@@ -15,8 +15,8 @@ export function previewStatement(database: BudgetDatabase, accountId: string, in
   const { db } = database;
   const account = db.select().from(accounts).where(and(eq(accounts.id, accountId), eq(accounts.closed, false))).get();
   if (!account) throw userError("errors.statement.chooseAccount");
-  const { currencyDecimals: decimals, currencySymbol: symbol } = readSettings(database);
-  const source = readBankStatement(input, decimals, symbol);
+  const { currencyDecimals: decimals, currencySymbol: symbol, dateFormat } = readSettings(database);
+  const source = readBankStatement(input, decimals, symbol, dateFormat);
   const fileHash = hash(input);
   const repetitions = new Map<string, number>();
   const seenIds = new Map<string, string>();

@@ -186,6 +186,13 @@ export function RecurringCashControl({ schedule, ...props }: { schedule?: Schedu
               <input type="hidden" name="active" value={String(!schedule.active)} />
             </ActionForm>
           )}
+          {schedule && <>
+            <hr />
+            <ActionForm operation="recurring-delete" label={t.forecast.deleteSchedule} onSuccess={close}>
+              <input type="hidden" name="id" value={schedule.id} />
+              <p className="muted">{t.forecast.deleteScheduleNote}</p>
+            </ActionForm>
+          </>}
         </div>
       )}
     </FormModal>

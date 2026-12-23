@@ -15,7 +15,7 @@ Saku is a single-user, self-hosted envelope budget built around payday (Next.js 
 
 ```sh
 npm run dev                 # http://127.0.0.1:3211 (webpack, not turbopack)
-npm test                    # vitest run (no vitest config; tests are colocated *.test.ts)
+npm test                    # vitest run (vitest.config.mts only maps "@/"; tests are colocated *.test.ts)
 npx vitest run src/domain/money.test.ts          # single file
 npx vitest run src/db/budget.test.ts -t "rollover"  # single test by name
 npm run typecheck           # tsc --noEmit

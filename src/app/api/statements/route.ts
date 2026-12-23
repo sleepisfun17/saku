@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { budgetDatabase } from "@/db";
 import { commitStatement, previewStatement } from "@/db/bankStatement";
-import { statementSizeLimit } from "@/domain/bankStatement";
+import { decodeStatement, statementSizeLimit } from "@/domain/bankStatement";
 
 import { uploadError, uploadForm } from "../upload";
 import { userError } from "@/i18n/errors";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       throw userError("errors.statement.chooseAccountAndFile");
     }
     const database = budgetDatabase();
-    const source = await file.text();
+    const source = decodeStatement(new Uint8Array(await file.arrayBuffer()));
     if (form.get("operation") === "preview") return Response.json(previewStatement(database, account, source));
     const token = form.get("token");
     if (form.get("operation") !== "commit" || typeof token !== "string") throw userError("errors.statement.previewFirst");

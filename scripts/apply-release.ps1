@@ -25,6 +25,26 @@ $runtime = Join-Path $target 'runtime'
 $staging = Join-Path $target ".runtime-staging-$id"
 $previous = Join-Path $target ".runtime-previous-$id"
 
+# Deletes all but the newest folders of one kind. A leftover folder must never fail a finished deploy.
+function Remove-OldRuntimes([string]$Kind, [int]$Keep) {
+    $old = Get-ChildItem -LiteralPath $target -Directory -Force |
+        Where-Object {
+            $_.Name -match "^\.runtime-$Kind-[0-9a-f]{32}$" -and $_.FullName -ne $previous -and
+            -not $_.Attributes.HasFlag([System.IO.FileAttributes]::ReparsePoint) -and
+            (Test-Path -LiteralPath (Join-Path $_.FullName '.saku-published') -PathType Leaf)
+        } |
+        Sort-Object LastWriteTimeUtc -Descending |
+        Select-Object -Skip $Keep
+    foreach ($folder in $old) {
+        try {
+            Remove-Item -LiteralPath $folder.FullName -Recurse -Force -ErrorAction Stop
+            Write-Output "Removed old runtime '$($folder.Name)'."
+        } catch {
+            Write-Warning "Could not remove old runtime '$($folder.Name)': $($_.Exception.Message)"
+        }
+    }
+}
+
 function Test-SakuHealth([int]$Port) {
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline) {
@@ -120,6 +140,9 @@ try {
     if (Test-Path -LiteralPath $previous) {
         Write-Output "Previous runtime retained at '$previous' for rollback."
     }
+    # With the one just replaced, this leaves three versions to roll back to.
+    Remove-OldRuntimes 'previous' 2
+    Remove-OldRuntimes 'failed' 1
 } finally {
     if (Test-Path -LiteralPath $staging) {
         Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue

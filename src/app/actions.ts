@@ -11,7 +11,7 @@ import { createCategory, createCategoryGroup, deleteCategory, deleteCategoryGrou
 import { recordCashPlan, removeCashPlan, saveCashPlan } from "@/db/cashForecast";
 import { createLedgerAccount, deleteLedgerEntry, saveLedgerEntry, toggleLedgerStatus } from "@/db/ledger";
 import { reconcileAccount } from "@/db/reconciliation";
-import { resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "@/db/recurrence";
+import { deleteRecurringCash, resolveRecurringCash, saveRecurringCash, toggleRecurringCash } from "@/db/recurrence";
 import { accountTypes, contacts, recurrenceIntervals, transactionStatuses } from "@/db/schema";
 import { dateFormats } from "@/domain/dateFormat";
 import { saveCategoryRule, saveSettings } from "@/db/settings";
@@ -137,6 +137,9 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
       }
       case "recurring-toggle":
         toggleRecurringCash(database, field("id"), choice("active", ["true", "false"]) === "true");
+        break;
+      case "recurring-delete":
+        deleteRecurringCash(database, field("id"));
         break;
       case "recurring-resolve": {
         const existingTransactionId = field("existingTransactionId") || undefined;

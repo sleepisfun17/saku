@@ -64,7 +64,7 @@ When changing your payday, Saku normally updates the current cycle’s end and f
 | **Utang** | Track what each person owes you, what you owe, and partial or full repayments. Link a wallet transaction when money changes hands. For accounts dedicated to one debt, use **Settings → Accounts → Track as Utang** to derive the debt and repayment history from the ledger. |
 | **Analytics** | Review income, spending by category, and cash-flow trends across recent pay cycles. |
 
-Import statements one account at a time. CSV expects `YYYY-MM-DD` dates and a signed `Amount` column or separate `Debit` and `Credit` columns. Optional `Payee`, `Memo`, and `ID` columns help match entries and avoid duplicates. Review matches in the preview before importing.
+Import statements one account at a time. CSV needs a `Date` column and a signed `Amount` column or separate `Debit` and `Credit` columns, with English, Indonesian, or Japanese headers. Commas, semicolons, and tabs all work, as do lines above the header. If every date could be read as day/month or month/day, Saku uses the date format from Settings or asks you to choose one. Optional `Payee`, `Memo`, and `ID` columns help match entries and avoid duplicates. Review matches in the preview before importing.
 
 Use **Organize accounts** to group and reorder the account sidebar. The appearance control beside the Saku logo switches between System, Light, and Dark, and the button next to it switches between English and Indonesian.
 
@@ -117,7 +117,7 @@ Saku uses Next.js App Router, TypeScript, and Tailwind CSS. Drizzle and `better-
 1. Bump `version` in `desktop/package.json`, for example to `0.1.3`, and commit it to `main`.
 2. Push a matching tag: `git tag -a v0.1.3 -m "Saku 0.1.3"` then `git push origin v0.1.3`.
 
-The **Build Windows Desktop App** workflow builds the installer and portable app and attaches them to the GitHub release along with `latest.yml` and the `.blockmap` files, which installed copies use to update themselves. It fails if the tag and the version differ. To change the app icon, edit `scripts/generate-icons.mjs` and run `npm run icons`.
+The **Build Windows Desktop App** workflow runs the tests, then builds the installer and portable app and attaches them to the GitHub release along with `latest.yml` and the `.blockmap` files, which installed copies use to update themselves. It fails if the tag and the version differ. To change the app icon, edit `scripts/generate-icons.mjs` and run `npm run icons`.
 
 Store money as integer minor units and anchor budgeting logic to payday cycles. Run Vitest and TypeScript checks after changing domain logic or the schema. [Project rules](AGENTS.md)
 

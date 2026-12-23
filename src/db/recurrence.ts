@@ -81,6 +81,16 @@ export function toggleRecurringCash({ db }: BudgetDatabase, id: string, active: 
   }
 }
 
+/** Deletes a schedule and its record of handled dates. Transactions already in the ledger stay. */
+export function deleteRecurringCash({ db, sqlite }: BudgetDatabase, id: string) {
+  sqlite.transaction(() => {
+    db.delete(recurringCashResolutions).where(eq(recurringCashResolutions.scheduleId, id)).run();
+    if (!db.delete(recurringCashEntries).where(eq(recurringCashEntries.id, id)).run().changes) {
+      throw userError("errors.forecast.scheduleNotFound");
+    }
+  }).immediate();
+}
+
 export function resolveRecurringCash(
   database: BudgetDatabase,
   scheduleId: string,
