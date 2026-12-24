@@ -53,7 +53,7 @@ function CashPlanFields({ plan, accountId, accountGroups, today, symbol, decimal
   const [interval, setInterval] = useState<string>(recurring?.interval ?? "monthly");
   const [startDate, setStartDate] = useState(plan?.dueDate ?? today);
   const [windowDays, setWindowDays] = useState(String(recurring?.windowDays ?? 0));
-  const repeatLabels = { weekly: t.forecast.weekly, monthly: t.forecast.monthly, yearly: t.forecast.yearly, payday: t.forecast.payday } as const;
+  const repeatLabels = { weekly: t.forecast.weekly, monthly: t.forecast.monthly, bimonthly: t.forecast.bimonthly, yearly: t.forecast.yearly, payday: t.forecast.payday } as const;
 
   const parsedWindowDays = Number(windowDays);
   const windowPreviewText =
@@ -136,7 +136,7 @@ function CashPlanFields({ plan, accountId, accountGroups, today, symbol, decimal
                 onChange={setInterval}
               />
             </Field>
-            {(interval === "monthly" || interval === "yearly") && (
+            {["monthly", "bimonthly", "yearly"].includes(interval) && (
               <Field label={t.forecast.businessDayRuleLabel} hint={t.forecast.businessDayRuleHint}>
                 <CustomSelect
                   name="businessDayRule"

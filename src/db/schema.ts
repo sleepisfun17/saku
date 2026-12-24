@@ -212,7 +212,8 @@ export const accountReconciliations = sqliteTable("account_reconciliations", {
   check("valid_statement_balance", exactMoney(t.statementBalance)),
 ]);
 
-export const recurrenceIntervals = ["weekly", "monthly", "yearly", "payday"] as const;
+/** `bimonthly` is every two months, as Japanese water bills are. */
+export const recurrenceIntervals = ["weekly", "monthly", "bimonthly", "yearly", "payday"] as const;
 export const recurringCashEntries = sqliteTable("recurring_cash_entries", {
   id: text("id").primaryKey().notNull(),
   accountId: text("account_id").notNull().references(() => accounts.id),
@@ -227,7 +228,7 @@ export const recurringCashEntries = sqliteTable("recurring_cash_entries", {
   active: integer("active", { mode: "boolean" }).notNull().default(true),
 }, (t) => [index("recurring_cash_by_account").on(t.accountId),
   check("valid_recurring_cash_amount", sql`${exactMoney(t.amount)} and ${t.amount} <> 0`),
-  check("valid_recurrence", sql`${t.interval} in ('weekly', 'monthly', 'yearly', 'payday') and ${t.active} in (0, 1) and (${t.endDate} is null or ${t.endDate} >= ${t.startDate}) and typeof(${t.windowDays}) = 'integer' and ${t.windowDays} between 0 and 28 and ${t.businessDayRule} in ('exact', 'previous_business_day', 'next_business_day')`),
+  check("valid_recurrence", sql`${t.interval} in ('weekly', 'monthly', 'bimonthly', 'yearly', 'payday') and ${t.active} in (0, 1) and (${t.endDate} is null or ${t.endDate} >= ${t.startDate}) and typeof(${t.windowDays}) = 'integer' and ${t.windowDays} between 0 and 28 and ${t.businessDayRule} in ('exact', 'previous_business_day', 'next_business_day')`),
 ]);
 
 export const recurringCashResolutions = sqliteTable("recurring_cash_resolutions", {

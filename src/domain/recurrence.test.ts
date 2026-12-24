@@ -24,6 +24,14 @@ describe("recurring schedules", () => {
     expect(recurrenceDates({ ...rule, startDate: "2025-08-01", interval: "yearly" }, "2026-07-31")).toEqual(["2025-08-01", "2026-07-31"]);
   });
 
+  it("repeats every two months from the start month, counting from the last day", () => {
+    const rule = { startDate: "2027-01-31", endDate: null, interval: "bimonthly", businessDayRule: "next_business_day" } as const;
+    // 2027-01-31 is a Sunday and 2027-07-31 a Saturday.
+    expect(recurrenceDates(rule, "2027-10-31")).toEqual(["2027-02-01", "2027-03-31", "2027-05-31", "2027-08-02", "2027-09-30"]);
+    expect(recurrenceDates({ startDate: "2026-12-15", endDate: "2027-04-14", interval: "bimonthly" }, "2027-12-31"))
+      .toEqual(["2026-12-15", "2027-02-15"]);
+  });
+
   it("still repeats monthly", () => {
     expect(recurrenceDates({ startDate: "2026-01-31", endDate: null, interval: "monthly" }, "2026-03-31"))
       .toEqual(["2026-01-31", "2026-02-28", "2026-03-31"]);

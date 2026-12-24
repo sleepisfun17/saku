@@ -45,9 +45,6 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
     return null;
   };
 
-  const intervalLabel = (interval: "weekly" | "monthly" | "yearly" | "payday") =>
-    interval === "payday" ? t.forecast.payday : interval === "weekly" ? t.forecast.weekly : interval === "yearly" ? t.forecast.yearly : t.forecast.monthly;
-
   const businessRuleLabel = (rule: "exact" | "previous_business_day" | "next_business_day") =>
     rule === "next_business_day" ? ` · ${t.forecast.ruleNextBusiness}` : rule === "previous_business_day" ? ` · ${t.forecast.rulePrevBusiness}` : "";
 
@@ -76,7 +73,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
           <div>{item.title}</div>
           {schedule && (
             <small className="ledger-note">
-              {intervalLabel(schedule.interval)}
+              {t.forecast[schedule.interval]}
               {businessRuleLabel(schedule.businessDayRule)}
               {schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}
             </small>
@@ -183,7 +180,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
                     <th scope="row">
                       <div>{schedule.title}</div>
                       <small className="ledger-note">
-                        {intervalLabel(schedule.interval)}
+                        {t.forecast[schedule.interval]}
                         {businessRuleLabel(schedule.businessDayRule)}
                         {schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}
                       </small>

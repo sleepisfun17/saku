@@ -145,6 +145,27 @@ describe("Saku v1 backup settings and historical layouts", () => {
     } finally { rmSync(folder, { recursive: true, force: true }); }
   }, 30_000); // A real file plus every migration: slow on Windows CI runners.
 
+  it("migration 0015 accepts every two months and keeps schedules and their resolutions", () => {
+    const sqlite = new Database(":memory:");
+    try {
+      const migrations = readMigrationFiles({ migrationsFolder: "drizzle" });
+      sqlite.pragma("foreign_keys = OFF"); // as openBudgetDatabase does while migrating
+      for (const { sql } of migrations.slice(0, 14)) for (const statement of sql) sqlite.exec(statement);
+      seedRulesAndSchedules(sqlite);
+      for (const statement of migrations[14].sql) sqlite.exec(statement);
+      sqlite.exec("update recurring_cash_entries set interval = 'yearly', window_days = 5, business_day_rule = 'next_business_day', end_date = '2028-01-01', active = 0");
+      expect(() => sqlite.exec("update recurring_cash_entries set interval = 'bimonthly'")).toThrow();
+      sqlite.pragma("foreign_keys = OFF");
+      const before = sqlite.prepare("select * from recurring_cash_entries").all();
+      for (const statement of migrations[15].sql) sqlite.exec(statement);
+      expect(sqlite.prepare("select * from recurring_cash_entries").all()).toEqual(before);
+      expect(sqlite.prepare("select * from recurring_cash_resolutions").all()).toHaveLength(1);
+      expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+      sqlite.exec("update recurring_cash_entries set interval = 'bimonthly'");
+      expect(() => sqlite.exec("update recurring_cash_entries set interval = 'sometimes'")).toThrow();
+    } finally { sqlite.close(); }
+  });
+
   it("restores a backup made before repeating goals and yearly schedules, and round-trips the new fields", () => {
     const database = openBudgetDatabase(":memory:");
     try {
