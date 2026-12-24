@@ -530,8 +530,27 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .month-amounts { display: grid; gap: 13px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--tint); }
 .month-amounts-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 11px; }
 .month-amounts-fill small { flex: 1 1 200px; color: var(--muted); font-size: .78rem; }
-.month-amounts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 11px; align-items: start; }
-.month-amounts-grid input { width: 100%; text-align: right; }
+.month-round { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 11px; font-size: .88rem; font-weight: 650; }
+.month-round .segmented-control { flex: 1 1 260px; max-width: 360px; grid-template-columns: repeat(4, auto); }
+.month-round .segmented-control button { padding: 0 6px; white-space: nowrap; }
+.month-round .segmented-control button.active { background: var(--surface); box-shadow: 0 1px 3px var(--shadow-soft); }
+.month-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 7px 20px; }
+.month-rows.compared { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.month-row { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; align-items: center; font-size: .86rem; }
+.compared .month-row { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr) minmax(96px, 1.1fr) 50px; }
+.month-row label { font-weight: 650; }
+.month-row input { width: 100%; min-width: 0; min-height: 36px; padding-block: 5px; text-align: right; font-variant-numeric: tabular-nums; }
+.month-head { color: var(--muted); font-size: .76rem; font-weight: 600; }
+.month-head span:not(:first-child), .month-past, .month-change { text-align: right; }
+.month-past, .month-change { font-variant-numeric: tabular-nums; }
+.month-past small, .month-change-hint { color: var(--muted); font-size: .74rem; }
+.month-change { color: var(--muted); font-size: .8rem; }
+.schedule-more { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 11px; }
+@media (max-width: 480px) {
+  .compared .month-row { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) minmax(76px, 1.1fr) 48px; gap: 5px; font-size: .8rem; }
+  .month-past small { display: block; line-height: 1.1; }
+  .month-row input { padding-inline: 7px; }
+}
 .month-amounts-saving { display: grid; gap: 3px; margin: 0; padding-top: 11px; border-top: 1px solid var(--line); font-size: .9rem; }
 .month-amounts-saving small { color: var(--muted); font-size: .78rem; }
 .bill-saving { display: block; margin: 2px 0 3px; color: var(--muted); font-size: .76rem; font-weight: 500; white-space: normal; }

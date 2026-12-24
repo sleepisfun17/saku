@@ -62,24 +62,46 @@ export function pastBills(
     .sort((left, right) => left.month.localeCompare(right.month));
 }
 
+/** Rounds up to a multiple of `step`. */
+export function roundUpTo(amount: bigint, step: bigint): number {
+  return minorUnits(((amount + step - 1n) / step) * step);
+}
+
+const threeFigures = (amount: bigint) => 10n ** BigInt(Math.max(0, amount.toString().length - 3));
+
 /** Rounds up to three figures, so a worked-out amount doesn't look exact. */
 export function roundUp(amount: bigint): number {
-  const unit = 10n ** BigInt(Math.max(0, amount.toString().length - 3));
-  return minorUnits(((amount + unit - 1n) / unit) * unit);
+  return roundUpTo(amount, threeFigures(amount));
+}
+
+/** Steps worth rounding these amounts to, fitted to the largest: 100, 500 and 1,000 for a bill of 22,600. */
+export function roundingSteps(amounts: readonly number[]): number[] {
+  const unit = Number(threeFigures(BigInt(Math.max(0, ...amounts))));
+  return [unit, unit * 5, unit * 10];
 }
 
 const estimate = (amount: number, percent: number) => roundUp((BigInt(amount) * BigInt(100 + percent) + 99n) / 100n);
 
 export type FilledMonth = { amount: number; from: string; estimated: boolean };
 
-/** The latest bill for each calendar month. Bills from before the household changed are adjusted. */
-export function fillMonths(bills: readonly PastBill[], change: HouseholdChange | null): Map<number, FilledMonth> {
+function latestBills(bills: readonly PastBill[]): Map<number, PastBill> {
   const latest = new Map<number, PastBill>();
   for (const bill of bills) {
     const known = latest.get(monthNumber(bill.month));
     if (!known || known.month < bill.month) latest.set(monthNumber(bill.month), bill);
   }
-  return new Map([...latest].map(([month, bill]) => {
+  return latest;
+}
+
+/** What was really paid: the latest bill for each calendar month, and the one a year before it. */
+export function compareMonths(bills: readonly PastBill[]): Map<number, { latest: PastBill; before: PastBill | null }> {
+  return new Map([...latestBills(bills)].map(([month, latest]) =>
+    [month, { latest, before: bills.find((bill) => bill.month === shiftMonth(latest.month, -12)) ?? null }]));
+}
+
+/** The latest bill for each calendar month. Bills from before the household changed are adjusted. */
+export function fillMonths(bills: readonly PastBill[], change: HouseholdChange | null): Map<number, FilledMonth> {
+  return new Map([...latestBills(bills)].map(([month, bill]) => {
     const estimated = Boolean(change && change.percent !== 0 && bill.month < change.month);
     return [month, { amount: estimated ? estimate(bill.amount, change!.percent) : bill.amount, from: bill.month, estimated }];
   }));

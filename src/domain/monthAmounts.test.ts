@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountForMonth, fillMonths, pastBills, scheduleMonths, suggestedPercent } from "./monthAmounts";
+import { amountForMonth, compareMonths, fillMonths, pastBills, roundingSteps, roundUpTo, scheduleMonths, suggestedPercent } from "./monthAmounts";
 
 const today = "2026-12-24";
 
@@ -41,6 +41,20 @@ describe("filling months", () => {
   it("keeps small and lowered amounts sensible", () => {
     const at = (amount: number, percent: number) => fillMonths([{ month: "2026-01", amount }], { month: "2026-05", percent }).get(1)!.amount;
     expect([at(99, 50), at(1, -90), at(10_000, -50), at(4_503_599_627_370_000, 0)]).toEqual([149, 1, 5000, 4_503_599_627_370_000]);
+  });
+
+  it("compares the latest bill with the one a year before, unadjusted", () => {
+    const compared = compareMonths(bills);
+    expect(compared.get(12)).toEqual({ latest: { month: "2026-12", amount: 13500 }, before: { month: "2025-12", amount: 9000 } });
+    expect(compared.get(1)).toEqual({ latest: { month: "2026-01", amount: 15010 }, before: null });
+    expect(compared.has(2)).toBe(false);
+  });
+
+  it("offers rounding steps that fit the amounts, and always rounds up", () => {
+    expect(roundingSteps([7400, 22600])).toEqual([100, 500, 1000]);
+    expect(roundingSteps([2_260_000])).toEqual([10_000, 50_000, 100_000]);
+    expect(roundingSteps([])).toEqual([1, 5, 10]);
+    expect([roundUpTo(7401n, 500n), roundUpTo(7500n, 500n), roundUpTo(22_600n, 1000n)]).toEqual([7500, 7500, 23_000]);
   });
 
   it("suggests the rise from matching months, or nothing without any", () => {

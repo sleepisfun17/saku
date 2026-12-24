@@ -12,10 +12,12 @@ import { EASE_EXIT, EASE_OUT } from "./motion";
 import { useApplyChange } from "./use-apply-change";
 import { useConfirm } from "./use-confirm";
 
-export function ActionForm({ operation, children, label, onSuccess, className, embedded = false, danger = false }: {
+export function ActionForm({ operation, children, label, onSuccess, className, embedded = false, danger = false, secondary = false }: {
   operation: string; children: ReactNode; label?: string; onSuccess?: () => void; className?: string; embedded?: boolean;
   /** The form deletes something: its button is red and needs a second click. */
   danger?: boolean;
+  /** A side action next to the form's main one. */
+  secondary?: boolean;
 }) {
   const { t } = useLocale();
   const [state, action, pending] = useApplyChange();
@@ -41,7 +43,7 @@ export function ActionForm({ operation, children, label, onSuccess, className, e
     {children}
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
     {state.success && !onSuccess && !embedded && <p className="form-success" role="status">{state.message ?? t.common.saved}</p>}
-    {!embedded && <div className="form-footer"><button className={`button ${danger ? "danger" : "primary"} morph-button`} type="submit" disabled={pending} onBlur={reset}>
+    {!embedded && <div className="form-footer"><button className={`button ${danger ? "danger" : secondary ? "secondary" : "primary"} morph-button`} type="submit" disabled={pending} onBlur={reset}>
       <AnimatePresence mode="popLayout" initial={false}>
         <m.span
           key={confirming && buttonState === "idle" ? "confirm" : buttonState}

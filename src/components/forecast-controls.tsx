@@ -216,22 +216,23 @@ export function RecurringCashControl({ schedule, className = "button secondary",
               recurring={schedule ?? {}}
             />
           </ActionForm>
-          {schedule && (
-            <ActionForm
-              operation="recurring-toggle"
-              label={schedule.active ? t.forecast.pauseSchedule : t.forecast.resumeSchedule}
-              onSuccess={close}
-            >
-              <input type="hidden" name="id" value={schedule.id} />
-              <input type="hidden" name="active" value={String(!schedule.active)} />
-            </ActionForm>
-          )}
           {schedule && <>
             <hr />
-            <ActionForm danger operation="recurring-delete" label={t.forecast.deleteSchedule} onSuccess={close}>
-              <input type="hidden" name="id" value={schedule.id} />
-              <p className="muted">{t.forecast.deleteScheduleNote}</p>
-            </ActionForm>
+            <p className="muted">{t.forecast.deleteScheduleNote}</p>
+            <div className="schedule-more">
+              <ActionForm
+                secondary
+                operation="recurring-toggle"
+                label={schedule.active ? t.forecast.pauseSchedule : t.forecast.resumeSchedule}
+                onSuccess={close}
+              >
+                <input type="hidden" name="id" value={schedule.id} />
+                <input type="hidden" name="active" value={String(!schedule.active)} />
+              </ActionForm>
+              <ActionForm danger operation="recurring-delete" label={t.forecast.deleteSchedule} onSuccess={close}>
+                <input type="hidden" name="id" value={schedule.id} />
+              </ActionForm>
+            </div>
           </>}
         </div>
       )}
