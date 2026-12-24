@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { History, Loader2 } from "lucide-react";
 import { shiftMonth } from "@/domain/cycleEngine";
-import { formatMoneyInput, sumMoney } from "@/domain/money";
+import { perPayday, yearTotal } from "@/domain/billSaving";
+import { formatMoney, formatMoneyInput, sumMoney, tryEvaluateMoneyMagnitude } from "@/domain/money";
 import {
   fillMonths, maxPastMonths, percentLimits, scheduleMonths, suggestedPercent, type MonthAmounts, type MonthlyInterval, type PastBill,
 } from "@/domain/monthAmounts";
@@ -16,13 +17,15 @@ import { Field } from "./forms";
 type Box = { text: string; note?: { from: string; estimated: boolean } };
 
 /** One amount per calendar month, for bills like heating that are not the same all year. */
-export function MonthAmountFields({ initial, interval, startDate, windowDays, kind, categoryId, today, symbol, decimals, onFilled }: {
+export function MonthAmountFields({ initial, interval, startDate, windowDays, kind, categoryId, usualAmount, today, symbol, decimals, onFilled }: {
   initial: MonthAmounts;
   interval: MonthlyInterval;
   startDate: string;
   windowDays: number;
   kind: string;
   categoryId: string;
+  /** The text in the usual amount field. */
+  usualAmount: string;
   today: string;
   symbol: string;
   decimals: number;
@@ -102,6 +105,14 @@ export function MonthAmountFields({ initial, interval, startDate, windowDays, ki
     ...Array.from({ length: maxPastMonths }, (_, index) => shiftMonth(thisMonth, -index)).map((month) => ({ value: month, label: fullName(month) }))];
   const suggested = bills && changeMonth ? suggestedPercent(bills, changeMonth) : null;
 
+  // What the year comes to with the amounts as typed. A blank month counts as the usual amount.
+  const months = scheduleMonths(validStart ? startDate : `${thisMonth}-01`, interval);
+  const amounts = months.map((month) => tryEvaluateMoneyMagnitude(boxes[month]?.text.trim() || usualAmount, decimals, symbol));
+  const year = kind === "payment" && validStart && amounts.every((amount) => amount !== null && amount > 0)
+    ? yearTotal({ startDate, interval, amount: 0, monthAmounts: Object.fromEntries(months.map((month, index) => [month, amounts[index]!])) })
+    : null;
+  const money = (amount: number) => formatMoney(amount, symbol, decimals);
+
   return (
     <div className="month-amounts" role="group" aria-label={t.forecast.byMonthLabel}>
       <div className="month-amounts-fill">
@@ -130,7 +141,7 @@ export function MonthAmountFields({ initial, interval, startDate, windowDays, ki
         </div>
       )}
       <div className="month-amounts-grid">
-        {scheduleMonths(validStart ? startDate : `${thisMonth}-01`, interval).map((month) => {
+        {months.map((month) => {
           const box = boxes[month];
           const note = box?.note && fill(box.note.estimated ? t.forecast.monthEstimated : t.forecast.monthActual, { month: shortName(box.note.from) });
           return (
@@ -141,6 +152,12 @@ export function MonthAmountFields({ initial, interval, startDate, windowDays, ki
           );
         })}
       </div>
+      {year !== null && (
+        <p className="month-amounts-saving" role="status">
+          <strong>{fill(t.forecast.savingEach, { amount: money(perPayday(year)) })}</strong>
+          <small>{fill(t.forecast.savingYear, { amount: money(year) })}</small>
+        </p>
+      )}
     </div>
   );
 }

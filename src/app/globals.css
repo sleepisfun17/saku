@@ -532,6 +532,10 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .month-amounts-fill small { flex: 1 1 200px; color: var(--muted); font-size: .78rem; }
 .month-amounts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 11px; align-items: start; }
 .month-amounts-grid input { width: 100%; text-align: right; }
+.month-amounts-saving { display: grid; gap: 3px; margin: 0; padding-top: 11px; border-top: 1px solid var(--line); font-size: .9rem; }
+.month-amounts-saving small { color: var(--muted); font-size: .78rem; }
+.bill-saving { display: block; margin: 2px 0 3px; color: var(--muted); font-size: .76rem; font-weight: 500; white-space: normal; }
+.bill-saving b { color: var(--ink); font-weight: 650; }
 .inline-entry-error td { padding-top: 0; border-top: 0; background: var(--tint); }
 
 .combobox { position: relative; min-width: 0; }

@@ -27,6 +27,13 @@ function paydaysThrough(database: BudgetDatabase, schedule: ScheduleRow, end: st
   return [...cycles.values()].map(({ startDate }) => startDate).sort();
 }
 
+/** The first month whose paydays matter: that of the oldest "each payday" schedule, or `month` if that is earlier. */
+export function firstPaydayMonth({ db }: BudgetDatabase, month: string): string {
+  const earliest = db.select({ startDate: recurringCashEntries.startDate }).from(recurringCashEntries)
+    .where(eq(recurringCashEntries.interval, "payday")).orderBy(recurringCashEntries.startDate).get()?.startDate.slice(0, 7);
+  return earliest && earliest < month ? earliest : month;
+}
+
 /** Paydays for a range of months: the saved ones, and beyond them what today's settings give. Saves nothing. */
 export function projectedPaydays(database: BudgetDatabase, firstMonth: string, lastMonth: string): string[] {
   const settings = readSettings(database);

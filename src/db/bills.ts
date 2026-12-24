@@ -7,7 +7,7 @@ import { recurrenceOccurrences } from "../domain/recurrence";
 import { readSettings, type BudgetDatabase } from ".";
 import { accountPickerGroups } from "./accountSidebar";
 import { linkableTransactions, type LinkableTransaction } from "./cashForecast";
-import { projectedPaydays, scheduledOccurrences } from "./recurrence";
+import { firstPaydayMonth, projectedPaydays, scheduledOccurrences } from "./recurrence";
 import { accounts, categories, plannedCashEntries, recurringCashEntries, recurringCashResolutions, transactions } from "./schema";
 
 const MONTHS_EACH_WAY = 12;
@@ -26,9 +26,7 @@ export function billsWorkspace(database: BudgetDatabase, date?: string) {
     const accountName = (id: string) => accountList.get(id)?.name ?? "";
     const isOpen = (id: string) => accountList.get(id)?.closed === false;
 
-    const earliest = db.select({ startDate: recurringCashEntries.startDate }).from(recurringCashEntries)
-      .where(eq(recurringCashEntries.interval, "payday")).orderBy(recurringCashEntries.startDate).get()?.startDate.slice(0, 7);
-    const paydays = projectedPaydays(database, earliest && earliest < firstMonth ? earliest : firstMonth, shiftMonth(lastMonth, 1));
+    const paydays = projectedPaydays(database, firstPaydayMonth(database, firstMonth), shiftMonth(lastMonth, 1));
     const { schedules, occurrences } = scheduledOccurrences(database, undefined, lastDate, paydays);
     const scheduleById = new Map(schedules.map((schedule) => [schedule.id, schedule]));
     const status = (dueDate: string, dueDateEnd: string | null) => ((dueDateEnd ?? dueDate) < today ? "overdue" as const : "open" as const);

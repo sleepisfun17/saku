@@ -1,6 +1,6 @@
 import { holidayRules, paydayForMonth, shiftDate, shiftMonth } from "./cycleEngine";
 
-type RecurrenceRule = {
+export type RecurrenceRule = {
   startDate: string;
   endDate: string | null;
   interval: "weekly" | "monthly" | "bimonthly" | "yearly" | "payday";

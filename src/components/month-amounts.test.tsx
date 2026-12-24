@@ -67,3 +67,14 @@ it("needs a category, and says when nothing or no answer came back", async () =>
   expect(screen.getByText(/Couldn't read/)).toBeTruthy();
   expect(box("February").value).toBe("9000");
 });
+
+it("says how much to set aside each payday, as amounts are typed", () => {
+  open();
+  // Eleven months at 15,000 and one at 9,000.
+  expect(screen.getByText("Set aside ¥14,500 each payday to cover the year")).toBeTruthy();
+  expect(screen.getByText(/comes to ¥174,000/)).toBeTruthy();
+  fireEvent.change(box("January"), { target: { value: "20000+4000" } });
+  expect(screen.getByText(/comes to ¥183,000/)).toBeTruthy();
+  fireEvent.change(box("Usual amount"), { target: { value: "" } });
+  expect(screen.queryByText(/each payday to cover/)).toBeNull();
+});

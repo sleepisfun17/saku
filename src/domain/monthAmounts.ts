@@ -62,12 +62,13 @@ export function pastBills(
     .sort((left, right) => left.month.localeCompare(right.month));
 }
 
-/** Changes an amount by a percentage and rounds up to three figures, so it doesn't look exact. */
-function estimate(amount: number, percent: number): number {
-  const scaled = (BigInt(amount) * BigInt(100 + percent) + 99n) / 100n;
-  const unit = 10n ** BigInt(Math.max(0, scaled.toString().length - 3));
-  return minorUnits(((scaled + unit - 1n) / unit) * unit);
+/** Rounds up to three figures, so a worked-out amount doesn't look exact. */
+export function roundUp(amount: bigint): number {
+  const unit = 10n ** BigInt(Math.max(0, amount.toString().length - 3));
+  return minorUnits(((amount + unit - 1n) / unit) * unit);
 }
+
+const estimate = (amount: number, percent: number) => roundUp((BigInt(amount) * BigInt(100 + percent) + 99n) / 100n);
 
 export type FilledMonth = { amount: number; from: string; estimated: boolean };
 

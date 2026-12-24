@@ -14,6 +14,7 @@ import { getMessages, fill } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { budgetDatabase } from "@/db";
+import { billSavings } from "@/db/billSaving";
 import { setupProgress } from "@/db/setup";
 import { HelpTip } from "@/components/help-tip";
 import { RollingMoney } from "@/components/motion";
@@ -53,6 +54,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const setup = setupProgress(budgetDatabase());
   const { rows, groups, cycle, calendar, settings: { currencySymbol: symbol, currencyDecimals: decimals, dateFormat } } = budget;
   const summary = calendar ?? budget;
+  const savings = !monthly && !multiView && cycle.nominalMonth === budget.currentMonth ? billSavings(budgetDatabase(), cycle, rows) : null;
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   // On a phone, long amounts such as Rp12.500.000 go on their own line below the category name.
   const wideAmounts = rows.some(({ budgeted, activity, available }) => [budgeted, activity, available].some((amount) => money(amount).length > 9));
@@ -125,6 +127,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                 const goalHint = row.suggestedFunding > 0
                   ? `${locale === "id" ? "Saran" : "Suggested"} ${money(row.suggestedFunding)}${row.goalDate ? ` ${t.budget.goalDue} ${dayLabel(row.goalDate, true, locale, dateFormat)}` : ""}`
                   : undefined;
+                const saving = savings?.get(row.categoryId);
                 return <tr key={row.categoryId}>
                   <th scope="row">
                     <span className="category-name" title={row.category.name}>
@@ -136,6 +139,13 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                         groups={groups} symbol={symbol} decimals={decimals}
                         targets={rows.filter(({ categoryId }) => categoryId !== row.categoryId).map(({ category }) => category)} />
                     </span>
+                    {saving && <small className="bill-saving">
+                      {fill(t.budget.savingEach, { amount: money(saving.each) })}
+                      {saving.now > 0 && <> · <b>{fill(t.budget.savingNow, { amount: money(saving.now) })}</b></>}
+                      {saving.first && <> · <b>{fill(t.budget.savingExtra, { amount: money(saving.first.amount), date: dayLabel(saving.first.date, false, locale, dateFormat) })}</b></>}
+                      {saving.most && <> {fill(t.budget.savingMost, { amount: money(saving.most.amount), date: dayLabel(saving.most.date, false, locale, dateFormat) })}</>}
+                      {!saving.now && !saving.first && <> · {t.budget.savingOnTrack}</>}
+                    </small>}
                     {row.rolloverMode !== "carry_over" && <span className={`pill rollover mobile-rollover ${row.rolloverMode}`}>{rollovers[row.rolloverMode]}</span>}
                   </th>
                   <td>{row.rolloverMode !== "carry_over" && <span className={`pill rollover ${row.rolloverMode}`} title={row.carried ? `${money(row.carried)}` : undefined}>{rollovers[row.rolloverMode]}</span>}</td>

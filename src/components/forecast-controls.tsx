@@ -187,6 +187,7 @@ function CashPlanFields({ plan, accountId, accountGroups, today, symbol, decimal
           windowDays={Number.isInteger(parsedWindowDays) && parsedWindowDays >= 0 && parsedWindowDays <= 28 ? parsedWindowDays : 0}
           kind={kind}
           categoryId={categoryId}
+          usualAmount={amount}
           today={today}
           symbol={symbol}
           decimals={decimals}
