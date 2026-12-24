@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useLocale } from "@/i18n/client";
 
-export type ComboboxOption = { value: string; label: string; meta?: string };
+export type ComboboxOption = { value: string; label: string; meta?: string; /** Listed only once its name is typed. */ searchOnly?: boolean };
 export type ComboboxGroup = { label: string; options: ComboboxOption[] };
 
 export function Combobox({
@@ -53,14 +53,18 @@ export function Combobox({
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q || (open && query === displayValue)) return groups.filter((group) => group.options.length > 0);
+    if (!q || (open && query === displayValue)) {
+      return groups
+        .map((group) => ({ ...group, options: group.options.filter(({ searchOnly }) => !searchOnly) }))
+        .filter((group) => group.options.length > 0);
+    }
     return groups
       .map((group) => ({
         ...group,
         options: group.options.filter(
           (option) =>
             option.label.toLowerCase().includes(q) ||
-            group.label.toLowerCase().includes(q),
+            (!option.searchOnly && group.label.toLowerCase().includes(q)),
         ),
       }))
       .filter((group) => group.options.length > 0);
@@ -71,8 +75,21 @@ export function Combobox({
   const [syncedQuery, setSyncedQuery] = useState({ query, open });
   if (syncedQuery.query !== query || syncedQuery.open !== open) {
     setSyncedQuery({ query, open });
-    setActiveIndex(0);
+    // Opening the list starts at the current choice, so Enter keeps it.
+    setActiveIndex(query === displayValue ? Math.max(0, flatOptions.findIndex((option) => option.value === value)) : 0);
   }
+
+  const menuRef = useRef<HTMLDivElement>(null);
+  const hovered = useRef(false);
+  useEffect(() => {
+    const menu = menuRef.current;
+    const option = menu?.querySelector<HTMLElement>(".combobox-option.active");
+    if (!open || !menu || !option || hovered.current) return;
+    if (option.offsetTop < menu.scrollTop) menu.scrollTop = option.offsetTop;
+    else if (option.offsetTop + option.offsetHeight > menu.scrollTop + menu.clientHeight) {
+      menu.scrollTop = option.offsetTop + option.offsetHeight - menu.clientHeight;
+    }
+  }, [open, activeIndex]);
 
   const commitTextOrSelected = () => {
     const trimmed = query.trim();
@@ -103,6 +120,7 @@ export function Combobox({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    hovered.current = false;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (!open) {
@@ -185,7 +203,7 @@ export function Combobox({
         onKeyDown={handleKeyDown}
       />
       {open && !disabled && (
-        <div className="combobox-menu" id={listboxId} role="listbox" aria-label={ariaLabel}>
+        <div ref={menuRef} className="combobox-menu" id={listboxId} role="listbox" aria-label={ariaLabel}>
           {filteredGroups.length === 0 ? (
             <div className="combobox-empty">
               {allowCreate && query.trim()
@@ -194,7 +212,7 @@ export function Combobox({
             </div>
           ) : (
             filteredGroups.map((group) => (
-              <div key={group.label} className="combobox-group">
+              <div key={`${group.label}:${group.options[0]!.value}`} className="combobox-group">
                 <div className="combobox-group-label">{group.label}</div>
                 {group.options.map((option) => {
                   runningIndex += 1;
@@ -212,7 +230,10 @@ export function Combobox({
                         event.preventDefault();
                         selectOption(option);
                       }}
-                      onMouseEnter={() => setActiveIndex(idx)}
+                      onMouseEnter={() => {
+                        hovered.current = true;
+                        setActiveIndex(idx);
+                      }}
                     >
                       <span>{option.label}</span>
                       {option.meta && <small>{option.meta}</small>}
@@ -292,12 +313,8 @@ export function buildCategoryGroups({
   labels?: { options: string; split: string; uncategorized: string };
 }): ComboboxGroup[] {
   const groups: ComboboxGroup[] = [];
-  const special: ComboboxOption[] = [];
-  if (allowSplit) {
-    special.push({ value: "__split__", label: labels?.split ?? "Split transaction" });
-  }
-  special.push({ value: "", label: labels?.uncategorized ?? "Uncategorized" });
-  groups.push({ label: labels?.options ?? "Options", options: special });
+  const optionsLabel = labels?.options ?? "Options";
+  groups.push({ label: optionsLabel, options: [{ value: "", label: labels?.uncategorized ?? "Uncategorized" }] });
 
   const byGroup = new Map<string, ComboboxOption[]>();
   for (const category of categories) {
@@ -312,6 +329,10 @@ export function buildCategoryGroups({
     if (!options || options.length === 0) continue;
     if (group.hidden && !options.some((opt) => opt.value === selectedCategoryId)) continue;
     groups.push({ label: group.name, options });
+  }
+  // Splitting has its own button; typing "split" here still finds it.
+  if (allowSplit) {
+    groups.push({ label: optionsLabel, options: [{ value: "__split__", label: labels?.split ?? "Split transaction", searchOnly: true }] });
   }
   return groups;
 }

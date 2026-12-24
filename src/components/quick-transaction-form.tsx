@@ -1,25 +1,24 @@
 "use client";
 
 import { startTransition, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Split, Trash2 } from "lucide-react";
 import { m } from "motion/react";
 import { SPRING_CONTROL } from "./motion";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { ledgerWorkspace } from "@/db/ledger";
-import { formatMoney, formatMoneyInput, sumMoney, tryEvaluateMoneyMagnitude } from "@/domain/money";
+import { formatMoney, formatMoneyInput, tryEvaluateMoneyMagnitude } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
-import { fill } from "@/i18n";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
 import { DateField } from "./date-field";
+import { SplitEditor } from "./ledger/split-editor";
+import { useSplits } from "./ledger/use-splits";
 import { useApplyChange } from "./use-apply-change";
 import { useConfirm } from "./use-confirm";
 
 type LedgerData = ReturnType<typeof ledgerWorkspace>;
 type Entry = LedgerData["entries"][number];
-
-type SplitDraft = { id: number; categoryId: string; amount: string; notes: string };
 
 export function QuickTransactionForm({
   accounts,
@@ -103,20 +102,6 @@ export function QuickTransactionForm({
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [cleared, setCleared] = useState(entry ? entry.status !== "uncleared" : false);
 
-  const [splits, setSplits] = useState<SplitDraft[]>(() =>
-    childrenEntries.length > 0
-      ? childrenEntries.map((child, index) => ({
-          id: index,
-          categoryId: child.categoryId ?? "",
-          amount: formatMoneyInput(Math.abs(child.amount), symbol, decimals),
-          notes: child.notes,
-        }))
-      : [
-          { id: 0, categoryId: "", amount: "", notes: "" },
-          { id: 1, categoryId: "", amount: "", notes: "" },
-        ],
-  );
-
   useEffect(() => {
     if (state.success || deleteState.success) onSuccess?.();
   }, [state.success, deleteState.success, onSuccess]);
@@ -162,11 +147,13 @@ export function QuickTransactionForm({
   const evaluatedTotal = tryEvaluateMoneyMagnitude(amountText, decimals, symbol);
   const signMultiplier = kind === "income" || (kind === "transfer" && transferDirection === "in") ? 1 : -1;
 
-  const splitRemaining = useMemo(() => {
-    if (categoryId !== "__split__" || evaluatedTotal === null) return null;
-    const parts = splits.map((row) => tryEvaluateMoneyMagnitude(row.amount, decimals, symbol) ?? 0);
-    return evaluatedTotal - sumMoney(parts);
-  }, [categoryId, evaluatedTotal, splits, decimals, symbol]);
+  const splits = useSplits({ entry, storedLines: childrenEntries, total: evaluatedTotal, symbol, decimals });
+  const isSplit = kind !== "transfer" && categoryId === "__split__";
+  const chooseCategory = (next: string) => {
+    if (next === "__split__") splits.start(categoryId);
+    setCategoryTouched(true);
+    setCategoryId(next);
+  };
 
   const categoryDisplay =
     categoryId === "__split__"
@@ -217,13 +204,7 @@ export function QuickTransactionForm({
     } else {
       formData.set("payeeName", payeeName);
       if (categoryId === "__split__") {
-        for (const row of splits) {
-          const parsed = tryEvaluateMoneyMagnitude(row.amount, decimals, symbol);
-          const signed = parsed !== null ? parsed * signMultiplier : null;
-          formData.append("splitCategory", row.categoryId);
-          formData.append("splitAmount", signed !== null ? formatMoneyInput(signed, symbol, decimals) : row.amount);
-          formData.append("splitNotes", row.notes);
-        }
+        if (!protectedSplit && !splits.appendTo(formData, signMultiplier)) return;
       } else {
         formData.set("categoryId", categoryId);
       }
@@ -240,6 +221,8 @@ export function QuickTransactionForm({
     formData.set("id", entry.id);
     startTransition(() => deleteAction(formData));
   };
+
+  const error = (isSplit ? splits.error : null) ?? state.error ?? deleteState.error;
 
   const showExpressionHint =
     amountText.trim() !== "" && /[+\-*/()]/.test(amountText.trim()) && evaluatedTotal !== null;
@@ -352,105 +335,37 @@ export function QuickTransactionForm({
                   onSelect={handlePayeeSelect}
                 />
               </Field>
-              <Field label={t.common.category}>
-                <Combobox
-                  value={categoryId}
-                  displayValue={categoryDisplay}
-                  groups={categoryOptions}
-                  ariaLabel={t.common.category}
-                  disabled={isOpeningBalance}
-                  onSelect={(val) => {
-                    setCategoryTouched(true);
-                    setCategoryId(val);
-                  }}
-                />
-              </Field>
+              {!isSplit && (
+                <div className="category-split">
+                  <Field label={t.common.category}>
+                    <Combobox
+                      value={categoryId}
+                      displayValue={categoryDisplay}
+                      groups={categoryOptions}
+                      ariaLabel={t.common.category}
+                      disabled={isOpeningBalance}
+                      onSelect={chooseCategory}
+                    />
+                  </Field>
+                  {!isOpeningBalance && (
+                    <button type="button" className="button secondary split-start" title={t.ledger.splitHint} onClick={() => chooseCategory("__split__")}>
+                      <Split size={14} /> {t.ledger.splitAction}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
-          {kind !== "transfer" && categoryId === "__split__" && (
-            <div className="split-fields">
-              <div className="split-header">
-                <strong>{t.ledger.splitItems}</strong>
-                {splitRemaining !== null && (
-                  <span className={`pill ${splitRemaining === 0 ? "status cleared" : "status partial"}`}>
-                    {t.ledger.remaining}: {formatMoney(splitRemaining, symbol, decimals)}
-                  </span>
-                )}
-              </div>
-              {splits.map((row, index) => {
-                const rowLabel = categories.find((c) => c.id === row.categoryId)?.name ?? t.common.uncategorized;
-                return (
-                  <div className="split-row" key={row.id}>
-                    <Field label={`${t.ledger.splitBadge} ${index + 1}`}>
-                      <Combobox
-                        value={row.categoryId}
-                        displayValue={rowLabel}
-                        groups={buildCategoryGroups({
-                          categories,
-                          categoryGroups,
-                          selectedCategoryId: row.categoryId,
-                          allowSplit: false,
-                          labels: {
-                            options: t.ledger.optionsGroup,
-                            split: t.ledger.splitTransaction,
-                            uncategorized: t.common.uncategorized,
-                          },
-                        })}
-                        ariaLabel={`${t.ledger.splitBadge} ${index + 1} ${t.common.category}`}
-                        onSelect={(val) =>
-                          setSplits(splits.map((s) => (s.id === row.id ? { ...s, categoryId: val } : s)))
-                        }
-                      />
-                    </Field>
-                    <Field label={t.common.amount}>
-                      <input
-                        inputMode="decimal"
-                        value={row.amount}
-                        onChange={(event) =>
-                          setSplits(splits.map((s) => (s.id === row.id ? { ...s, amount: event.target.value } : s)))
-                        }
-                        onBlur={() => {
-                          const val = tryEvaluateMoneyMagnitude(row.amount, decimals, symbol);
-                          if (val !== null) {
-                            setSplits(
-                              splits.map((s) =>
-                                s.id === row.id ? { ...s, amount: formatMoneyInput(val, symbol, decimals) } : s,
-                              ),
-                            );
-                          }
-                        }}
-                        required
-                      />
-                    </Field>
-                    <Field label={t.common.notes}>
-                      <input
-                        value={row.notes}
-                        onChange={(event) =>
-                          setSplits(splits.map((s) => (s.id === row.id ? { ...s, notes: event.target.value } : s)))
-                        }
-                      />
-                    </Field>
-                    <button
-                      className="icon-button"
-                      type="button"
-                      disabled={splits.length <= 2}
-                      onClick={() => setSplits(splits.filter((s) => s.id !== row.id))}
-                      aria-label={fill(t.ui.removeSplit, { index: index + 1 })}
-                    >
-                      <X size={17} />
-                    </button>
-                  </div>
-                );
-              })}
-              <button
-                className="button secondary"
-                type="button"
-                onClick={() => setSplits([...splits, { id: Math.max(...splits.map((s) => s.id)) + 1, categoryId: "", amount: "", notes: "" }])}
-              >
-                <Plus size={15} /> {t.ledger.addSplit}
-              </button>
-            </div>
+          {isSplit && (
+            <SplitEditor
+              splits={splits}
+              categories={categories}
+              categoryGroups={categoryGroups}
+              symbol={symbol}
+              decimals={decimals}
+              onCancel={() => setCategoryId(splits.lines[0]!.categoryId)}
+            />
           )}
         </>
       )}
@@ -475,9 +390,9 @@ export function QuickTransactionForm({
         </label>
       )}
 
-      {(state.error || deleteState.error) && (
+      {error && (
         <p className="form-error" role="alert">
-          {state.error ?? deleteState.error}
+          {error}
         </p>
       )}
 

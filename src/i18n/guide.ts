@@ -115,7 +115,7 @@ const en: Guide = {
   transactions: {
     title: "Transactions and reconciling",
     paragraphs: [
-      "The Transactions page is your ledger. Record expenses, income, transfers between accounts, and split transactions that span several categories. When you type a payee you have used before, Saku can fill in the category for you, and you can save payee rules in Settings.",
+      "The Transactions page is your ledger. Record expenses, income, transfers between accounts, and one receipt that covers several categories: press Split next to the category, enter the amounts you know, and Saku gives the rest to the empty line. When you type a payee you have used before, Saku can fill in the category for you, and you can save payee rules in Settings.",
       "Each transaction has a status. Uncleared means you entered it but the bank has not shown it yet. Cleared means it appears at the bank. Reconciled means you have checked it against a statement.",
       "You can also import a bank statement (CSV, OFX, or QFX) one account at a time. Saku shows a preview that matches rows against existing entries, so you do not enter things twice.",
     ],
@@ -260,7 +260,7 @@ const id: Guide = {
   transactions: {
     title: "Transaksi dan rekonsiliasi",
     paragraphs: [
-      "Halaman Transaksi adalah buku besar kamu. Catat pengeluaran, pemasukan, transfer antarakun, dan transaksi terpisah (split) yang mencakup beberapa kategori. Kalau kamu mengetik penerima yang pernah dipakai, Saku bisa mengisi kategorinya, dan aturan penerima bisa disimpan di Pengaturan.",
+      "Halaman Transaksi adalah buku besar kamu. Catat pengeluaran, pemasukan, transfer antarakun, dan satu struk yang mencakup beberapa kategori: tekan Bagi di sebelah kategori, isi jumlah yang kamu tahu, dan Saku memberikan sisanya ke baris yang kosong. Kalau kamu mengetik penerima yang pernah dipakai, Saku bisa mengisi kategorinya, dan aturan penerima bisa disimpan di Pengaturan.",
       "Setiap transaksi punya status. Belum cair berarti kamu sudah mencatatnya tetapi belum muncul di bank. Cair berarti sudah tampil di bank. Terekonsiliasi berarti sudah dicocokkan dengan laporan rekening.",
       "Kamu juga bisa mengimpor laporan rekening (CSV, OFX, atau QFX), satu akun sekali impor. Saku menampilkan pratinjau yang mencocokkan baris dengan catatan yang ada, supaya tidak tercatat dua kali.",
     ],

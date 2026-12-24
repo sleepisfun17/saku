@@ -1,141 +1,107 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
-import { formatMoney, formatMoneyInput, tryEvaluateMoneyMagnitude } from "@/domain/money";
-import { useLocale } from "@/i18n/client";
+import { useEffect, useRef } from "react";
+import { Check, Plus, X } from "lucide-react";
+import { formatMoney, formatMoneyInput, tryEvaluateMoneyExpression } from "@/domain/money";
+import type { SplitLine } from "@/domain/splits";
 import { fill } from "@/i18n";
+import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, Combobox } from "../combobox";
-import type { LedgerData, SplitDraft } from "./types";
+import type { LedgerData } from "./types";
+import type { Splits } from "./use-splits";
 
-export function SplitEditor({ data, splits, onChange, remaining, colSpan, symbol, decimals }: {
-  data: LedgerData;
-  splits: SplitDraft[];
-  onChange: (splits: SplitDraft[]) => void;
-  remaining: number | null;
-  colSpan: number;
+export function SplitEditor({ splits, categories, categoryGroups, symbol, decimals, onCancel }: {
+  splits: Splits;
+  categories: LedgerData["categories"];
+  categoryGroups: LedgerData["categoryGroups"];
   symbol: string;
   decimals: number;
+  onCancel: () => void;
 }) {
   const { t } = useLocale();
+  const { lines, setLines, amounts, restIndex, message, focusLine } = splits;
+  const focusRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { focusRef.current?.focus(); }, []);
+
+  const change = (id: number, patch: Partial<SplitLine>) =>
+    setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
+
   return (
-    <tr className="inline-split-row">
-      <td colSpan={colSpan}>
-        <div className="inline-split-box">
-          <div className="split-header">
-            <strong>{t.ledger.splitBreakdown}</strong>
-            {remaining !== null && (
-              <span className={`pill ${remaining === 0 ? "status cleared" : "status partial"}`}>
-                {t.ledger.remaining}: {formatMoney(remaining, symbol, decimals)}
-              </span>
-            )}
+    <div className="split-editor" role="group" aria-label={t.ledger.splitTransaction}>
+      <div className="split-header">
+        <strong>{t.ledger.splitTransaction}</strong>
+        <span className={`pill status ${message ? "partial" : "cleared"}`} aria-live="polite">
+          {!message && <Check size={13} />}
+          {message ?? t.ledger.splitAddsUp}
+        </span>
+        <button className="button secondary split-cancel" type="button" onClick={onCancel}>{t.ledger.cancelSplit}</button>
+      </div>
+      {lines.map((line, index) => {
+        const name = `${t.ledger.splitBadge} ${index + 1}`;
+        const amount = amounts[index];
+        const isRest = index === restIndex && amount !== null;
+        const hint = isRest ? t.ledger.splitRest : amount !== null && amount < 0 ? t.ledger.splitTakenOff : null;
+        const hintId = `split-hint-${line.id}`;
+        return (
+          <div className="split-line" key={line.id}>
+            <Combobox
+              inputRef={index === focusLine ? focusRef : undefined}
+              value={line.categoryId}
+              displayValue={categories.find((c) => c.id === line.categoryId)?.name ?? t.common.uncategorized}
+              groups={buildCategoryGroups({
+                categories,
+                categoryGroups,
+                selectedCategoryId: line.categoryId,
+                allowSplit: false,
+                labels: { options: t.ledger.optionsGroup, split: t.ledger.splitTransaction, uncategorized: t.common.uncategorized },
+              })}
+              ariaLabel={`${name} ${t.common.category}`}
+              onSelect={(categoryId) => change(line.id, { categoryId })}
+            />
+            <div className="split-amount">
+              <input
+                type="text"
+                // Phone number pads have no minus sign, which a refund line needs.
+                inputMode="text"
+                aria-label={`${name} ${t.common.amount}`}
+                aria-describedby={hint ? hintId : undefined}
+                placeholder={isRest ? formatMoney(amount, "", decimals) : t.common.amount}
+                value={line.amount}
+                onChange={(event) => change(line.id, { amount: event.target.value })}
+                onBlur={() => {
+                  const value = tryEvaluateMoneyExpression(line.amount, decimals, symbol);
+                  if (value !== null) change(line.id, { amount: formatMoneyInput(value, symbol, decimals) });
+                }}
+              />
+              {hint && <small id={hintId}>{hint}</small>}
+            </div>
+            <input
+              className="split-notes"
+              type="text"
+              aria-label={`${name} ${t.common.notes}`}
+              placeholder={t.common.notes}
+              value={line.notes}
+              onChange={(event) => change(line.id, { notes: event.target.value })}
+            />
+            <button
+              className="icon-button split-remove"
+              type="button"
+              disabled={lines.length <= 2}
+              onClick={() => setLines(lines.filter(({ id }) => id !== line.id))}
+              aria-label={fill(t.ui.removeSplit, { index: index + 1 })}
+            >
+              <X size={16} />
+            </button>
           </div>
-          {splits.map((row, index) => {
-            const rowLabel = data.categories.find((c) => c.id === row.categoryId)?.name ?? t.common.uncategorized;
-            return (
-              <div className="inline-split-item" key={row.id}>
-                <Combobox
-                  compact
-                  value={row.categoryId}
-                  displayValue={rowLabel}
-                  groups={buildCategoryGroups({
-                    categories: data.categories,
-                    categoryGroups: data.categoryGroups,
-                    selectedCategoryId: row.categoryId,
-                    allowSplit: false,
-                    labels: {
-                      options: t.ledger.optionsGroup,
-                      split: t.ledger.splitTransaction,
-                      uncategorized: t.common.uncategorized,
-                    },
-                  })}
-                  ariaLabel={`${t.ledger.splitBadge} ${index + 1} ${t.common.category}`}
-                  onSelect={(val) =>
-                    onChange(splits.map((s) => (s.id === row.id ? { ...s, categoryId: val } : s)))
-                  }
-                />
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  aria-label={`${t.ledger.splitBadge} ${index + 1} ${t.ledger.payment}`}
-                  placeholder={t.ledger.payment}
-                  value={row.payment}
-                  onChange={(event) =>
-                    onChange(
-                      splits.map((s) =>
-                        s.id === row.id ? { ...s, payment: event.target.value, deposit: event.target.value ? "" : s.deposit } : s,
-                      ),
-                    )
-                  }
-                  onBlur={() => {
-                    const val = tryEvaluateMoneyMagnitude(row.payment, decimals, symbol);
-                    if (val !== null) {
-                      onChange(
-                        splits.map((s) =>
-                          s.id === row.id ? { ...s, payment: formatMoneyInput(val, symbol, decimals) } : s,
-                        ),
-                      );
-                    }
-                  }}
-                />
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  aria-label={`${t.ledger.splitBadge} ${index + 1} ${t.ledger.deposit}`}
-                  placeholder={t.ledger.deposit}
-                  value={row.deposit}
-                  onChange={(event) =>
-                    onChange(
-                      splits.map((s) =>
-                        s.id === row.id ? { ...s, deposit: event.target.value, payment: event.target.value ? "" : s.payment } : s,
-                      ),
-                    )
-                  }
-                  onBlur={() => {
-                    const val = tryEvaluateMoneyMagnitude(row.deposit, decimals, symbol);
-                    if (val !== null) {
-                      onChange(
-                        splits.map((s) =>
-                          s.id === row.id ? { ...s, deposit: formatMoneyInput(val, symbol, decimals) } : s,
-                        ),
-                      );
-                    }
-                  }}
-                />
-                <input
-                  type="text"
-                  aria-label={`${t.ledger.splitBadge} ${index + 1} ${t.common.notes}`}
-                  placeholder={t.common.notes}
-                  value={row.notes}
-                  onChange={(event) =>
-                    onChange(splits.map((s) => (s.id === row.id ? { ...s, notes: event.target.value } : s)))
-                  }
-                />
-                <button
-                  className="icon-button"
-                  type="button"
-                  disabled={splits.length <= 2}
-                  onClick={() => onChange(splits.filter((s) => s.id !== row.id))}
-                  aria-label={fill(t.ui.removeSplit, { index: index + 1 })}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            );
-          })}
-          <button
-            className="button secondary"
-            type="button"
-            onClick={() =>
-              onChange([
-                ...splits,
-                { id: Math.max(...splits.map((s) => s.id)) + 1, categoryId: "", payment: "", deposit: "", notes: "" },
-              ])
-            }
-          >
-            <Plus size={15} /> {t.ledger.addSplit}
-          </button>
-        </div>
-      </td>
-    </tr>
+        );
+      })}
+      <button
+        className="button secondary split-add"
+        type="button"
+        onClick={() => setLines([...lines, { id: Math.max(...lines.map(({ id }) => id)) + 1, categoryId: "", amount: "", notes: "" }])}
+      >
+        <Plus size={15} /> {t.ledger.addSplit}
+      </button>
+    </div>
   );
 }

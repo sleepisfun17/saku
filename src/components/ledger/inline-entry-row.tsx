@@ -1,9 +1,9 @@
 "use client";
 
 import { startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Check, Lock, Trash2, X } from "lucide-react";
+import { Check, Lock, Split, Trash2, X } from "lucide-react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import { formatMoneyInput, sumMoney, tryEvaluateMoneyMagnitude } from "@/domain/money";
+import { formatMoneyInput, tryEvaluateMoneyMagnitude } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "../combobox";
 import { accountSelectGroups, CustomSelect } from "../custom-select";
@@ -11,7 +11,8 @@ import { DateField } from "../date-field";
 import { useApplyChange } from "../use-apply-change";
 import { useConfirm } from "../use-confirm";
 import { SplitEditor } from "./split-editor";
-import type { Entry, LedgerData, SplitDraft } from "./types";
+import type { Entry, LedgerData } from "./types";
+import { useSplits } from "./use-splits";
 
 export function InlineEntryRow({
   data,
@@ -87,20 +88,13 @@ export function InlineEntryRow({
     entry && entry.amount > 0 ? formatMoneyInput(entry.amount, symbol, decimals) : "",
   );
   const [cleared, setCleared] = useState(entry ? entry.status !== "uncleared" : false);
-  const [splits, setSplits] = useState<SplitDraft[]>(() =>
-    children.length > 0
-      ? children.map((child, index) => ({
-          id: index,
-          categoryId: child.categoryId ?? "",
-          payment: child.amount < 0 ? formatMoneyInput(Math.abs(child.amount), symbol, decimals) : "",
-          deposit: child.amount > 0 ? formatMoneyInput(child.amount, symbol, decimals) : "",
-          notes: child.notes,
-        }))
-      : [
-          { id: 0, categoryId: "", payment: "", deposit: "", notes: "" },
-          { id: 1, categoryId: "", payment: "", deposit: "", notes: "" },
-        ],
-  );
+  const splits = useSplits({
+    entry,
+    storedLines: children,
+    total: tryEvaluateMoneyMagnitude(payment.trim() || deposit, decimals, symbol),
+    symbol,
+    decimals,
+  });
 
   const submittedDateRef = useRef(date);
 
@@ -121,10 +115,6 @@ export function InlineEntryRow({
       setPayment("");
       setDeposit("");
       setCleared(false);
-      setSplits([
-        { id: 0, categoryId: "", payment: "", deposit: "", notes: "" },
-        { id: 1, categoryId: "", payment: "", deposit: "", notes: "" },
-      ]);
     }
   }
 
@@ -194,28 +184,13 @@ export function InlineEntryRow({
         ? t.ledger.splitTransaction
         : data.categories.find((c) => c.id === categoryId)?.name ?? "";
 
-  const totalMinor = useMemo(() => {
-    if (payment.trim()) {
-      const val = tryEvaluateMoneyMagnitude(payment, decimals, symbol);
-      return val !== null ? -val : null;
-    }
-    if (deposit.trim()) {
-      return tryEvaluateMoneyMagnitude(deposit, decimals, symbol);
-    }
-    return null;
-  }, [payment, deposit, decimals, symbol]);
-
-  const splitRemaining = useMemo(() => {
-    if (categoryId !== "__split__" || totalMinor === null) return null;
-    const sum = sumMoney(
-      splits.map((row) => {
-        if (row.payment.trim()) return -(tryEvaluateMoneyMagnitude(row.payment, decimals, symbol) ?? 0);
-        if (row.deposit.trim()) return tryEvaluateMoneyMagnitude(row.deposit, decimals, symbol) ?? 0;
-        return 0;
-      }),
-    );
-    return totalMinor - sum;
-  }, [categoryId, totalMinor, splits, decimals, symbol]);
+  const isSplit = categoryId === "__split__" && !isTransfer;
+  const canSplit = !isTransfer && !isOpeningBalance && !protectedSplit;
+  const chooseCategory = (next: string) => {
+    if (next === "__split__") splits.start(categoryId);
+    setCategoryTouched(true);
+    setCategoryId(next);
+  };
 
   const handlePayeeSelect = (val: string, label: string) => {
     if (val.startsWith("transfer:")) {
@@ -265,17 +240,7 @@ export function InlineEntryRow({
     } else {
       formData.set("payeeName", payeeName);
       if (categoryId === "__split__") {
-        for (const row of splits) {
-          formData.append("splitCategory", row.categoryId);
-          if (row.payment.trim()) {
-            const val = tryEvaluateMoneyMagnitude(row.payment, decimals, symbol);
-            formData.append("splitAmount", val !== null ? formatMoneyInput(-val, symbol, decimals) : `-(${row.payment})`);
-          } else {
-            const val = tryEvaluateMoneyMagnitude(row.deposit, decimals, symbol);
-            formData.append("splitAmount", val !== null ? formatMoneyInput(val, symbol, decimals) : row.deposit);
-          }
-          formData.append("splitNotes", row.notes);
-        }
+        if (!protectedSplit && !splits.appendTo(formData, payment.trim() ? -1 : 1)) return;
       } else {
         formData.set("categoryId", categoryId);
       }
@@ -285,6 +250,8 @@ export function InlineEntryRow({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // Enter on a button presses that button.
+    if (event.key === "Enter" && (event.target as HTMLElement).closest("button")) return;
     if (event.key === "Escape") {
       event.preventDefault();
       onClose();
@@ -305,7 +272,7 @@ export function InlineEntryRow({
     startTransition(() => deleteAction(formData));
   };
 
-  const error = state.error ?? deleteState.error;
+  const error = (isSplit ? splits.error : null) ?? state.error ?? deleteState.error;
 
   return (
     <>
@@ -357,19 +324,27 @@ export function InlineEntryRow({
           </td>
         )}
         <td>
-          <Combobox
-            compact
-            value={categoryId}
-            displayValue={categoryDisplay}
-            groups={categoryOptions}
-            disabled={protectedSplit || isOpeningBalance || (isTransfer && !transferNeedsCategory)}
-            placeholder={isTransfer && !transferNeedsCategory ? t.ledger.transferPrefix : t.common.category}
-            ariaLabel={t.common.category}
-            onSelect={(val) => {
-              setCategoryTouched(true);
-              setCategoryId(val);
-            }}
-          />
+          {isSplit && !protectedSplit ? (
+            <span className="muted">{t.ledger.splitBelow}</span>
+          ) : (
+            <div className="category-split">
+              <Combobox
+                compact
+                value={categoryId}
+                displayValue={categoryDisplay}
+                groups={categoryOptions}
+                disabled={protectedSplit || isOpeningBalance || (isTransfer && !transferNeedsCategory)}
+                placeholder={isTransfer && !transferNeedsCategory ? t.ledger.transferPrefix : t.common.category}
+                ariaLabel={t.common.category}
+                onSelect={chooseCategory}
+              />
+              {canSplit && (
+                <button type="button" className="button secondary split-start" title={t.ledger.splitHint} onClick={() => chooseCategory("__split__")}>
+                  <Split size={13} /> {t.ledger.splitAction}
+                </button>
+              )}
+            </div>
+          )}
         </td>
         <td className="ledger-payment">
           <input
@@ -450,8 +425,19 @@ export function InlineEntryRow({
         </td>
       </tr>
 
-      {!isTransfer && categoryId === "__split__" && !protectedSplit && (
-        <SplitEditor data={data} splits={splits} onChange={setSplits} remaining={splitRemaining} colSpan={colSpan} symbol={symbol} decimals={decimals} />
+      {isSplit && !protectedSplit && (
+        <tr className="inline-split-row" onKeyDown={handleKeyDown}>
+          <td colSpan={colSpan}>
+            <SplitEditor
+              splits={splits}
+              categories={data.categories}
+              categoryGroups={data.categoryGroups}
+              symbol={symbol}
+              decimals={decimals}
+              onCancel={() => setCategoryId(splits.lines[0]!.categoryId)}
+            />
+          </td>
+        </tr>
       )}
 
       {error && (

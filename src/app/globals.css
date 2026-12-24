@@ -510,11 +510,21 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .inline-entry-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .inline-save { min-height: 30px; height: 30px; padding: 0 9px; font-size: .8rem; }
 .inline-split-row { background: var(--tint); }
-.inline-split-box { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.inline-split-box > button { justify-self: start; }
-.split-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .84rem; }
-.inline-split-item { display: grid; gap: 7px; align-items: center; grid-template-columns: minmax(140px, 1.2fr) minmax(82px, .7fr) minmax(82px, .7fr) minmax(120px, 1fr) 32px; }
-.inline-split-item input { min-height: 32px; padding: 4px 7px; font-size: .83rem; }
+.category-split { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; min-width: 0; }
+.category-split > :first-child { flex: 1 1 92px; min-width: 0; }
+.split-start { gap: 5px; padding: 0 9px; }
+.inline-entry-row .split-start { min-height: 30px; font-size: .78rem; }
+.split-editor { display: grid; gap: 8px; min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.inline-split-row .split-editor { max-width: 680px; }
+.split-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .84rem; }
+.split-header .pill { white-space: normal; }
+.form-grid > .field:only-child { grid-column: 1 / -1; }
+.split-cancel { min-height: 32px; margin-left: auto; font-size: .8rem; }
+.split-line { display: grid; gap: 7px; align-items: start; grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, 1fr) auto; }
+.split-line input { width: 100%; min-width: 0; min-height: 34px; padding: 4px 8px; font-size: .85rem; }
+.split-amount input { text-align: right; }
+.split-amount small { display: block; margin-top: 2px; color: var(--muted); font-size: .74rem; text-align: right; }
+.split-add { justify-self: start; }
 .inline-entry-error td { padding-top: 0; border-top: 0; background: var(--tint); }
 
 .combobox { position: relative; min-width: 0; }
@@ -550,12 +560,11 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .ledger-edit { color: var(--primary-dark); }
 table .editor-cell { padding: 0; }
 .ledger-entry-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.split-fields { padding: 11px; border: 1px solid var(--line); border-radius: 7px; display: grid; gap: 8px; }
-.split-fields > button { justify-self: start; }
-.split-row { display: grid; gap: 8px; align-items: end; grid-template-columns: minmax(100px, 1fr) minmax(68px, .7fr) minmax(100px, 1fr) 34px; }
 .split-detail { background: var(--tint); }
 .split-detail svg { display: inline; color: var(--primary); vertical-align: middle; }
-.split-toggle { min-height: 26px; padding: 0 6px; font-size: .79rem; }
+.split-toggle { display: inline-grid; justify-items: start; gap: 0; max-width: 100%; min-height: 26px; padding: 3px 6px; font-size: .79rem; line-height: 1.3; }
+.split-toggle > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.split-toggle > small { display: inline-flex; align-items: center; gap: 2px; }
 .pagination { padding: 12px 19px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: .84rem; }
 
 .loans-list, .settings-stack { display: grid; gap: 13px; }
@@ -715,10 +724,12 @@ table .editor-cell { padding: 0; }
 
 @media (max-width: 395px) {
   .analytics-chart-toolbar .density-toggle { flex-wrap: wrap; }
-  .split-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 
 @media (max-width: 600px) {
+  .split-line { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto; }
+  .split-notes { grid-area: 2 / 1 / 3 / 3; }
+  .split-header .pill { order: 1; }
   .forecast-tools { grid-template-columns: 1fr; }
   .forecast-table { min-width: 330px; font-size: .81rem; }
   .forecast-table th, .forecast-table td { padding-left: 6px; padding-right: 6px; }

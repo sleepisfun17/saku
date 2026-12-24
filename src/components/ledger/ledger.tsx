@@ -9,6 +9,8 @@ import { useApplyChange } from "../use-apply-change";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import { runningLedgerBalance } from "@/domain/ledgerBalance";
 import { formatMoney } from "@/domain/money";
+import { largestFirst } from "@/domain/splits";
+import { fill } from "@/i18n";
 import { useLocale } from "@/i18n/client";
 import { accountSelectGroups, CustomSelect } from "../custom-select";
 import { dayLabel, EmptyState } from "../page";
@@ -19,6 +21,17 @@ import { m } from "motion/react";
 import { InlineEntryRow } from "./inline-entry-row";
 import type { Entry, LedgerData, LedgerRow } from "./types";
 import { useIsMobile } from "./use-is-mobile";
+
+function SplitToggle({ names, expanded, onToggle }: { names: string[]; expanded: boolean; onToggle: () => void }) {
+  const { t } = useLocale();
+  const [first, ...others] = names;
+  return (
+    <button className="button subtle split-toggle" type="button" title={`${t.ledger.splitBadge}: ${names.join(", ")}`} onClick={onToggle} aria-expanded={expanded}>
+      <span>{first}</span>
+      <small><ChevronDown size={13} /> {others.length > 0 ? fill(t.ledger.splitMore, { count: others.length }) : t.ledger.splitBadge}</small>
+    </button>
+  );
+}
 
 export function Ledger({
   data,
@@ -70,6 +83,18 @@ export function Ledger({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [hasOpenAccount]);
 
+  const splitChildrenByParent = useMemo(() => {
+    const map = new Map<string, Entry[]>();
+    for (const entry of data.entries) {
+      if (!entry.parentTransactionId) continue;
+      const list = map.get(entry.parentTransactionId) ?? [];
+      list.push(entry);
+      map.set(entry.parentTransactionId, list);
+    }
+    for (const [id, lines] of map) map.set(id, largestFirst(lines));
+    return map;
+  }, [data.entries]);
+
   const accountRows = useMemo(() => {
     const accounts = new Map(data.accounts.map(({ id, name }) => [id, name]));
     const categories = new Map(data.categories.map(({ id, name }) => [id, name]));
@@ -79,8 +104,11 @@ export function Ledger({
       .filter((row) => !row.parentTransactionId && (!accountId || row.accountId === accountId))
       .map((row): LedgerRow => {
         const counterpart = row.transferTransactionId && byId.get(row.transferTransactionId);
+        const splitNames = [...new Set((splitChildrenByParent.get(row.id) ?? [])
+          .map((child) => (child.categoryId && categories.get(child.categoryId)) || t.common.uncategorized))];
         return {
           ...row,
+          splitNames,
           accountName: accounts.get(row.accountId) ?? "",
           payeeName:
             (row.payeeId && payees.get(row.payeeId)) ||
@@ -88,23 +116,13 @@ export function Ledger({
             (row.kind === "utang" && t.ledger.loanLabel) ||
             (row.kind === "opening_balance" && t.ledger.openingBalance) ||
             "",
+          // Every part is named, so searching finds the transaction by any of them.
           categoryName: row.isSplitParent
-            ? t.ledger.splitBadge
+            ? splitNames.join(", ")
             : (row.categoryId && categories.get(row.categoryId)) || (row.kind === "utang" ? t.ledger.loanActivity : ""),
         };
       });
-  }, [data, accountId, t]);
-
-  const splitChildrenByParent = useMemo(() => {
-    const map = new Map<string, Entry[]>();
-    for (const entry of data.entries) {
-      if (!entry.parentTransactionId) continue;
-      const list = map.get(entry.parentTransactionId) ?? [];
-      list.push(entry);
-      map.set(entry.parentTransactionId, list);
-    }
-    return map;
-  }, [data.entries]);
+  }, [data, accountId, splitChildrenByParent, t]);
 
   const categoryFilterGroups = useMemo(() => {
     const byGroup = new Map<string, { value: string; label: string }[]>();
@@ -198,14 +216,8 @@ export function Ledger({
         header: t.common.category,
         cell: ({ row }) =>
           row.original.isSplitParent ? (
-            <button
-              className="button subtle split-toggle"
-              type="button"
-              onClick={() => setExpanded(expanded === row.original.id ? null : row.original.id)}
-              aria-expanded={expanded === row.original.id}
-            >
-              <ChevronDown size={15} /> {t.ledger.splitBadge}
-            </button>
+            <SplitToggle names={row.original.splitNames} expanded={expanded === row.original.id}
+              onToggle={() => setExpanded(expanded === row.original.id ? null : row.original.id)} />
           ) : (
             row.original.categoryName || "—"
           ),
@@ -579,9 +591,8 @@ export function Ledger({
                       ))}
                     </tr>
                   )}
-                  {expanded === row.id &&
-                    data.entries
-                      .filter(({ parentTransactionId }) => parentTransactionId === row.id)
+                  {expanded === row.id && (isMobile || editing !== row.id) &&
+                    (splitChildrenByParent.get(row.id) ?? [])
                       .map((child) => (
                         <m.tr className="split-detail" key={child.id} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18 }}>
                           <td />

@@ -162,6 +162,103 @@ describe("payee rules", () => {
   });
 });
 
+describe("splitting a transaction", () => {
+  const data = {
+    ...lists, categoryGroups: [{ id: "daily", name: "Daily", hidden: false }],
+    categories: [["food", "Food"], ["care", "Care"]].map(([id, name]) => ({ id, name, groupId: "daily", hidden: false })),
+  } as unknown as ReturnType<typeof ledgerWorkspace>;
+  const receipt = { id: "aeon", accountId: "bank", amount: -1753, date: "2026-12-23", payeeId: null, categoryId: "food", notes: "Aeon", status: "uncleared",
+    kind: "regular", parentTransactionId: null, isSplitParent: false, transferTransactionId: null } as unknown as (typeof data)["entries"][number];
+  const refunded = [{ ...receipt, id: "a", amount: 247, categoryId: "care", notes: "coupon", parentTransactionId: "aeon" },
+    { ...receipt, id: "b", amount: -2000, notes: "", parentTransactionId: "aeon" }];
+  const views = {
+    table: (entry = receipt, children: typeof refunded = []) => render(<table><tbody><InlineEntryRow data={{ ...data, entries: [entry, ...children] }} accountGroups={accountGroups} entry={entry}
+      defaultDate="2026-12-24" showAccountColumn hasRunningBalance={false} colSpan={9} symbol="¥" decimals={0} onSavedNew={() => {}} onClose={() => {}} /></tbody></table>),
+    dialog: (entry = receipt, children: typeof refunded = []) => render(<QuickTransactionForm {...data} accountGroups={accountGroups} today="2026-12-24" symbol="¥" decimals={0}
+      entry={entry} childrenEntries={children} />),
+  };
+  const box = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
+  const type = (name: string, value: string) => fireEvent.change(box(name), { target: { value } });
+  const pick = (name: string, option: string) => {
+    fireEvent.focus(screen.getByRole("combobox", { name }));
+    fireEvent.mouseDown(screen.getByRole("option", { name: option }));
+    fireEvent.blur(screen.getByRole("combobox", { name }));
+  };
+  const save = async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); await settle(); };
+  const sentSplits = () => server.applyChange.mock.calls.map(([, form]) => form.getAll("splitCategory").map((id, i) => [id, form.getAll("splitAmount")[i]]));
+
+  describe.each(["table", "dialog"] as const)("in the %s", (view) => {
+    it("keeps the category for the rest and saves both parts", async () => {
+      views[view]();
+      fireEvent.click(screen.getByRole("button", { name: "Split" }));
+      expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Split 2 Category" }));
+      pick("Split 2 Category", "Care");
+      type("Split 2 Amount", "300");
+      expect(box("Split 1 Amount").placeholder).toBe("1,453");
+      await save();
+      expect(sentSplits()).toEqual([[["food", "-1453"], ["care", "-300"]]]);
+      expect(sent()).toMatchObject([{ amount: "-1753" }]);
+    });
+
+    it("explains why it can't save when the parts go over the total", async () => {
+      views[view]();
+      fireEvent.click(screen.getByRole("button", { name: "Split" }));
+      type("Split 2 Amount", "2000");
+      await save();
+      expect(server.applyChange).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert").textContent).toBe("¥247 over the total");
+    });
+
+    it("opens a stored split largest first and keeps its refund line", async () => {
+      views[view]({ ...receipt, categoryId: null, isSplitParent: true }, refunded);
+      expect([box("Split 1 Amount").value, box("Split 2 Amount").value]).toEqual(["2000", "-247"]);
+      await save();
+      expect(sentSplits()).toEqual([[["food", "-2000"], ["care", "247"]]]);
+    });
+
+    it("goes back to the original category when cancelled", async () => {
+      views[view]();
+      fireEvent.click(screen.getByRole("button", { name: "Split" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel split" }));
+      await save();
+      expect(sent()).toMatchObject([{ categoryId: "food" }]);
+      expect(sentSplits()).toEqual([[]]);
+    });
+
+    it("never picks Split with Enter, but finds it by name", () => {
+      views[view]();
+      const category = screen.getByRole("combobox", { name: "Category" });
+      fireEvent.focus(category);
+      expect(screen.queryByRole("option", { name: "Split transaction" })).toBeNull();
+      fireEvent.keyDown(category, { key: "Enter" });
+      expect((category as HTMLInputElement).value).toBe("Food");
+      fireEvent.change(category, { target: { value: "split" } });
+      fireEvent.keyDown(category, { key: "Enter" });
+      expect(box("Split 2 Amount")).toBeTruthy();
+    });
+  });
+
+  it("saves with Enter from a split line, and leaves Enter on a button to that button", async () => {
+    views.table();
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    type("Split 2 Amount", "300");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Cancel split" }), { key: "Enter" });
+    await settle();
+    expect(server.applyChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(box("Split 2 Amount"), { key: "Enter" });
+    await settle();
+    expect(sentSplits()).toEqual([[["food", "-1453"], ["", "-300"]]]);
+  });
+
+  it("names the largest part in the list", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<Ledger data={{ ...data, entries: [{ ...receipt, categoryId: null, isSplitParent: true }, ...refunded] }} accountGroups={accountGroups}
+      today="2026-12-24" symbol="¥" decimals={0} reconciledDates={{}} />);
+    expect(screen.getByRole("button", { name: /Food\s*\+ 1 more/ }).title).toBe("Split: Food, Care");
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("transactions page", () => {
   const entry = {
     id: "lunch", accountId: "bank", amount: -500, date: "2026-12-24", payeeId: null, categoryId: null, notes: "Lunch", status: "uncleared",
