@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gte, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lte } from "drizzle-orm";
 import { assertDate, cycleForDate, localDate, shiftDate, shiftMonth } from "../domain/cycleEngine";
 import type { ForecastEvent } from "../domain/cashForecast";
 import { minorUnits, sumMoney } from "../domain/money";
@@ -9,6 +9,26 @@ import { saveLedgerEntry } from "./ledger";
 import { scheduledOccurrences } from "./recurrence";
 import { accounts, categories, payCycles, payees, plannedCashEntries, recurringCashResolutions, transactions } from "./schema";
 import { userError } from "../i18n/errors";
+
+export type LinkableTransaction = { id: string; date: string; amount: number; label: string };
+
+/** Recent transactions in an account that don't already settle a planned or recurring item. */
+export function linkableTransactions({ db }: BudgetDatabase, accountId: string, today: string, through: string): LinkableTransaction[] {
+  const linkedIds = new Set([
+    ...db.select({ id: plannedCashEntries.transactionId }).from(plannedCashEntries).where(isNotNull(plannedCashEntries.transactionId)).all().map(({ id }) => id!),
+    ...db.select({ id: recurringCashResolutions.transactionId }).from(recurringCashResolutions).where(isNotNull(recurringCashResolutions.transactionId)).all().map(({ id }) => id!),
+  ]);
+  return db.select({ transaction: transactions, payee: payees.name }).from(transactions)
+    .leftJoin(payees, eq(transactions.payeeId, payees.id))
+    .where(and(eq(transactions.accountId, accountId), isNull(transactions.parentTransactionId),
+      gte(transactions.date, shiftDate(today, -60)), lte(transactions.date, through)))
+    .orderBy(desc(transactions.date), desc(transactions.id)).all()
+    .filter(({ transaction }) => !linkedIds.has(transaction.id) && transaction.kind !== "opening_balance")
+    .slice(0, 40)
+    .map(({ transaction, payee }) => ({
+      id: transaction.id, date: transaction.date, amount: transaction.amount, label: payee || transaction.notes || "Transaction",
+    }));
+}
 
 export function accountForecast(database: BudgetDatabase, accountId?: string, date?: string) {
   const { db, sqlite } = database;
@@ -54,22 +74,8 @@ export function accountForecast(database: BudgetDatabase, accountId?: string, da
     ];
     const categoryList = db.select({ id: categories.id, name: categories.name, isIncome: categories.isIncome }).from(categories)
       .where(eq(categories.hidden, false)).orderBy(categories.name).all();
-    const linkedIds = new Set([
-      ...db.select({ id: plannedCashEntries.transactionId }).from(plannedCashEntries).where(isNotNull(plannedCashEntries.transactionId)).all().map(({ id }) => id!),
-      ...db.select({ id: recurringCashResolutions.transactionId }).from(recurringCashResolutions).where(isNotNull(recurringCashResolutions.transactionId)).all().map(({ id }) => id!),
-    ]);
-    const windowStart = shiftDate(today, -60);
-    const linkableTransactions = ledger
-      .filter(({ transaction }) => transaction.date >= windowStart && !linkedIds.has(transaction.id) && transaction.kind !== "opening_balance")
-      .reverse()
-      .slice(0, 40)
-      .map(({ transaction, payee }) => ({
-        id: transaction.id,
-        date: transaction.date,
-        amount: transaction.amount,
-        label: payee || transaction.notes || "Transaction",
-      }));
-    return { accountGroups, settings, forecast: { account, cycle, today, balance, clearedBalance, events, plans, recurring, categoryList, linkableTransactions } };
+    const linkable = linkableTransactions(database, account.id, today, cycle.endDate);
+    return { accountGroups, settings, forecast: { account, cycle, today, balance, clearedBalance, events, plans, recurring, categoryList, linkableTransactions: linkable } };
   }).immediate();
 }
 

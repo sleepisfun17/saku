@@ -55,7 +55,7 @@ const sectionActions: Record<SectionKey, { en: string; id: string; href: string 
     { en: "Import statement", id: "Impor mutasi", href: "/ledger/import" },
     { en: "Payee rules", id: "Aturan payee", href: "/settings#rules-settings" },
   ],
-  forecast: [{ en: "Open Forecast", id: "Buka Proyeksi", href: "/forecast" }],
+  forecast: [{ en: "Open Forecast", id: "Buka Proyeksi", href: "/forecast" }, { en: "Open Bills", id: "Buka Tagihan", href: "/bills" }],
   utang: [{ en: "Open Loans", id: "Buka Utang", href: "/utang" }],
   backups: [
     { en: "Backup & restore", id: "Backup & restore", href: "/settings/backup" },

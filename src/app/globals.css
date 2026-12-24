@@ -871,6 +871,100 @@ table .editor-cell { padding: 0; }
   .guide-toc { position: static; order: -1; }
 }
 
+/* Bills: wall calendar and upcoming list */
+:root { --ring-light: #f3f5f8; --ring-dark: #8b95a5; --paper-back: #eceff4; --paper-shade: 13 26 46;
+  --tone-1: #8a4fbf; --tone-2: #2176ae; --tone-3: #0d7f70; --tone-4: #4a5a8a; --tone-5: #a3541c; --tone-6: #856404; --tone-7: #b0406a; --tone-8: #4d6b2a; --on-tone: #ffffff; }
+:root[data-theme="dark"] { --ring-light: #c5cedd; --ring-dark: #4d5a70; --paper-back: #222c3b; --paper-shade: 0 0 0; }
+.bills { max-width: 1020px; margin: 0 auto; }
+.bills-start { margin-bottom: 26px; }
+.bills-start .empty-state { border-top: 0; }
+.bills-total { margin-bottom: 28px; text-align: center; color: var(--muted); }
+.bills-total > .number { color: var(--ink); font-size: clamp(2rem, min(9vw, calc(120vw / var(--chars, 8))), 2.9rem); line-height: 1.15; font-weight: 760; letter-spacing: -.03em; }
+.bills-payday { min-height: 1.5em; font-size: .875rem; }
+.bills-columns { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 34px; align-items: start; }
+.month-calendar { position: relative; padding-top: 9px; border-radius: 14px; touch-action: pan-y; user-select: none; }
+.month-calendar:focus-visible { outline-offset: 8px; }
+.month-stage { --month-page: 350px; position: relative; perspective: 1300px; perspective-origin: 50% 30%; }
+.month-stack { position: absolute; inset: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 22px -10px var(--shadow); transform: translateY(7px) scaleX(.965); }
+.month-stack + .month-stack { transform: translateY(3.5px) scaleX(.983); }
+.month-page { position: relative; height: var(--month-page); padding: 18px 12px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.month-title { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 2px 0 6px; }
+.month-title h2 { font-size: 1.08rem; font-weight: 700; letter-spacing: -.02em; }
+.month-title h2 span { color: var(--muted); font-weight: 450; }
+.month-arrows { display: flex; color: var(--ink); }
+.month-arrows > * { width: 38px; padding: 0; }
+.month-calendar > .month-arrows { position: absolute; z-index: 4; top: 22px; right: 12px; }
+.month-arrows button { display: grid; place-items: center; height: 40px; border: 0; border-radius: 8px; background: none; color: inherit; }
+.month-arrows button:hover { background: var(--panel-hover); }
+.month-arrows button[aria-disabled="true"] { opacity: .35; cursor: default; }
+.month-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 26px repeat(6, 44px); text-align: center; }
+.month-weekday { grid-row: 1; display: grid; place-items: center; color: var(--muted); font-size: .73rem; }
+.month-day { position: relative; display: grid; place-items: center; min-width: 0; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink); font-size: .875rem; font-variant-numeric: tabular-nums; }
+button.month-day:hover, .month-day.selected { background: var(--primary-soft); }
+.month-day.outside { color: var(--muted); opacity: .5; }
+.month-day.payday .month-number, .bills-legend .payday { border-bottom: 2px solid currentColor; color: var(--green); font-weight: 720; line-height: 1.25; }
+.month-day.today .month-number { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 720; }
+.month-day.today .month-tag:not(.overdue) { background: var(--primary); color: var(--on-primary); }
+.month-day.payday .month-tag:not(.overdue, .done) { color: var(--green); text-decoration: underline; }
+.settled { opacity: .45; }
+.month-tag, .month-more { position: absolute; display: flex; align-items: center; padding: 0 4px; border-radius: 7px; font-size: .66rem; line-height: 14px; font-weight: 700; }
+.month-tag { right: calc(50% - 23px); bottom: 2px; background: var(--surface); color: var(--ink); }
+.month-tag.done { color: var(--green); }
+.month-tag.overdue { background: var(--red); color: var(--surface); }
+.month-more { right: calc(50% - 25px); top: 2px; background: var(--primary); color: var(--on-primary); }
+.month-rings { position: absolute; z-index: 3; top: 0; left: 7%; right: 7%; display: flex; justify-content: space-between; pointer-events: none; }
+.month-rings i { width: 6px; height: 20px; border-radius: 4px; background: linear-gradient(90deg, var(--ring-dark), var(--ring-light) 45%, var(--ring-dark)); }
+.flip-sheet { position: absolute; z-index: 5; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+.flip-strip { position: absolute; left: 0; right: 0; transform-style: preserve-3d; transform-origin: 50% 0; will-change: transform; }
+.flip-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; }
+.flip-face > div { position: absolute; left: 0; right: 0; }
+.flip-face::after { content: ""; position: absolute; inset: 0; background: rgb(var(--paper-shade)); opacity: var(--shade, 0); }
+.flip-back { background: var(--paper-back); transform: rotateX(180deg); }
+.flip-shade { position: absolute; z-index: 2; inset: 0; border-radius: 14px; background: linear-gradient(rgb(var(--paper-shade) / .42), rgb(var(--paper-shade) / 0) 75%); opacity: 0; pointer-events: none; }
+.month-calendar:has(.flip-sheet) > .month-arrows { z-index: 6; opacity: 0; }
+.bills-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 20px 6px 0; color: var(--muted); font-size: .78rem; }
+.bills-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.bills-legend svg { color: var(--green); }
+.bills-legend .overdue { color: var(--red); }
+.bill-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--shadow-soft); font-size: .88rem; font-weight: 720; }
+.bill-icon svg { width: 60%; height: 60%; }
+.bill-tone-1 { background: var(--tone-1); color: var(--on-tone); }
+.bill-tone-2 { background: var(--tone-2); color: var(--on-tone); }
+.bill-tone-3 { background: var(--tone-3); color: var(--on-tone); }
+.bill-tone-4 { background: var(--tone-4); color: var(--on-tone); }
+.bill-tone-5 { background: var(--tone-5); color: var(--on-tone); }
+.bill-tone-6 { background: var(--tone-6); color: var(--on-tone); }
+.bill-tone-7 { background: var(--tone-7); color: var(--on-tone); }
+.bill-tone-8 { background: var(--tone-8); color: var(--on-tone); }
+.bills-list > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.bills-list h2 { font-size: 1.08rem; font-weight: 720; letter-spacing: -.02em; }
+.bills-list ul { margin: 0; padding: 0; list-style: none; }
+.bill { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 44px; gap: 11px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.bill > .bill-icon { width: 36px; height: 36px; border-radius: 10px; font-size: 1rem; }
+.bill-text { min-width: 0; }
+.bill-text strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; font-weight: 660; }
+.bill-text > strong { display: block; }
+.bill-text small { display: block; color: var(--muted); font-size: .8rem; }
+.bill-name { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 26px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.bill-name svg { flex: none; color: var(--muted); }
+.bill-name:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.bill-amount { font-size: .92rem; font-weight: 660; }
+.bill-pay { position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--muted); }
+.bill-pay::before { content: ""; position: absolute; inset: 4px; border: 1.5px solid var(--control-line); border-radius: 999px; }
+.bill-pay:not(.paid):hover { color: var(--green); }
+.bill-pay:not(.paid):hover::before { border-color: currentColor; }
+.bill-pay.paid { color: var(--green); }
+.bill-pay.paid::before { border-color: transparent; background: var(--green-soft); }
+.bill-pay svg { position: relative; }
+.bill:is(.paid, .skipped) :is(strong, .bill-amount) { color: var(--muted); }
+.bill.skipped .bill-amount { text-decoration: line-through; }
+.bill.overdue .bill-when { color: var(--red); font-weight: 660; }
+.bills-empty { padding: 28px 0; border-top: 1px solid var(--line); color: var(--muted); text-align: center; }
+@media (max-width: 1020px) {
+  .bills-columns { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .bills { max-width: 560px; }
+}
+
 /* Motion primitives & reduced-motion support */
 .rolling-money { display: inline-flex; align-items: baseline; }
 .rolling-money-track { display: inline-flex; align-items: baseline; }

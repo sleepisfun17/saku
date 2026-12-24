@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { plannedCashEntries, recurringCashEntries } from "@/db/schema";
@@ -11,12 +11,17 @@ import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
 import { dayLabel } from "./page";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
+import type { LinkableTransaction } from "@/db/cashForecast";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 
 type Plan = typeof plannedCashEntries.$inferSelect;
 type Schedule = typeof recurringCashEntries.$inferSelect;
 type Category = { id: string; name: string; isIncome: boolean };
-export type LinkableTransaction = { id: string; date: string; amount: number; label: string };
+/** On a page without a chosen account, `accountGroups` lets a new item pick one. */
+type ControlProps = {
+  accountId: string; accountGroups?: AccountPickerGroup[]; today: string; symbol: string; decimals: number; categories: Category[];
+  className?: string; trigger?: ReactNode;
+};
 
 export function ForecastAccountPicker({ accountGroups, selected }: { accountGroups: AccountPickerGroup[]; selected: string }) {
   const router = useRouter();
@@ -33,9 +38,10 @@ export function ForecastAccountPicker({ accountGroups, selected }: { accountGrou
   );
 }
 
-function CashPlanFields({ plan, accountId, today, symbol, decimals, categories, recurring }: {
+function CashPlanFields({ plan, accountId, accountGroups, today, symbol, decimals, categories, recurring }: {
   plan?: Pick<Plan, "id" | "title" | "dueDate" | "dueDateEnd" | "amount" | "categoryId">;
   accountId: string;
+  accountGroups?: AccountPickerGroup[];
   today: string;
   symbol: string;
   decimals: number;
@@ -61,11 +67,16 @@ function CashPlanFields({ plan, accountId, today, symbol, decimals, categories, 
 
   return (
     <>
-      <input type="hidden" name="accountId" value={accountId} />
+      {(plan || !accountGroups) && <input type="hidden" name="accountId" value={accountId} />}
       {plan && <input type="hidden" name="id" value={plan.id} />}
       <Field label={t.forecast.nameLabel}>
         <input name="title" required maxLength={100} defaultValue={plan?.title} placeholder={t.forecast.namePlaceholder} />
       </Field>
+      {!plan && accountGroups && (
+        <Field label={t.common.account}>
+          <CustomSelect name="accountId" ariaLabel={t.common.account} defaultValue={accountId} groups={accountSelectGroups(accountGroups)} />
+        </Field>
+      )}
       <div className="form-grid">
         <Field label={t.forecast.typeLabel}>
           <CustomSelect
@@ -159,13 +170,14 @@ function CashPlanFields({ plan, accountId, today, symbol, decimals, categories, 
   );
 }
 
-export function RecurringCashControl({ schedule, ...props }: { schedule?: Schedule; accountId: string; today: string; symbol: string; decimals: number; categories: Category[] }) {
+export function RecurringCashControl({ schedule, className = "button secondary", trigger, ...props }: ControlProps & { schedule?: Schedule }) {
   const { t } = useLocale();
   return (
     <FormModal
-      className="button secondary"
+      className={className}
       title={schedule ? `${t.forecast.editScheduleTitle} ${schedule.title}` : t.forecast.newScheduleTitle}
-      trigger={schedule ? t.common.edit : <><Plus size={16} /> {t.forecast.recurringBtn}</>}
+      aria-label={schedule && `${t.common.edit} ${schedule.title}`}
+      trigger={trigger ? trigger : schedule ? t.common.edit : <><Plus size={16} /> {t.forecast.recurringBtn}</>}
     >
       {(close) => (
         <div className="form-stack">
@@ -227,7 +239,7 @@ function LinkExistingSection({
   );
 }
 
-function ResolveRecurringBody({
+export function ResolveRecurringBody({
   occurrence,
   decimals,
   symbol,
@@ -316,15 +328,15 @@ export function ResolveRecurringCash({ occurrence, decimals, symbol, today, link
   );
 }
 
-export function CashPlanControl(props: { plan?: Plan; accountId: string; today: string; symbol: string; decimals: number; categories: Category[] }) {
+export function CashPlanControl({ className, trigger, ...props }: ControlProps & { plan?: Plan }) {
   const { t } = useLocale();
   const title = props.plan ? t.forecast.editPlannedTitle : t.forecast.newPlannedTitle;
   return (
     <FormModal
-      className={`button ${props.plan ? "secondary" : "primary"}`}
+      className={className ?? `button ${props.plan ? "secondary" : "primary"}`}
       title={title}
       aria-label={props.plan ? `${t.common.edit} ${props.plan.title}` : title}
-      trigger={props.plan ? t.common.edit : <><Plus size={16} /> {t.forecast.scheduleBtn}</>}
+      trigger={trigger ? trigger : props.plan ? t.common.edit : <><Plus size={16} /> {t.forecast.scheduleBtn}</>}
     >
       {(close) => (
         <div className="form-stack">
@@ -342,7 +354,7 @@ export function CashPlanControl(props: { plan?: Plan; accountId: string; today: 
   );
 }
 
-function RecordPlanBody({
+export function RecordPlanBody({
   plan,
   decimals,
   symbol,

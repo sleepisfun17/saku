@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
-import { assertDate, holidayRules, shiftDate, shiftMonth } from "../domain/cycleEngine";
+import { assertDate, generateCycles, holidayRules, paydayForMonth, shiftDate, shiftMonth } from "../domain/cycleEngine";
 import { recurrenceDates } from "../domain/recurrence";
 import { minorUnits } from "../domain/money";
 import { ensureCycleMonths, readSettings, type BudgetDatabase } from ".";
 import { saveLedgerEntry } from "./ledger";
-import { accounts, plannedCashEntries, recurrenceIntervals, recurringCashEntries, recurringCashResolutions, transactions } from "./schema";
+import { accounts, payCycles, plannedCashEntries, recurrenceIntervals, recurringCashEntries, recurringCashResolutions, transactions } from "./schema";
 import { userError } from "../i18n/errors";
 
 type Schedule = typeof recurringCashEntries.$inferSelect;
@@ -16,17 +16,36 @@ function paydaysThrough(database: BudgetDatabase, schedule: Schedule, end: strin
   return [...cycles.values()].map(({ startDate }) => startDate).sort();
 }
 
-export function scheduledOccurrences(database: BudgetDatabase, accountId: string, through: string) {
+/** Paydays for a range of months: the saved ones, and beyond them what today's settings give. Saves nothing. */
+export function projectedPaydays(database: BudgetDatabase, firstMonth: string, lastMonth: string): string[] {
+  const settings = readSettings(database);
+  const saved = database.db.select().from(payCycles).orderBy(payCycles.nominalMonth).all();
+  const first = saved[0];
+  const last = saved.at(-1);
+  if (!first || !last) return generateCycles(firstMonth, lastMonth, settings).map(({ startDate }) => startDate);
+  const paydays = saved.map(({ startDate }) => startDate);
+  for (let month = shiftMonth(first.nominalMonth, -1); month >= firstMonth; month = shiftMonth(month, -1)) {
+    paydays.unshift(paydayForMonth(month, settings));
+  }
+  for (let month = shiftMonth(last.nominalMonth, 1); month <= lastMonth; month = shiftMonth(month, 1)) {
+    // The next saved cycle will start right after the last one, even when the payday rule has changed since.
+    paydays.push(month === shiftMonth(last.nominalMonth, 1) ? shiftDate(last.endDate, 1) : paydayForMonth(month, settings));
+  }
+  return paydays;
+}
+
+/** Without an account, covers all of them. Pass `paydays` to look ahead without saving pay cycles. */
+export function scheduledOccurrences(database: BudgetDatabase, accountId: string | undefined, through: string, paydays?: readonly string[]) {
   const { db } = database;
   const settings = readSettings(database);
   const calendar = { holidays: settings.holidays, publicHolidays: settings.publicHolidays };
-  const schedules = db.select().from(recurringCashEntries).where(eq(recurringCashEntries.accountId, accountId))
+  const schedules = db.select().from(recurringCashEntries).where(accountId === undefined ? undefined : eq(recurringCashEntries.accountId, accountId))
     .orderBy(recurringCashEntries.title).all();
   const resolutions = schedules.length ? db.select().from(recurringCashResolutions)
     .where(inArray(recurringCashResolutions.scheduleId, schedules.map(({ id }) => id))).all() : [];
   const resolved = new Set(resolutions.map(({ scheduleId, dueDate }) => `${scheduleId}:${dueDate}`));
   const occurrences = schedules.filter(({ active }) => active).flatMap((schedule) =>
-    recurrenceDates(schedule, through, paydaysThrough(database, schedule, through), calendar)
+    recurrenceDates(schedule, through, paydays ?? paydaysThrough(database, schedule, through), calendar)
       .filter((dueDate) => !resolved.has(`${schedule.id}:${dueDate}`))
       .map((dueDate) => ({
         scheduleId: schedule.id,

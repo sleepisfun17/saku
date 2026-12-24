@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ArrowLeftRight, BookOpen, CalendarClock, ChevronRight, CircleHelp, Ellipsis, Layers3, Plus, Settings2, UsersRound, Wallet } from "lucide-react";
+import { Activity, ArrowLeftRight, BookOpen, CalendarClock, ChevronRight, CircleHelp, Ellipsis, Layers3, Plus, ReceiptText, Settings2, UsersRound, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { m } from "motion/react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
@@ -14,10 +14,11 @@ import { RollingMoney, SPRING_CONTROL } from "./motion";
 import { QuickTransactionForm } from "./quick-transaction-form";
 import { ThemeControl } from "./theme-control";
 
-type NavKey = "budget" | "transactions" | "forecast" | "loans" | "analytics" | "guide" | "settings";
+type NavKey = "budget" | "transactions" | "bills" | "forecast" | "loans" | "analytics" | "guide" | "settings";
 const navigation: { key: NavKey; href: string; icon: typeof Layers3 }[] = [
   { key: "budget", href: "/", icon: Layers3 },
   { key: "transactions", href: "/ledger", icon: ArrowLeftRight },
+  { key: "bills", href: "/bills", icon: ReceiptText },
   { key: "forecast", href: "/forecast", icon: CalendarClock },
   { key: "loans", href: "/utang", icon: UsersRound },
   { key: "analytics", href: "/analytics", icon: Activity },
