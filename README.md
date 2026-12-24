@@ -60,7 +60,7 @@ When changing your payday, Saku normally updates the current cycle’s end and f
 | --- | --- |
 | **Transactions** | Record inflows, expenses, transfers, and splits. Import CSV, OFX, or QFX statements, set payee rules, and reconcile an account against a statement date and balance. |
 | **Forecast** | Compare today’s recorded and cleared balances with the bank, then see the projected end-of-cycle balance and the lowest cash balance before payday. Future-dated transactions and scheduled entries count toward the projection. Use the what-if field to see when extra spending would cause a shortfall. |
-| **Recurring schedule** | Plan payments or income weekly, monthly, every 2 months, yearly, or each payday. An occurrence affects the forecast until you record or skip it. |
+| **Recurring schedule** | Plan payments or income weekly, monthly, every 2 months, yearly, or each payday. An occurrence affects the forecast until you record or skip it. A monthly or 2-month schedule can have a different amount each month, filled from your past payments. |
 | **Bills** | See every scheduled payment across accounts on a monthly calendar, with what is left to pay this month and before payday. |
 | **Utang** | Track what each person owes you, what you owe, and partial or full repayments. Link a wallet transaction when money changes hands. For accounts dedicated to one debt, use **Settings → Accounts → Track as Utang** to derive the debt and repayment history from the ledger. |
 | **Analytics** | Review income, spending by category, and cash-flow trends across recent pay cycles. |

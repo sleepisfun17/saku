@@ -231,6 +231,15 @@ export const recurringCashEntries = sqliteTable("recurring_cash_entries", {
   check("valid_recurrence", sql`${t.interval} in ('weekly', 'monthly', 'bimonthly', 'yearly', 'payday') and ${t.active} in (0, 1) and (${t.endDate} is null or ${t.endDate} >= ${t.startDate}) and typeof(${t.windowDays}) = 'integer' and ${t.windowDays} between 0 and 28 and ${t.businessDayRule} in ('exact', 'previous_business_day', 'next_business_day')`),
 ]);
 
+/** Amounts for a schedule whose bill changes through the year. A month without a row uses the schedule's own amount. */
+export const recurringCashMonthAmounts = sqliteTable("recurring_cash_month_amounts", {
+  scheduleId: text("schedule_id").notNull().references(() => recurringCashEntries.id),
+  month: integer("month").notNull(),
+  amount: integer("amount").notNull(),
+}, (t) => [primaryKey({ columns: [t.scheduleId, t.month] }),
+  check("valid_month_amount", sql`typeof(${t.month}) = 'integer' and ${t.month} between 1 and 12 and ${exactMoney(t.amount)} and ${t.amount} <> 0`),
+]);
+
 export const recurringCashResolutions = sqliteTable("recurring_cash_resolutions", {
   scheduleId: text("schedule_id").notNull().references(() => recurringCashEntries.id),
   dueDate: text("due_date").notNull(),

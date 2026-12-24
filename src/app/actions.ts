@@ -20,6 +20,7 @@ import { createUtang, deleteUtang, deleteUtangPayment, logUtangPayment, updateUt
 import { holidayCountries, holidayRules, weekendRules } from "@/domain/cycleEngine";
 import { fundingGoalTypes, maxFundingRepeatMonths, rolloverModes } from "@/domain/envelopeEngine";
 import { parseMoneyExpression } from "@/domain/money";
+import type { MonthAmounts } from "@/domain/monthAmounts";
 import { loadPublicHolidays, shouldLoadHolidays } from "@/domain/publicHolidays";
 import { utangDirections } from "@/domain/utangEngine";
 import { format, localizeError, userError } from "@/i18n/errors";
@@ -139,10 +140,18 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
         const value = amount(field("amount"));
         if (value <= 0) throw userError("errors.money.positive");
         const windowDays = field("windowDays") ? integer("windowDays", "windowDays", { min: 0 }) : 0;
+        const sign = choice("kind", ["payment", "income"]) === "payment" ? -1 : 1;
+        const monthAmounts: MonthAmounts = {};
+        for (let month = 1; field("byMonth") === "on" && month <= 12; month++) {
+          if (!field(`monthAmount${month}`)) continue;
+          const monthAmount = amount(field(`monthAmount${month}`));
+          if (monthAmount <= 0) throw userError("errors.money.positive");
+          monthAmounts[month] = sign * monthAmount;
+        }
         const businessDayRule = form.has("businessDayRule") ? choice("businessDayRule", holidayRules) : "exact";
         saveRecurringCash(database, { id: field("id") || undefined, accountId: field("accountId"), title: field("title"),
           startDate: field("startDate"), endDate: field("endDate") || null, interval: choice("interval", recurrenceIntervals),
-          windowDays, businessDayRule, amount: choice("kind", ["payment", "income"]) === "payment" ? -value : value, categoryId: field("categoryId") || null });
+          windowDays, businessDayRule, monthAmounts, amount: sign * value, categoryId: field("categoryId") || null });
         break;
       }
       case "recurring-toggle":

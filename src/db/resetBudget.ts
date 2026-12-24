@@ -18,6 +18,7 @@ import {
   payees,
   plannedCashEntries,
   recurringCashEntries,
+  recurringCashMonthAmounts,
   recurringCashResolutions,
   sidebarAccountGroups,
   statementMatches,
@@ -42,6 +43,7 @@ export function resetBudget(database: BudgetDatabase, mode: ResetBudgetMode): { 
       db.delete(statementMatches).run();
       db.delete(accountReconciliations).run();
       db.delete(recurringCashResolutions).run();
+      db.delete(recurringCashMonthAmounts).run();
       db.delete(recurringCashEntries).run();
       db.delete(plannedCashEntries).run();
       db.delete(actualAllocationReferences).run();

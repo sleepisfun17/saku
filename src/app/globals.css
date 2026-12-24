@@ -525,6 +525,13 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .split-amount input { text-align: right; }
 .split-amount small { display: block; margin-top: 2px; color: var(--muted); font-size: .74rem; text-align: right; }
 .split-add { justify-self: start; }
+.month-toggle { align-items: flex-start; font-weight: 650; }
+.month-toggle small { display: block; margin-top: 2px; color: var(--muted); font-size: .78rem; font-weight: 500; }
+.month-amounts { display: grid; gap: 13px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--tint); }
+.month-amounts-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 11px; }
+.month-amounts-fill small { flex: 1 1 200px; color: var(--muted); font-size: .78rem; }
+.month-amounts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 11px; align-items: start; }
+.month-amounts-grid input { width: 100%; text-align: right; }
 .inline-entry-error td { padding-top: 0; border-top: 0; background: var(--tint); }
 
 .combobox { position: relative; min-width: 0; }

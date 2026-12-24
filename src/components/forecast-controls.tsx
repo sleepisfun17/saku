@@ -3,19 +3,21 @@
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
-import type { plannedCashEntries, recurringCashEntries } from "@/db/schema";
+import type { Schedule } from "@/db/recurrence";
+import type { plannedCashEntries } from "@/db/schema";
 import { shiftDate } from "@/domain/cycleEngine";
 import { formatMoney, formatMoneyInput } from "@/domain/money";
+import { isMonthlyInterval, type MonthAmounts } from "@/domain/monthAmounts";
 import { DateField } from "./date-field";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
+import { MonthAmountFields } from "./month-amounts";
 import { dayLabel } from "./page";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { LinkableTransaction } from "@/db/cashForecast";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 
 type Plan = typeof plannedCashEntries.$inferSelect;
-type Schedule = typeof recurringCashEntries.$inferSelect;
 type Category = { id: string; name: string; isIncome: boolean };
 /** On a page without a chosen account, `accountGroups` lets a new item pick one. */
 type ControlProps = {
@@ -46,13 +48,17 @@ function CashPlanFields({ plan, accountId, accountGroups, today, symbol, decimal
   symbol: string;
   decimals: number;
   categories: Category[];
-  recurring?: { interval?: Schedule["interval"]; endDate?: string | null; windowDays?: number; businessDayRule?: Schedule["businessDayRule"] };
+  recurring?: { interval?: Schedule["interval"]; endDate?: string | null; windowDays?: number; businessDayRule?: Schedule["businessDayRule"]; monthAmounts?: MonthAmounts };
 }) {
   const { locale, t, dateFormat } = useLocale();
   const [kind, setKind] = useState(plan && plan.amount > 0 ? "income" : "payment");
   const [interval, setInterval] = useState<string>(recurring?.interval ?? "monthly");
   const [startDate, setStartDate] = useState(plan?.dueDate ?? today);
   const [windowDays, setWindowDays] = useState(String(recurring?.windowDays ?? 0));
+  const [amount, setAmount] = useState(plan ? formatMoneyInput(Math.abs(plan.amount), symbol, decimals) : "");
+  const [categoryId, setCategoryId] = useState(plan?.categoryId ?? "");
+  const [byMonth, setByMonth] = useState(Object.keys(recurring?.monthAmounts ?? {}).length > 0);
+  const showMonths = Boolean(recurring) && byMonth && isMonthlyInterval(interval);
   const repeatLabels = { weekly: t.forecast.weekly, monthly: t.forecast.monthly, bimonthly: t.forecast.bimonthly, yearly: t.forecast.yearly, payday: t.forecast.payday } as const;
 
   const parsedWindowDays = Number(windowDays);
@@ -87,7 +93,7 @@ function CashPlanFields({ plan, accountId, accountGroups, today, symbol, decimal
               { value: "payment", label: t.forecast.paymentOption },
               { value: "income", label: t.forecast.incomeOption },
             ]}
-            onChange={setKind}
+            onChange={(next) => { setKind(next); setCategoryId(""); }}
           />
         </Field>
         <Field label={recurring ? t.forecast.startDateLabel : t.forecast.dueDateLabel}>
@@ -103,20 +109,21 @@ function CashPlanFields({ plan, accountId, accountGroups, today, symbol, decimal
             <DateField name="dueDateEnd" defaultValue={plan?.dueDateEnd ?? ""} />
           </Field>
         )}
-        <Field label={t.common.amount}>
+        <Field label={showMonths ? t.forecast.usualAmountLabel : t.common.amount} hint={showMonths ? t.forecast.usualAmountHint : undefined}>
           <input
             name="amount"
             inputMode="decimal"
             required
-            defaultValue={plan && formatMoneyInput(Math.abs(plan.amount), symbol, decimals)}
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
           />
         </Field>
         <Field label={t.common.category}>
           <CustomSelect
-            key={kind}
             name="categoryId"
             ariaLabel={t.common.category}
-            defaultValue={plan?.categoryId ?? ""}
+            value={categoryId}
+            onChange={setCategoryId}
             options={[
               { value: "", label: t.common.uncategorized },
               ...categories
@@ -166,6 +173,26 @@ function CashPlanFields({ plan, accountId, accountGroups, today, symbol, decimal
           </>
         )}
       </div>
+      {recurring && isMonthlyInterval(interval) && (
+        <label className="checkbox-label month-toggle">
+          <input type="checkbox" name="byMonth" checked={byMonth} onChange={(event) => setByMonth(event.target.checked)} />
+          <span>{t.forecast.byMonthLabel}<small>{t.forecast.byMonthHint}</small></span>
+        </label>
+      )}
+      {showMonths && isMonthlyInterval(interval) && (
+        <MonthAmountFields
+          initial={recurring?.monthAmounts ?? {}}
+          interval={interval}
+          startDate={startDate}
+          windowDays={Number.isInteger(parsedWindowDays) && parsedWindowDays >= 0 && parsedWindowDays <= 28 ? parsedWindowDays : 0}
+          kind={kind}
+          categoryId={categoryId}
+          today={today}
+          symbol={symbol}
+          decimals={decimals}
+          onFilled={(average) => setAmount((current) => current || formatMoneyInput(average, symbol, decimals))}
+        />
+      )}
     </>
   );
 }

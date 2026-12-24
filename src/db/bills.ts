@@ -2,6 +2,8 @@ import { and, eq, gte, isNotNull, isNull, lte, lt } from "drizzle-orm";
 import type { Bill } from "../domain/bills";
 import { assertDate, localDate, shiftDate, shiftMonth } from "../domain/cycleEngine";
 import { minorUnits } from "../domain/money";
+import { amountForMonth } from "../domain/monthAmounts";
+import { recurrenceOccurrences } from "../domain/recurrence";
 import { readSettings, type BudgetDatabase } from ".";
 import { accountPickerGroups } from "./accountSidebar";
 import { linkableTransactions, type LinkableTransaction } from "./cashForecast";
@@ -38,6 +40,13 @@ export function billsWorkspace(database: BudgetDatabase, date?: string) {
         title, dueDate, dueDateEnd, amount: minorUnits(-amount), status: status(dueDate, dueDateEnd),
       }] : [];
     });
+    // A skipped bill has no payment, so it shows what was expected that month.
+    const calendar = { holidays: settings.holidays, publicHolidays: settings.publicHolidays };
+    const expected = (id: string, dueDate: string) => {
+      const schedule = scheduleById.get(id)!;
+      const month = recurrenceOccurrences(schedule, dueDate, [], calendar).find(({ date }) => date === dueDate)?.month;
+      return amountForMonth(schedule, month ?? dueDate);
+    };
     const handled = db.select({ resolution: recurringCashResolutions, schedule: recurringCashEntries, paid: transactions.amount })
       .from(recurringCashResolutions)
       .innerJoin(recurringCashEntries, eq(recurringCashResolutions.scheduleId, recurringCashEntries.id))
@@ -46,7 +55,7 @@ export function billsWorkspace(database: BudgetDatabase, date?: string) {
       .all().map(({ resolution: { dueDate }, schedule, paid }): Bill => ({
         key: `recurring:${schedule.id}:${dueDate}`, source: "recurring", id: schedule.id, accountId: schedule.accountId,
         accountName: accountName(schedule.accountId), title: schedule.title, dueDate, dueDateEnd: null,
-        amount: minorUnits(-(paid ?? schedule.amount)), status: paid === null ? "skipped" : "paid",
+        amount: minorUnits(-(paid ?? expected(schedule.id, dueDate))), status: paid === null ? "skipped" : "paid",
       }));
 
     const plans = db.select().from(plannedCashEntries)

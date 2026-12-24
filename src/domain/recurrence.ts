@@ -1,21 +1,30 @@
 import { holidayRules, paydayForMonth, shiftDate, shiftMonth } from "./cycleEngine";
 
-export function recurrenceDates(
-  rule: {
-    startDate: string;
-    endDate: string | null;
-    interval: "weekly" | "monthly" | "bimonthly" | "yearly" | "payday";
-    businessDayRule?: (typeof holidayRules)[number];
-  },
+type RecurrenceRule = {
+  startDate: string;
+  endDate: string | null;
+  interval: "weekly" | "monthly" | "bimonthly" | "yearly" | "payday";
+  businessDayRule?: (typeof holidayRules)[number];
+};
+type RecurrenceCalendar = { holidays?: readonly string[]; publicHolidays?: readonly string[] };
+
+export function recurrenceDates(rule: RecurrenceRule, through: string, paydays: readonly string[] = [], calendar?: RecurrenceCalendar) {
+  return recurrenceOccurrences(rule, through, paydays, calendar).map(({ date }) => date);
+}
+
+/** Each due date with the month it belongs to, which a business day rule can move the date out of. */
+export function recurrenceOccurrences(
+  rule: RecurrenceRule,
   through: string,
   paydays: readonly string[] = [],
-  calendar?: { holidays?: readonly string[]; publicHolidays?: readonly string[] },
-) {
+  calendar?: RecurrenceCalendar,
+): { date: string; month: string }[] {
+  const inOwnMonth = (date: string) => ({ date, month: date.slice(0, 7) });
   const last = rule.endDate && rule.endDate < through ? rule.endDate : through;
-  if (rule.interval === "payday") return paydays.filter((date) => date >= rule.startDate && date <= last);
-  const dates: string[] = [];
+  if (rule.interval === "payday") return paydays.filter((date) => date >= rule.startDate && date <= last).map(inOwnMonth);
+  const occurrences: { date: string; month: string }[] = [];
   if (rule.interval === "weekly") {
-    for (let date = rule.startDate; date <= last; date = shiftDate(date, 7)) dates.push(date);
+    for (let date = rule.startDate; date <= last; date = shiftDate(date, 7)) occurrences.push(inOwnMonth(date));
   } else {
     const paydayDay = Number(rule.startDate.slice(-2));
     const businessRule = rule.businessDayRule ?? "exact";
@@ -38,8 +47,8 @@ export function recurrenceDates(
         holidays: calendar?.holidays ?? [],
         publicHolidays: calendar?.publicHolidays ?? [],
       });
-      if (date <= last) dates.push(date);
+      if (date <= last) occurrences.push({ date, month });
     }
   }
-  return dates;
+  return occurrences;
 }

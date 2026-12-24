@@ -76,6 +76,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
               {t.forecast[schedule.interval]}
               {businessRuleLabel(schedule.businessDayRule)}
               {schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}
+              {Object.keys(schedule.monthAmounts).length > 0 && ` · ${t.forecast.byMonthShort}`}
             </small>
           )}
         </th>
@@ -183,6 +184,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: Pro
                         {t.forecast[schedule.interval]}
                         {businessRuleLabel(schedule.businessDayRule)}
                         {schedule.windowDays > 0 ? ` (+${schedule.windowDays}d)` : ""}
+              {Object.keys(schedule.monthAmounts).length > 0 && ` · ${t.forecast.byMonthShort}`}
                       </small>
                     </th>
                     <td className="number">{formatMoney(schedule.amount, symbol, decimals)}</td>
