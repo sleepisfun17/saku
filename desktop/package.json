@@ -1,6 +1,6 @@
 {
   "name": "saku-desktop",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "license": "MIT",
   "allowScripts": {
@@ -49,7 +49,10 @@
       }
     ],
     "asar": true,
-    "electronLanguages": ["en-US", "id"],
+    "electronLanguages": [
+      "en-US",
+      "id"
+    ],
     "afterPack": "scripts/after-pack.cjs",
     "publish": [
       {
