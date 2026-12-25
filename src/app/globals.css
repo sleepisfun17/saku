@@ -809,6 +809,15 @@ table .editor-cell { padding: 0; }
   .activity-table tr > td:last-child { grid-area: 1 / 4; color: var(--ink); font-size: .9rem; white-space: nowrap; }
 }
 
+/* Very small phones: every amount goes below the category name, as .wide-amounts does for long ones. */
+@media (max-width: 359px) {
+  .table-scroll > .envelope-table, .envelope-table :is(thead, tbody) { display: block; min-width: 0; }
+  .envelope-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; border-top: 1px solid var(--line); }
+  .table-scroll > .envelope-table tr > :nth-child(n) { width: auto; height: auto; min-width: 0; border-top: 0; padding-right: 7px; }
+  .table-scroll > .envelope-table tr > :first-child { grid-column: 1 / -1; padding-bottom: 0; }
+  .envelope-table thead tr > :first-child { display: none; }
+}
+
 /* Narrow windows: each transaction becomes a card, so its amount never needs sideways scrolling. */
 @media (max-width: 1020px) {
   .ledger-table, .ledger-table :is(thead, tbody) { display: block; min-width: 0; }
