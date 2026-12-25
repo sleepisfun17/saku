@@ -104,17 +104,18 @@ export function AllocationCell({ cycleId, categoryId, name, amount, symbol, deci
 }) {
   const [editing, setEditing] = useState(false);
   const text = useLocale().t.ui;
-  if (!editing) return <button type="button" className="amount-edit number" title={formatMoney(amount, symbol, decimals)}
-    aria-label={fill(text.editAllocation, { name, amount: formatMoney(amount, symbol, decimals) })}
-    onClick={() => setEditing(true)}><RollingMoney amount={amount} symbol={symbol} decimals={decimals} /></button>;
-  return <ActionForm operation="allocate" embedded className="allocation-form" onSuccess={() => setEditing(false)}>
+  // While editing, the hidden amount keeps its place and the form lies over it, so the table doesn't move.
+  return <span className="allocation-cell"><button type="button" className="amount-edit number" data-editing={editing || undefined}
+    title={formatMoney(amount, symbol, decimals)} aria-label={fill(text.editAllocation, { name, amount: formatMoney(amount, symbol, decimals) })}
+    onClick={() => setEditing(true)}><RollingMoney amount={amount} symbol={symbol} decimals={decimals} /></button>
+  {editing && <ActionForm operation="allocate" embedded className="allocation-form" onSuccess={() => setEditing(false)}>
     <input type="hidden" name="cycleId" value={cycleId} />
     <input type="hidden" name="categoryId" value={categoryId} />
     <input name="amount" inputMode="decimal" autoFocus onFocus={(event) => event.currentTarget.select()}
       aria-label={fill(text.allocationFor, { name })} defaultValue={formatMoneyInput(amount, symbol, decimals)}
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} required />
     <button className="icon-button" type="submit" aria-label={text.saveAllocation}><Check size={15} /></button>
-  </ActionForm>;
+  </ActionForm>}</span>;
 }
 
 type Rule = typeof categoryRules.$inferSelect;

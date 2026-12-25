@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, cloneElement, isValidElement, startTransition, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Check, Loader2, X } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { FormState } from "@/app/actions";
@@ -79,6 +79,9 @@ export function Field({ label, children, hint, help }: { label: string; children
   </div>;
 }
 
+/** Matches the space .dialog keeps free above and below. */
+const dialogMargin = 16;
+
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const { t } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
@@ -88,6 +91,22 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   const markUsed = () => { used.current = true; };
   const pressedBackdrop = useRef(false);
   useEffect(() => { ref.current?.showModal(); }, []);
+  // A centered dialog would jump up when its content grows. Keep the top edge still, and only move up when it would leave the screen.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || typeof ResizeObserver === "undefined") return;
+    let top: number | null = null;
+    const place = () => {
+      const room = window.innerHeight - dialog.offsetHeight;
+      top = Math.max(dialogMargin, top === null ? room / 2 : Math.min(top, room - dialogMargin));
+      dialog.style.setProperty("--dialog-top", `${top}px`);
+    };
+    const center = () => { top = null; place(); };
+    const observer = new ResizeObserver(place);
+    observer.observe(dialog);
+    window.addEventListener("resize", center);
+    return () => { observer.disconnect(); window.removeEventListener("resize", center); };
+  }, []);
   const handleClose = () => {
     if (closing) return;
     setClosing(true);

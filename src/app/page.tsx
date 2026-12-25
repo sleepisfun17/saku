@@ -16,7 +16,7 @@ import { SetupChecklist } from "@/components/setup-checklist";
 import { budgetDatabase } from "@/db";
 import { billSavings } from "@/db/billSaving";
 import { setupProgress } from "@/db/setup";
-import { HelpTip } from "@/components/help-tip";
+import { HelpTip, TipLabel } from "@/components/help-tip";
 import { RollingMoney } from "@/components/motion";
 import { budgetForPage, budgetMonth } from "./budget-query";
 
@@ -91,7 +91,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
       </nav>
     </div>
     {!multiView && <section className="metrics" aria-label={t.nav.budget}>
-      <article className={`metric hero-metric ${summary.available < 0 ? "is-over" : ""}`}><div className="metric-icon"><Wallet size={20} /></div><p>{t.budget.availableToBudget}<HelpTip topic="availableToBudget" /></p><strong><RollingMoney amount={summary.available} symbol={symbol} decimals={decimals} /></strong><small>{summary.available < 0 ? t.budget.overAssignedHint : t.budget.availableHint}</small></article>
+      <article className={`metric hero-metric ${summary.available < 0 ? "is-over" : ""}`}><div className="metric-icon"><Wallet size={20} /></div><p><TipLabel text={t.budget.availableToBudget} topic="availableToBudget" /></p><strong><RollingMoney amount={summary.available} symbol={symbol} decimals={decimals} /></strong><small>{summary.available < 0 ? t.budget.overAssignedHint : t.budget.availableHint}</small></article>
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong><RollingMoney amount={summary.budgeted} symbol={symbol} decimals={decimals} /></strong><small>{budgetedCount} {budgetedCount === 1 ? t.budget.categoryUnit : t.budget.categoriesUnit}</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{calendar ? t.budget.spentThisMonth : t.budget.spentThisCycle}</p><strong><RollingMoney amount={summary.spent} symbol={symbol} decimals={decimals} /></strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
     </section>}

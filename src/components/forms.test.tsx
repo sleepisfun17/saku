@@ -8,6 +8,7 @@ const server = vi.hoisted(() => ({ applyChange: vi.fn<(state: FormState, form: F
 vi.mock("@/app/actions", () => ({ applyChange: server.applyChange }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
+import { AllocationCell } from "./budget-controls";
 import { DateField } from "./date-field";
 import { ActionForm, Field, Modal } from "./forms";
 import { InlineEntryRow } from "./ledger/inline-entry-row";
@@ -187,6 +188,13 @@ describe("splitting a transaction", () => {
   const save = async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); await settle(); };
   const sentSplits = () => server.applyChange.mock.calls.map(([, form]) => form.getAll("splitCategory").map((id, i) => [id, form.getAll("splitAmount")[i]]));
 
+  it("shows the rest with the currency's own thousands mark", () => {
+    render(<QuickTransactionForm {...data} accountGroups={accountGroups} today="2026-12-24" symbol="Rp" decimals={0} entry={{ ...receipt, amount: -186_500 }} childrenEntries={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    type("Split 2 Amount", "142.000");
+    expect(box("Split 1 Amount").placeholder).toBe("44.500");
+  });
+
   describe.each(["table", "dialog"] as const)("in the %s", (view) => {
     it("keeps the category for the rest and saves both parts", async () => {
       views[view]();
@@ -292,5 +300,22 @@ describe("transactions page", () => {
     other.unmount();
     fireEvent.keyDown(document.body, { key: "n" });
     expect(screen.getByRole("dialog", { name: "New transaction" })).toBeTruthy();
+  });
+});
+
+describe("editing an allocation", () => {
+  it("keeps the amount in place under the input, so the table doesn't move", async () => {
+    render(<AllocationCell cycleId={1} categoryId="food" name="Food" amount={5000} symbol="¥" decimals={0} />);
+    const amount = screen.getByRole("button", { name: "Edit Food allocation ¥5,000" });
+    fireEvent.click(amount);
+    expect(amount.isConnected).toBe(true);
+    expect(amount.hasAttribute("data-editing")).toBe(true);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "6000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save allocation" }));
+    await settle();
+    await settle(); // The form stays a moment longer to show that it saved.
+    expect(sent()).toMatchObject([{ operation: "allocate", categoryId: "food", amount: "6000" }]);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(amount.hasAttribute("data-editing")).toBe(false);
   });
 });

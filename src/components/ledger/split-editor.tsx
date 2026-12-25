@@ -65,7 +65,7 @@ export function SplitEditor({ splits, categories, categoryGroups, symbol, decima
                 inputMode="text"
                 aria-label={`${name} ${t.common.amount}`}
                 aria-describedby={hint ? hintId : undefined}
-                placeholder={isRest ? formatMoney(amount, "", decimals) : t.common.amount}
+                placeholder={isRest ? formatMoney(amount, symbol, decimals).replace(symbol, "") : t.common.amount}
                 value={line.amount}
                 onChange={(event) => change(line.id, { amount: event.target.value })}
                 onBlur={() => {

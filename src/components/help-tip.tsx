@@ -28,6 +28,12 @@ const anchors: Record<Topic, GuideAnchor> = {
 const popoverWidth = 280;
 const unplacedStyle: CSSProperties = { position: "fixed", visibility: "hidden" };
 
+/** A label with its help icon. The icon stays on the line of the last word. */
+export function TipLabel({ text, topic }: { text: string; topic: Topic }) {
+  const last = text.lastIndexOf(" ") + 1;
+  return <>{text.slice(0, last)}<span className="tip-label">{text.slice(last)}<HelpTip topic={topic} /></span></>;
+}
+
 export function HelpTip({ topic, learnMore = true }: { topic: Topic; learnMore?: boolean }) {
   const { t } = useLocale();
   const id = useId();
