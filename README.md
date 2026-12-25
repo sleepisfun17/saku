@@ -20,7 +20,21 @@
 | --- | --- |
 | ![Transactions ledger](docs/screenshots/transactions.png) | ![Analytics page in the dark theme](docs/screenshots/analytics-dark.png) |
 
-<sub>Screenshots use sample data.</sub>
+## See it work
+
+**Give every yen a job.** Fill your envelopes until nothing is left over.
+
+<img src="docs/screenshots/fill.webp" alt="Typing amounts into envelopes until the available money reaches zero" width="720" />
+
+**One receipt, two categories.** Type one part and Saku works out the rest.
+
+<img src="docs/screenshots/split.webp" alt="Splitting a supermarket receipt between groceries and household items" width="720" />
+
+**See every bill, month by month.** Turn the page, or click a day to see what is due.
+
+<img src="docs/screenshots/calendar.webp" alt="Turning the pages of the bill calendar and opening one day" width="720" />
+
+<sub>Screenshots and clips use a made-up household.</sub>
 
 ## Download
 
