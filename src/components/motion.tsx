@@ -1,7 +1,7 @@
 "use client";
 
-import { AnimatePresence, LazyMotion, MotionConfig, domMax, m, useReducedMotion } from "motion/react";
-import type { CSSProperties, ReactNode } from "react";
+import { AnimatePresence, LazyMotion, MotionConfig, domMax, m } from "motion/react";
+import { useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { formatMoney } from "@/domain/money";
 
 export const SPRING_CONTROL = {
@@ -23,6 +23,21 @@ export function MotionProvider({ children }: { children: ReactNode }) {
   );
 }
 
+const reducedMotion = "(prefers-reduced-motion: reduce)";
+function watchReducedMotion(onChange: () => void) {
+  const media = window.matchMedia?.(reducedMotion);
+  media?.addEventListener("change", onChange);
+  return () => media?.removeEventListener("change", onChange);
+}
+
+/**
+ * Like Motion's useReducedMotion, but safe for markup that depends on it: the server can't know the setting,
+ * so the first render in the browser matches the server's and the real setting applies right after.
+ */
+function useReducedMarkup() {
+  return useSyncExternalStore(watchReducedMotion, () => window.matchMedia?.(reducedMotion).matches ?? false, () => false);
+}
+
 export function RollingMoney({
   amount,
   symbol,
@@ -34,7 +49,7 @@ export function RollingMoney({
   decimals: number;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMarkup();
   const formatted = formatMoney(amount, symbol, decimals);
   // Lets the metric cards shrink a long amount until it fits.
   const style = { "--chars": formatted.length } as CSSProperties;

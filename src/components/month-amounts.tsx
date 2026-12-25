@@ -143,6 +143,7 @@ export function MonthAmountFields({ initial, interval, startDate, windowDays, ki
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
 
   const compared = bills?.length ? compareMonths(bills) : null;
+  const longAmounts = Array.from(compared?.values() ?? []).some(({ before, latest }) => [before, latest].some((bill) => bill && money(bill.amount).length > 9));
   const pastCell = (id: string, bill?: PastBill | null) => (
     <span id={id} className="month-past">{bill ? <>{money(bill.amount)} <small>{bill.month.slice(0, 4)}</small></> : "–"}</span>
   );
@@ -195,7 +196,7 @@ export function MonthAmountFields({ initial, interval, startDate, windowDays, ki
           </div>
         </div>
       )}
-      <div className={compared ? "month-rows compared" : "month-rows"}>
+      <div className={`month-rows ${compared ? "compared" : ""} ${longAmounts ? "long-amounts" : ""}`}>
         {compared && (
           <div className="month-row month-head" aria-hidden="true">
             <span>{t.forecast.monthColumn}</span><span>{t.forecast.yearBeforeColumn}</span><span>{t.forecast.latestBillColumn}</span>
