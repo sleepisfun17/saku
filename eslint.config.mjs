@@ -20,5 +20,5 @@ export default defineConfig([
     files: ["**/*.cjs"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
-  globalIgnores([".next/**", "desktop/dist/**", "desktop/app-server/**", "drizzle/**", "node_modules/**", ".npm-cache/**", "next-env.d.ts"]),
+  globalIgnores([".next/**", "desktop/dist/**", "desktop/app-server/**", "drizzle/**", "node_modules/**", "promo/.work/**", "promo/out/**", ".npm-cache/**", "next-env.d.ts"]),
 ]);

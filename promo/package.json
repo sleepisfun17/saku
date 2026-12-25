@@ -1,0 +1,19 @@
+{
+  "name": "saku-promo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "record": "node record.mjs",
+    "screenshots": "node screenshots.mjs",
+    "short:draft": "node build.mjs short --draft",
+    "short": "node build.mjs short",
+    "tour:draft": "node build.mjs tour --draft",
+    "tour": "node build.mjs tour",
+    "id-short": "node build.mjs id-short",
+    "id-tour": "node build.mjs id-tour"
+  },
+  "devDependencies": {
+    "gsap": "3.15.0",
+    "hyperframes": "0.9.93"
+  }
+}

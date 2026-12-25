@@ -13,4 +13,7 @@ desktop/node_modules/
 desktop/app-server/
 desktop/dist/
 desktop/icon.png
+promo/.work/
+promo/clips/
+promo/out/
 .claude/
