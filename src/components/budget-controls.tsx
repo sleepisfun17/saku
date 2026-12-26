@@ -10,7 +10,7 @@ import { DateField } from "./date-field";
 import { CustomSelect } from "./custom-select";
 import type { CycleAlignment } from "@/db/budget";
 import type { categoryRules } from "@/db/schema";
-import { formatMoney, formatMoneyInput } from "@/domain/money";
+import { formatMoney, formatMoneyInput, sumMoney } from "@/domain/money";
 import { fundingRepeatOptions } from "@/domain/envelopeEngine";
 import { HelpTip } from "./help-tip";
 import { RollingMoney } from "./motion";
@@ -116,6 +116,20 @@ export function AllocationCell({ cycleId, categoryId, name, amount, symbol, deci
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} required />
     <button className="icon-button" type="submit" aria-label={text.saveAllocation}><Check size={15} /></button>
   </ActionForm>}</span>;
+}
+
+/** Puts the amount a bill still needs in its envelope with one click. It sends the new total, so a double click can't add twice. */
+export function AddSaving({ cycleId, categoryId, name, budgeted, amount, symbol, decimals }: {
+  cycleId: number; categoryId: string; name: string; budgeted: number; amount: number; symbol: string; decimals: number;
+}) {
+  const text = useLocale().t.budget;
+  const shown = formatMoney(amount, symbol, decimals);
+  return <ActionForm operation="allocate" embedded className="saving-add">
+    <input type="hidden" name="cycleId" value={cycleId} />
+    <input type="hidden" name="categoryId" value={categoryId} />
+    <input type="hidden" name="amount" value={formatMoneyInput(sumMoney([budgeted, amount]), symbol, decimals)} />
+    <button type="submit" aria-label={fill(text.savingAddTo, { amount: shown, name })}>{fill(text.savingAdd, { amount: shown })}</button>
+  </ActionForm>;
 }
 
 type Rule = typeof categoryRules.$inferSelect;

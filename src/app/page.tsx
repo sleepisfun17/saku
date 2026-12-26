@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { ArrowDownCircle, CalendarCheck2, CalendarDays, CalendarRange, Layers3, Target, Wallet } from "lucide-react";
 import { defaultComparisonCount, maxComparisonCount, type CycleAlignment } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
-import { AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory, EditCategoryGroup, MultiCycleControls } from "@/components/budget-controls";
+import { AddSaving, AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory, EditCategoryGroup, MultiCycleControls } from "@/components/budget-controls";
 import { BudgetActivityLink } from "@/components/budget-activity-link";
 import { CalendarBudget } from "@/components/calendar-budget";
 import { DensityControl } from "@/components/density-control";
@@ -15,6 +15,7 @@ import { getServerLocale } from "@/i18n/server";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { budgetDatabase } from "@/db";
 import { billSavings } from "@/db/billSaving";
+import { savingToAdd } from "@/domain/billSaving";
 import { setupProgress } from "@/db/setup";
 import { HelpTip, TipLabel } from "@/components/help-tip";
 import { RollingMoney } from "@/components/motion";
@@ -128,6 +129,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                   ? `${locale === "id" ? "Saran" : "Suggested"} ${money(row.suggestedFunding)}${row.goalDate ? ` ${t.budget.goalDue} ${dayLabel(row.goalDate, true, locale, dateFormat)}` : ""}`
                   : undefined;
                 const saving = savings?.get(row.categoryId);
+                const toAdd = saving ? savingToAdd(saving, summary.available) : null;
                 return <tr key={row.categoryId}>
                   <th scope="row">
                     <span className="category-name" title={row.category.name}>
@@ -145,6 +147,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                       {saving.first && <> · <b>{fill(t.budget.savingExtra, { amount: money(saving.first.amount), date: dayLabel(saving.first.date, false, locale, dateFormat) })}</b></>}
                       {saving.most && <> {fill(t.budget.savingMost, { amount: money(saving.most.amount), date: dayLabel(saving.most.date, false, locale, dateFormat) })}</>}
                       {!saving.now && !saving.first && <> · {t.budget.savingOnTrack}</>}
+                      {toAdd !== null && <> <AddSaving cycleId={cycle.id} categoryId={row.categoryId} name={row.category.name}
+                        budgeted={row.budgeted} amount={toAdd} symbol={symbol} decimals={decimals} /></>}
                     </small>}
                     {row.rolloverMode !== "carry_over" && <span className={`pill rollover mobile-rollover ${row.rolloverMode}`}>{rollovers[row.rolloverMode]}</span>}
                   </th>

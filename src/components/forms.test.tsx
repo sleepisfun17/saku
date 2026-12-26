@@ -8,7 +8,7 @@ const server = vi.hoisted(() => ({ applyChange: vi.fn<(state: FormState, form: F
 vi.mock("@/app/actions", () => ({ applyChange: server.applyChange }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-import { AllocationCell } from "./budget-controls";
+import { AddSaving, AllocationCell } from "./budget-controls";
 import { DateField } from "./date-field";
 import { ActionForm, Field, Modal } from "./forms";
 import { InlineEntryRow } from "./ledger/inline-entry-row";
@@ -318,4 +318,11 @@ describe("editing an allocation", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(amount.hasAttribute("data-editing")).toBe(false);
   });
+});
+
+it("adds what a bill still needs on top of what is already budgeted", async () => {
+  render(<AddSaving cycleId={1} categoryId="gas" name="Gas" budgeted={600050} amount={25025} symbol="$" decimals={2} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add $250.25 to Gas" }));
+  await settle();
+  expect(sent()).toEqual([{ operation: "allocate", cycleId: "1", categoryId: "gas", amount: "6250.75" }]);
 });

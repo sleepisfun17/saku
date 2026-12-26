@@ -41,6 +41,15 @@ export type BillSaving = {
 };
 
 /**
+ * The next amount to move into the envelope: first what this payday is missing, then all the extra at once,
+ * or only the first bill's extra if the budget can't cover it all. Null when it can't cover that either.
+ */
+export function savingToAdd({ now, first, most }: Omit<BillSaving, "each">, availableToBudget: number): number | null {
+  const amounts = now ? [now] : [most?.amount, first?.amount];
+  return amounts.find((amount) => amount && amount <= availableToBudget) ?? null;
+}
+
+/**
  * Checks a steady amount against the bills ahead. `available` and `budgeted` are the envelope today;
  * `paydays` are the ones after this cycle's.
  */

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { billSaving, isUnevenBill, perPayday, yearTotal } from "./billSaving";
+import { billSaving, isUnevenBill, perPayday, savingToAdd, yearTotal } from "./billSaving";
 
 const schedule = { startDate: "2027-01-31", amount: 100, monthAmounts: { 1: 250, 2: 999 } };
 const paydays = ["2027-01-08", "2027-02-10", "2027-03-10"];
@@ -37,4 +37,15 @@ it("asks for the rest of this payday's amount before anything extra", () => {
 
 it("needs nothing when no bill is left", () => {
   expect(billSaving({ yearly: 1200, available: 0, budgeted: 0, bills: [], paydays })).toEqual({ each: 100, now: 0, first: null, most: null });
+});
+
+it("offers this payday's amount first, then all the extra, and nothing the budget can't cover", () => {
+  const first = { amount: 471, date: "2027-02-05" };
+  const most = { amount: 3471, date: "2027-04-05" };
+  expect(savingToAdd({ now: 250, first, most }, 5000)).toBe(250);
+  expect(savingToAdd({ now: 250, first, most }, 249)).toBeNull();
+  expect(savingToAdd({ now: 0, first, most }, 3471)).toBe(3471);
+  expect(savingToAdd({ now: 0, first, most }, 3470)).toBe(471);
+  expect(savingToAdd({ now: 0, first, most: null }, 470)).toBeNull();
+  expect(savingToAdd({ now: 0, first: null, most: null }, 1200)).toBeNull();
 });
