@@ -14,8 +14,8 @@ mkdirSync(join(out, "readme"), { recursive: true });
 
 const run = newRun();
 const errors = [];
-await seedHouseholds(run, ["december", "id-december"]);
-await Promise.all(["december", "id-december"].map(async (household, index) => {
+await seedHouseholds(run, ["shots", "id-shots"]);
+await Promise.all(["shots", "id-shots"].map(async (household, index) => {
   const app = await serve(run, household, `shots-${household}`, 3330 + index);
   const page = await openBrowser({ port: 9530 + index, now: moments[household], language: languageOf(household), ...size });
   try {
@@ -23,10 +23,12 @@ await Promise.all(["december", "id-december"].map(async (household, index) => {
       await page.theme(theme, true);
       for (const [name, path] of pages) {
         // The backup page shows no money, so one currency is enough.
-        if (name === "backups" && household === "id-december") continue;
+        if (name === "backups" && household === "id-shots") continue;
         await page.open(app.base + path);
+        // Saku hides this button when no money is left to budget, so check that the sample still shows it.
+        if (name === "budget" && !await page.evaluate("!!document.querySelector('.saving-add')")) throw new Error(`No Add button on Budget for ${household}.`);
         const picture = await page.screenshot();
-        const file = `${name}-${theme}${household === "id-december" ? "-idr" : ""}`;
+        const file = `${name}-${theme}${household === "id-shots" ? "-idr" : ""}`;
         await sharp(picture).webp({ quality: 88 }).toFile(join(out, `${file}.webp`));
         if (readme[file]) await sharp(picture).png({ compressionLevel: 9 }).toFile(join(out, "readme", `${readme[file]}.png`));
       }

@@ -11,8 +11,10 @@ const root = join(promo, "..");
 const clock = join(promo, "clock.cjs");
 export const moments = {
   december: "2026-12-09T10:00:00+09:00",
+  shots: "2026-12-09T10:00:00+09:00",
   payday: "2026-11-25T09:00:00+09:00",
   "id-december": "2026-12-09T10:00:00+07:00",
+  "id-shots": "2026-12-09T10:00:00+07:00",
   "id-payday": "2026-11-25T09:00:00+07:00",
   "id-mudik": "2026-11-25T09:00:00+07:00",
 };

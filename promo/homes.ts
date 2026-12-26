@@ -132,11 +132,20 @@ const indonesia: Home = {
   loans: { lentTo: "Sari", lentFor: "Tiket konser", lent: 600_000, repaid: 200_000, borrowedFrom: "Tono", borrowedFor: "Makan siang", borrowed: 150_000 },
 };
 
-/** `payday` stops when the salary lands, before the last envelopes are filled. `mudik` is that day too, with only the trip home left to fill. */
-export const households: Record<string, { home: Home; payday?: boolean; leaveEmpty?: string[] }> = {
+/**
+ * `payday` stops when the salary lands, before the last envelopes are filled. `mudik` is that day too, with only the trip home left to fill.
+ * `shots` is for the screenshots: a little money is still to budget and a bill's envelope is short, so Budget offers to add it.
+ */
+export const households: Record<string, { home: Home; payday?: boolean; leaveEmpty?: string[]; unbudgeted?: [categoryId: string, amount: number] }> = {
   december: { home: japan },
+  shots: { home: japan, unbudgeted: ["emergency", 5_000] },
   payday: { home: japan, payday: true, leaveEmpty: japan.fillOnCamera },
   "id-december": { home: indonesia },
+  // The tour turns on monthly amounts for this bill on camera. Here they are already on.
+  "id-shots": {
+    home: { ...indonesia, bills: indonesia.bills.map((bill) => (bill.categoryId === "electricity" ? { ...bill, monthly: true } : bill)) },
+    unbudgeted: ["electricity", 100_000],
+  },
   "id-payday": { home: indonesia, payday: true, leaveEmpty: indonesia.fillOnCamera },
   "id-mudik": { home: indonesia, payday: true, leaveEmpty: ["mudik"] },
 };

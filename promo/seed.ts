@@ -17,7 +17,7 @@ const [file, name] = process.argv.slice(2);
 if (!file) throw new Error("Give the path of a new database file.");
 if (existsSync(file)) throw new Error(`${file} already exists. The sample household only goes into a new file.`);
 if (!Object.hasOwn(households, name)) throw new Error(`Choose a household: ${Object.keys(households).join(", ")}.`);
-const { home, payday: atPayday = false, leaveEmpty = [] } = households[name];
+const { home, payday: atPayday = false, leaveEmpty = [], unbudgeted } = households[name];
 const { groups, step } = home;
 
 let seed = 20_261_225;
@@ -132,6 +132,7 @@ for (const { title, day, categoryId, amount, every = 1, monthly } of home.bills)
   }
 }
 cycles.slice(0, -1).forEach(settleDays);
+if (unbudgeted) setAmount.run(allocation(unbudgeted[0], current) - unbudgeted[1], current.id, unbudgeted[0]);
 
 for (const { title, day, inDays, amount, categoryId } of home.plans) {
   saveCashPlan(database, { accountId: "bank", title, dueDate: inDays ? shiftDate(today, day) : `${today.slice(0, 7)}-${day}`, dueDateEnd: null, amount: -amount, categoryId });
