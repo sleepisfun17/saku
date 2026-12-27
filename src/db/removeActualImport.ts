@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BudgetDatabase } from ".";
 import { accounts, actualAllocationReferences, actualAllocations, categories, categoryGroups, payees, transactions } from "./schema";
+import { isActualExternalId } from "../domain/externalId";
 import { userError } from "../i18n/errors";
 
 type Entry = typeof transactions.$inferSelect;
@@ -18,8 +19,7 @@ function retainedTransactionIds({ sqlite }: BudgetDatabase, ledger: Entry[]) {
   }
 
   const retained = new Set(sqlite.prepare(`
-    SELECT id FROM transactions WHERE external_id IS NULL
-    UNION SELECT entry.id FROM transactions entry
+    SELECT entry.id FROM transactions entry
       WHERE entry.status = 'reconciled' AND entry.parent_transaction_id IS NULL
         AND EXISTS (
           SELECT 1 FROM account_reconciliations statement
@@ -31,6 +31,9 @@ function retainedTransactionIds({ sqlite }: BudgetDatabase, ledger: Entry[]) {
     UNION SELECT transaction_id FROM utang_records WHERE transaction_id IS NOT NULL
     UNION SELECT transaction_id FROM utang_payments WHERE transaction_id IS NOT NULL
   `).pluck().all() as string[]);
+
+  // Receipts from the bridge have an external ID too, but did not come from Actual.
+  for (const { id, externalId } of ledger) if (!isActualExternalId(externalId)) retained.add(id);
 
   // Iterating a set visits newly added IDs, keeping entire split and transfer families together.
   for (const id of retained) {
@@ -86,7 +89,7 @@ function removalPlan(database: BudgetDatabase) {
     .map(({ groupId }) => groupId));
 
   const records = {
-    transactions: importedRows(ledger, transactionIds),
+    transactions: importedRows(ledger.filter(({ externalId }) => isActualExternalId(externalId)), transactionIds),
     allocations: { remove: db.select().from(actualAllocations).orderBy(actualAllocations.externalId).all(), kept: 0 },
     references: { remove: db.select().from(actualAllocationReferences).orderBy(actualAllocationReferences.externalId).all(), kept: 0 },
     accounts: importedRows(db.select().from(accounts).orderBy(accounts.id).all(), requiredAccounts),

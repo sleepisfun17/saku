@@ -127,6 +127,18 @@ SAKU_ALLOWED_HOSTS=budget.example.com
 
 This is not a sign-in. Anyone who can reach Saku at an allowed address still has full access.
 
+## Receive receipts from another app
+
+An app on the same host, such as PantryPulse, can read your accounts and categories and add receipts through `/api/bridge/metadata` and `/api/bridge/receipts`. The bridge is off until you set a token in `.env.saku` (or the Compose `.env`) and restart Saku. Use a long random value and give the other app the same one.
+
+```dotenv
+SAKU_BRIDGE_TOKEN=replace-with-a-long-random-value
+```
+
+The app sends it as `Authorization: Bearer <token>`. Each receipt needs a unique `externalId` with a prefix and a colon, such as `pantry-pulse:receipt:42`. Sending the same one again does not create a duplicate. The colon also keeps receipts from being removed along with an Actual import.
+
+The token protects only these two addresses. It does not add a sign-in to the rest of Saku.
+
 ## Move a budget to this server
 
 Download a backup from the current Saku instance, restore it on the new instance, then verify the active cycle and account balances before switching devices to the new URL. [Backup and restore steps](migration-and-backups.md#back-up-or-move-saku)

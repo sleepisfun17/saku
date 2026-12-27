@@ -19,6 +19,8 @@ type EntryInput = {
   notes: string; status: Status; transferAccountId?: string; splits?: Split[];
   /** Set for typed entries. Imports may carry rows of zero. */
   requireAmount?: boolean;
+  /** Identifies an entry created by another app. Left out, an edit keeps the saved ID. */
+  externalId?: string;
 };
 type AccountingFields = Pick<typeof transactions.$inferSelect, "accountId" | "date" | "amount" | "status">;
 
@@ -87,6 +89,8 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
     ensureCycleDates(database, input.date);
     const id = previous?.id ?? randomUUID();
     const patch = { date: input.date, notes: input.notes, status: input.status };
+    // Unique, so it belongs to the main row only, never to split children or the other side of a transfer.
+    const external = input.externalId === undefined ? {} : { externalId: input.externalId };
 
     // Imported splits that contain transfers retain the original link structure.
     if (children.some(({ kind }) => kind === "transfer") || counterpart?.parentTransactionId) {
@@ -103,7 +107,7 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
       const linkedId = counterpart?.id ?? randomUUID();
       const originalBudgetSide = accountList.find(({ id }) => id === previous?.accountId)?.onBudget ? previous : counterpart;
       const categoryId = input.categoryId === undefined ? originalBudgetSide?.categoryId ?? null : input.categoryId;
-      const primary = { ...patch, id, accountId: account.id, amount: input.amount, kind: "transfer" as const,
+      const primary = { ...patch, ...external, id, accountId: account.id, amount: input.amount, kind: "transfer" as const,
         categoryId: account.onBudget && !target.onBudget ? categoryId : null,
         payeeId: null, isSplitParent: false };
       const linked = { ...patch, id: linkedId, accountId: target.id, amount: -input.amount, kind: "transfer" as const,
@@ -125,7 +129,7 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
     const payeeId = regularPayee(database, input.payeeName);
     const rule = payeeId && db.select().from(payeeRules).where(eq(payeeRules.payeeId, payeeId)).get();
     const categoryId = splits.length ? null : input.categoryId === undefined ? (rule ? rule.categoryId : null) : input.categoryId;
-    const values = { ...patch, id, accountId: account.id, amount: input.amount, categoryId, payeeId,
+    const values = { ...patch, ...external, id, accountId: account.id, amount: input.amount, categoryId, payeeId,
       kind: previous?.kind ?? "regular" as const, isSplitParent: splits.length > 0 };
     db.insert(transactions).values(values).onConflictDoUpdate({ target: transactions.id, set: values }).run();
     splits.forEach((split, index) => {

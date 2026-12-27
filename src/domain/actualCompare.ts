@@ -1,4 +1,5 @@
 import type { ActualBackup } from "./actualImporter";
+import { isActualExternalId } from "./externalId";
 
 type ActualTransaction = ActualBackup["transactions"][number];
 
@@ -348,7 +349,7 @@ export function compareTransactions(params: {
       isSplitParent: sakuTx.isSplitParent,
       splitCount: sakuChildren.length,
       isTransfer: sakuTx.kind === "transfer",
-      deletedInActual: Boolean(sakuTx.externalId),
+      deletedInActual: isActualExternalId(sakuTx.externalId),
       locked: sakuTx.locked,
       lockReason: sakuTx.lockReason,
     });

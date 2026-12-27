@@ -230,6 +230,19 @@ describe("compareTransactions", () => {
     expect(result.onlyInSaku).toHaveLength(1);
     expect(result.onlyInSaku[0].deletedInActual).toBe(true);
   });
+
+  it("does not report a bridge receipt as deleted in Actual", () => {
+    const result = compareTransactions({
+      sakuAccounts,
+      sakuCategories,
+      sakuPayees,
+      sakuTransactions: [baseSakuTx({ externalId: "pantry-pulse:receipt:42" })],
+      actualBackup: baseBackup(),
+    });
+
+    expect(result.onlyInSaku).toHaveLength(1);
+    expect(result.onlyInSaku[0].deletedInActual).toBe(false);
+  });
 });
 
 describe("compareAssignments", () => {
