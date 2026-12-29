@@ -15,11 +15,11 @@
     "dev": "node scripts/prepare.mjs && electron ."
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
+    "better-sqlite3": "^13.2.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.0.12"
   },

@@ -75,9 +75,14 @@ if (!existsSync(sourceAddon)) {
   throw new Error(`SQLite addon not found at "${sourceAddon}".`);
 }
 
-const targetAddon = path.join(appServerDir, "node_modules", "better-sqlite3", addonRelPath);
+// The package carries a build for every system; ship only the one Electron just loaded.
+const targetSqlite = path.join(appServerDir, "node_modules", "better-sqlite3");
+for (const name of ["prebuilds", "build"]) rmSync(path.join(targetSqlite, name), { recursive: true, force: true });
+const targetAddon = path.join(targetSqlite, addonRelPath);
 mkdirSync(path.dirname(targetAddon), { recursive: true });
 cpSync(sourceAddon, targetAddon);
+// Next leaves the licence out of its trace, and it has to ship with the code.
+cpSync(path.join(desktopDir, "node_modules", "better-sqlite3", "LICENSE"), path.join(targetSqlite, "LICENSE"));
 
 console.log("Verifying better-sqlite3 and the server flags under Electron...");
 const smoke = spawnSync(
