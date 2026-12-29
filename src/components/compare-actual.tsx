@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ActualCompareReport } from "@/db/actualCompare";
 import { formatMoney } from "@/domain/money";
 import { DateField } from "./date-field";
+import { RangeCheckbox, useRowSelection } from "./range-checkbox";
 
 interface CompareActualProps {
   file: File | null;
@@ -26,18 +27,18 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
   const [busy, setBusy] = useState<"compare" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ActualCompareReport | null>(null);
-  const [selectedChanged, setSelectedChanged] = useState<Set<string>>(new Set());
-  const [selectedAdd, setSelectedAdd] = useState<Set<string>>(new Set());
-  const [selectedDelete, setSelectedDelete] = useState<Set<string>>(new Set());
-  const [selectedAssign, setSelectedAssign] = useState<Set<string>>(new Set());
+  const selectedChanged = useRowSelection();
+  const selectedAdd = useRowSelection();
+  const selectedDelete = useRowSelection();
+  const selectedAssign = useRowSelection();
 
   const isId = locale === "id";
 
   function clearSelections() {
-    setSelectedChanged(new Set());
-    setSelectedAdd(new Set());
-    setSelectedDelete(new Set());
-    setSelectedAssign(new Set());
+    selectedChanged.clear();
+    selectedAdd.clear();
+    selectedDelete.clear();
+    selectedAssign.clear();
   }
 
   async function runCompare(e: React.FormEvent) {
@@ -71,7 +72,7 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
     setError(null);
     try {
       const assignItems = report.assignments.differentAmounts
-        .filter((d) => selectedAssign.has(d.key))
+        .filter((d) => selectedAssign.selected.has(d.key))
         .map((d) => ({ cycleId: d.cycleId, categoryId: d.categoryId }));
 
       const form = new FormData();
@@ -82,9 +83,9 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
       if (fromDate) form.set("fromDate", fromDate);
       if (toDate) form.set("toDate", toDate);
       form.set("selections", JSON.stringify({
-        useActualChanged: Array.from(selectedChanged),
-        addFromActual: Array.from(selectedAdd),
-        deleteFromSaku: Array.from(selectedDelete),
+        useActualChanged: Array.from(selectedChanged.selected),
+        addFromActual: Array.from(selectedAdd.selected),
+        deleteFromSaku: Array.from(selectedDelete.selected),
         useActualAssignments: assignItems,
       }));
 
@@ -100,11 +101,17 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
     }
   }
 
+  // Shift-click skips rows that can't be ticked.
+  const changedIds = report?.transactions.changed.filter(({ locked }) => !locked).map(({ sakuId }) => sakuId) ?? [];
+  const addIds = report?.transactions.onlyInActual.filter(({ accountId: known }) => known).map(({ actualId }) => actualId) ?? [];
+  const deleteIds = report?.transactions.onlyInSaku.filter(({ locked }) => !locked).map(({ sakuId }) => sakuId) ?? [];
+  const assignIds = report?.assignments.differentAmounts.map(({ key }) => key) ?? [];
+
   const lockLabels: Record<string, string> = isId
     ? { reconciled: "terekonsiliasi", planned: "rencana kas", schedule: "jadwal berulang", statement: "mutasi bank", utang: "utang" }
     : { reconciled: "reconciled", planned: "planned cash", schedule: "recurring schedule", statement: "bank statement", utang: "loan" };
 
-  const totalSelected = selectedChanged.size + selectedAdd.size + selectedDelete.size + selectedAssign.size;
+  const totalSelected = [selectedChanged, selectedAdd, selectedDelete, selectedAssign].reduce((sum, { selected }) => sum + selected.size, 0);
 
   return (
     <section id="compare-actual" className="panel import-panel">
@@ -208,17 +215,8 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
                   {report.transactions.changed.map((item) => (
                     <tr key={item.key}>
                       <td>
-                        <input
-                          type="checkbox"
-                          disabled={item.locked}
-                          checked={selectedChanged.has(item.sakuId)}
-                          onChange={(e) => {
-                            const next = new Set(selectedChanged);
-                            if (e.target.checked) next.add(item.sakuId);
-                            else next.delete(item.sakuId);
-                            setSelectedChanged(next);
-                          }}
-                        />
+                        <RangeCheckbox id={item.sakuId} ids={changedIds} disabled={item.locked} selection={selectedChanged}
+                          label={`${isId ? "Pakai Actual" : "Use Actual"}: ${item.accountName}, ${item.date}`} />
                       </td>
                       <td>{item.accountName}{item.locked ? ` (${lockLabels[item.lockReason ?? ""] ?? item.lockReason})` : ""}</td>
                       <td>{item.date}</td>
@@ -253,17 +251,8 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
                   {report.transactions.onlyInActual.map((item) => (
                     <tr key={item.key}>
                       <td>
-                        <input
-                          type="checkbox"
-                          disabled={!item.accountId}
-                          checked={selectedAdd.has(item.actualId)}
-                          onChange={(e) => {
-                            const next = new Set(selectedAdd);
-                            if (e.target.checked) next.add(item.actualId);
-                            else next.delete(item.actualId);
-                            setSelectedAdd(next);
-                          }}
-                        />
+                        <RangeCheckbox id={item.actualId} ids={addIds} disabled={!item.accountId} selection={selectedAdd}
+                          label={`${isId ? "Tambah" : "Add"}: ${item.accountName}, ${item.date}`} />
                       </td>
                       <td>{item.accountName}</td>
                       <td>{item.date}</td>
@@ -298,17 +287,8 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
                   {report.transactions.onlyInSaku.map((item) => (
                     <tr key={item.key}>
                       <td>
-                        <input
-                          type="checkbox"
-                          disabled={item.locked}
-                          checked={selectedDelete.has(item.sakuId)}
-                          onChange={(e) => {
-                            const next = new Set(selectedDelete);
-                            if (e.target.checked) next.add(item.sakuId);
-                            else next.delete(item.sakuId);
-                            setSelectedDelete(next);
-                          }}
-                        />
+                        <RangeCheckbox id={item.sakuId} ids={deleteIds} disabled={item.locked} selection={selectedDelete}
+                          label={`${isId ? "Hapus" : "Delete"}: ${item.accountName}, ${item.date}`} />
                       </td>
                       <td>{item.accountName}</td>
                       <td>{item.date}</td>
@@ -366,16 +346,8 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
                   {report.assignments.differentAmounts.map((d) => (
                     <tr key={d.key}>
                       <td>
-                        <input
-                          type="checkbox"
-                          checked={selectedAssign.has(d.key)}
-                          onChange={(e) => {
-                            const next = new Set(selectedAssign);
-                            if (e.target.checked) next.add(d.key);
-                            else next.delete(d.key);
-                            setSelectedAssign(next);
-                          }}
-                        />
+                        <RangeCheckbox id={d.key} ids={assignIds} selection={selectedAssign}
+                          label={`${isId ? "Pakai Actual" : "Use Actual"}: ${d.categoryName}, ${d.nominalMonth}`} />
                       </td>
                       <td>{d.nominalMonth}</td>
                       <td>{d.categoryName}</td>

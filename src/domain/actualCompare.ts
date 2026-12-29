@@ -173,6 +173,10 @@ export function compareTransactions(params: {
   const sakuPayeeById = new Map(sakuPayees.map((p) => [p.id, p]));
   const sakuPayeeByExt = new Map(sakuPayees.filter((p) => p.externalId).map((p) => [p.externalId!, p]));
   const actualPayeeById = new Map(actualBackup.payees.map((p) => [p.id, p]));
+  const transferAccounts = {
+    saku: new Map(sakuTransactions.map((tx) => [tx.id, tx.accountId])),
+    actual: new Map(actualBackup.transactions.map((tx) => [tx.id, tx.accountId])),
+  };
 
   // Group split children
   const sakuChildrenByParent = new Map<string, CompareSakuTransaction[]>();
@@ -275,7 +279,13 @@ export function compareTransactions(params: {
     if (sakuTx.date !== actualTx.date) changedFields.push("date");
     if (sakuTx.amount !== actualTx.amount) changedFields.push("amount");
     if ((sakuTx.categoryId ?? null) !== mappedCategoryId) changedFields.push("category");
-    if ((sakuTx.payeeId ?? null) !== mappedPayeeId) changedFields.push("payee");
+    // Saku names a transfer by its other account. Only Actual stores a payee for one.
+    const sakuOther = sakuTx.kind === "transfer" ? transferAccounts.saku.get(sakuTx.transferTransactionId ?? "") : undefined;
+    const actualOther = actualTx.kind === "transfer" ? transferAccounts.actual.get(actualTx.transferTransactionId ?? "") : undefined;
+    const samePayee = sakuOther && actualOther
+      ? sakuOther === sakuAccountByExt.get(actualOther)?.id
+      : (sakuTx.payeeId ?? null) === mappedPayeeId;
+    if (!samePayee) changedFields.push("payee");
     if (normNotes(sakuTx.notes) !== normNotes(actualTx.notes)) changedFields.push("notes");
     const actualCleared = actualTx.status === "cleared" || actualTx.status === "reconciled";
     if (sakuTx.cleared !== actualCleared) changedFields.push("cleared");

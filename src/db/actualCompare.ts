@@ -307,7 +307,8 @@ export function applyActualCompare(
             accountId: mappedAccountId,
             date: act.date,
             amount: act.amount,
-            categoryId: requireMappedCategory(act.categoryId),
+            // Only the side in the budget has a category, and saving either side writes both.
+            categoryId: requireMappedCategory(act.categoryId ?? counterpart.categoryId),
             notes: act.notes ?? "",
             status,
             transferAccountId: targetAccountId,

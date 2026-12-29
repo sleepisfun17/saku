@@ -116,6 +116,27 @@ describe("actualCompare DB integration", () => {
     }
   });
 
+  it("sees a transfer saved in Saku as the same, unless it goes to another account", () => {
+    const database = openBudgetDatabase(":memory:");
+    try {
+      commitActualImport(database, buildActualZip());
+      const zip = buildActualZip("UPDATE transactions SET amount = -10100 WHERE id = 'act-tr-out'; UPDATE transactions SET amount = 10100 WHERE id = 'act-tr-in';");
+      const report = compareWithActual(database, zip);
+      expect(report.transactions.changed.map(({ changedFields }) => changedFields)).toEqual([["amount"], ["amount"]]);
+      const after = applyActualCompare(database, zip, report.digest, { useActualChanged: report.transactions.changed.map(({ sakuId }) => sakuId) });
+      expect(after.transactions.changed.map((c) => [c.accountName, c.changedFields, c.saku, c.actual])).toEqual([]);
+
+      const other = "other-account";
+      database.db.insert(accounts).values({ id: other, name: "Other", type: "cash" }).run();
+      const out = database.db.select().from(transactions).where(eq(transactions.externalId, "act-tr-out")).get()!;
+      saveLedgerEntry(database, { ...out, externalId: undefined, transferAccountId: other });
+      const moved = compareWithActual(database, zip).transactions.changed.find(({ sakuId }) => sakuId === out.id);
+      expect(moved?.changedFields).toContain("payee");
+    } finally {
+      database.sqlite.close();
+    }
+  });
+
   it("adds new transfer pairs from Actual and deletes removed transactions via ledger rules", () => {
     const database = openBudgetDatabase(":memory:");
     try {
