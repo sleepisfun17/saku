@@ -5,7 +5,6 @@ import { Split, Trash2 } from "lucide-react";
 import { m } from "motion/react";
 import { SPRING_CONTROL } from "./motion";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import type { ledgerWorkspace } from "@/db/ledger";
 import { formatMoney, formatMoneyInput, tryEvaluateMoneyMagnitude } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
@@ -13,12 +12,10 @@ import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
 import { DateField } from "./date-field";
 import { SplitEditor } from "./ledger/split-editor";
+import type { Entry, LedgerData } from "./ledger/types";
 import { useSplits } from "./ledger/use-splits";
 import { useApplyChange } from "./use-apply-change";
 import { useConfirm } from "./use-confirm";
-
-type LedgerData = ReturnType<typeof ledgerWorkspace>;
-type Entry = LedgerData["entries"][number];
 
 export function QuickTransactionForm({
   accounts,

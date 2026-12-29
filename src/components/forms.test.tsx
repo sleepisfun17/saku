@@ -2,11 +2,13 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormState } from "@/app/actions";
-import type { ledgerWorkspace } from "@/db/ledger";
+import type { LedgerPage } from "@/db/ledgerPage";
+import { defaultLedgerQuery, type LedgerQuery } from "@/domain/ledgerQuery";
 
 const server = vi.hoisted(() => ({ applyChange: vi.fn<(state: FormState, form: FormData) => Promise<FormState>>() }));
 vi.mock("@/app/actions", () => ({ applyChange: server.applyChange }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import { AddSaving, AllocationCell } from "./budget-controls";
 import { DateField } from "./date-field";
@@ -18,7 +20,7 @@ import { PayeeRuleForm } from "./settings-controls";
 
 const sent = () => server.applyChange.mock.calls.map(([, form]) => Object.fromEntries(form));
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-const account = { id: "bank", name: "Bank", type: "checking", onBudget: true, closed: false } as ReturnType<typeof ledgerWorkspace>["accounts"][number];
+const account = { id: "bank", name: "Bank", type: "checking", onBudget: true, closed: false } as LedgerPage["accounts"][number];
 const accountGroups = [{ label: "", accounts: [account] }] as unknown as Parameters<typeof QuickTransactionForm>[0]["accountGroups"];
 const lists = { accounts: [account], payees: [], categories: [], categoryGroups: [], payeeRules: {} };
 
@@ -28,13 +30,14 @@ beforeAll(() => {
 });
 beforeEach(() => {
   vi.useFakeTimers();
+  router.replace.mockReset();
   server.applyChange.mockReset().mockResolvedValue({ success: true });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("typed minus signs", () => {
   const quick = () => render(<QuickTransactionForm {...lists} accountGroups={accountGroups} today="2026-12-24" symbol="¥" decimals={0} />);
-  const inline = () => render(<table><tbody><InlineEntryRow data={lists as unknown as ReturnType<typeof ledgerWorkspace>} accountGroups={accountGroups}
+  const inline = () => render(<table><tbody><InlineEntryRow data={lists as unknown as LedgerPage} accountGroups={accountGroups}
     defaultDate="2026-12-24" showAccountColumn hasRunningBalance={false} colSpan={9} symbol="¥" decimals={0} onSavedNew={() => {}} onClose={() => {}} /></tbody></table>);
 
   it.each([["Expense", "-500"], ["Income", "500"]])("saves -500 as %s with the chosen direction", async (kind, amount) => {
@@ -167,7 +170,7 @@ describe("splitting a transaction", () => {
   const data = {
     ...lists, categoryGroups: [{ id: "daily", name: "Daily", hidden: false }],
     categories: [["food", "Food"], ["care", "Care"]].map(([id, name]) => ({ id, name, groupId: "daily", hidden: false })),
-  } as unknown as ReturnType<typeof ledgerWorkspace>;
+  } as unknown as LedgerPage;
   const receipt = { id: "aeon", accountId: "bank", amount: -1753, date: "2026-12-23", payeeId: null, categoryId: "food", notes: "Aeon", status: "uncleared",
     kind: "regular", parentTransactionId: null, isSplitParent: false, transferTransactionId: null } as unknown as (typeof data)["entries"][number];
   const refunded = [{ ...receipt, id: "a", amount: 247, categoryId: "care", notes: "coupon", parentTransactionId: "aeon" },
@@ -260,7 +263,7 @@ describe("splitting a transaction", () => {
 
   it("names the largest part in the list", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-    render(<Ledger data={{ ...data, entries: [{ ...receipt, categoryId: null, isSplitParent: true }, ...refunded] }} accountGroups={accountGroups}
+    render(<Ledger data={{ ...data, entries: [{ ...receipt, categoryId: null, isSplitParent: true }, ...refunded], rowIds: [receipt.id], total: 1, page: 1, running: null }} query={defaultLedgerQuery} accountGroups={accountGroups}
       today="2026-12-24" symbol="¥" decimals={0} reconciledDates={{}} />);
     expect(screen.getByRole("button", { name: /Food\s*\+ 1 more/ }).title).toBe("Split: Food, Care");
     vi.unstubAllGlobals();
@@ -272,11 +275,15 @@ describe("transactions page", () => {
     id: "lunch", accountId: "bank", amount: -500, date: "2026-12-24", payeeId: null, categoryId: null, notes: "Lunch", status: "uncleared",
     parentTransactionId: null, isSplitParent: false, transferTransactionId: null,
   };
-  const open = (narrow: boolean) => {
+  const view = (query: Partial<LedgerQuery> = {}, data: Partial<LedgerPage> = {}) =>
+    <Ledger data={{ ...lists, entries: [entry], rowIds: [entry.id], total: 1, page: 1, running: null, ...data } as unknown as LedgerPage}
+      query={{ ...defaultLedgerQuery, ...query }} accountGroups={accountGroups} today="2026-12-24" symbol="¥" decimals={0} reconciledDates={{}} />;
+  const open = (narrow: boolean, query?: Partial<LedgerQuery>, data?: Partial<LedgerPage>) => {
     vi.stubGlobal("matchMedia", () => ({ matches: narrow, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-    render(<Ledger data={{ ...lists, entries: [entry] } as unknown as ReturnType<typeof ledgerWorkspace>} accountGroups={accountGroups}
-      today="2026-12-24" symbol="¥" decimals={0} reconciledDates={{}} />);
+    return render(view(query, data));
   };
+  const search = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Search transactions" });
+  const visited = () => router.replace.mock.calls.map(([href]) => href);
   afterEach(() => vi.unstubAllGlobals());
 
   it("shows a cleared mark at once, keeps the same button, and sends the change", async () => {
@@ -308,6 +315,76 @@ describe("transactions page", () => {
     fireEvent.keyDown(window, { key: "n" });
     await settle();
     expect(status.isConnected).toBe(true);
+  });
+
+  it("searches once typing pauses, from the first page, and keeps the other filters", async () => {
+    const { rerender } = open(false, { status: "cleared", page: 2 });
+    router.replace.mockImplementation(() => rerender(view({ search: "lunch", status: "cleared" })));
+    for (const value of ["l", "lu", "lunch "]) fireEvent.change(search(), { target: { value } });
+    expect(router.replace).not.toHaveBeenCalled();
+    await settle();
+    expect(visited()).toEqual(["/ledger?q=lunch&status=cleared"]);
+    expect(search().value).toBe("lunch ");
+  });
+
+  it("searches at once when leaving the box, so a clicked link comes last", async () => {
+    open(false);
+    fireEvent.change(search(), { target: { value: "z" } });
+    fireEvent.blur(search());
+    expect(visited()).toEqual(["/ledger?q=z"]);
+    await settle();
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a link that changes the search, but not while typing", async () => {
+    const { rerender } = open(false, { search: "lunch" });
+    fireEvent.change(search(), { target: { value: "lunch b" } });
+    rerender(view({ search: "lunch", page: 2 }));
+    expect(search().value).toBe("lunch b");
+    await settle();
+    rerender(view({ search: "" }));
+    expect(search().value).toBe("");
+  });
+
+  it("sorts, turns pages, and clears filters but keeps the account", async () => {
+    open(false, { account: "bank", search: "lunch", sort: "payment", page: 2 }, { accounts: [{ ...account, balance: 1500 }], total: 80, page: 2, running: { byTransaction: { lunch: 1500 }, todayBalance: 1500 } });
+    expect(screen.getByText("36–36 of 80")).toBeTruthy();
+    expect(screen.getByText("¥1,500", { selector: "td .number" })).toBeTruthy();
+    for (const name of ["Payment", "Payee", "Next", "Clear filters"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      await settle();
+    }
+    expect(visited()).toEqual(["/ledger?account=bank&q=lunch&sort=payment&order=asc", "/ledger?account=bank&q=lunch&sort=payeeName&order=asc",
+      "/ledger?account=bank&q=lunch&sort=payment&page=3", "/ledger?account=bank&sort=payment"]);
+  });
+
+  it("closes a draft when the account changes, so it isn't saved to the wrong one", () => {
+    const { rerender } = open(false);
+    fireEvent.keyDown(window, { key: "n" });
+    expect(screen.getByRole("textbox", { name: "Payment" })).toBeTruthy();
+    rerender(view({ account: "bank" }));
+    expect(screen.queryByRole("textbox", { name: "Payment" })).toBeNull();
+  });
+
+  it("loads the account's entries when reconciling, or says that it couldn't", async () => {
+    const reply = vi.fn().mockResolvedValueOnce(Response.json({ entries: [
+      { id: "reconciled:2026-12-01", date: "2026-12-01", amount: 5000, status: "reconciled", label: "", parentTransactionId: null },
+      { id: "lunch", date: "2026-12-24", amount: -500, status: "cleared", label: "Lunch", parentTransactionId: null },
+    ] })).mockResolvedValueOnce(new Response(null, { status: 500 }));
+    vi.stubGlobal("fetch", reply);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    open(false, { account: "bank" });
+    fireEvent.click(screen.getByRole("button", { name: "Reconcile" }));
+    await settle();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.change(dialog.getByLabelText("Statement balance"), { target: { value: "4500" } });
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: /Finish/ }).disabled).toBe(false);
+    fireEvent.click(dialog.getByRole("button", { name: "Close dialog" }));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Reconcile" }));
+    await settle();
+    expect(screen.getByRole("alert").textContent).toMatch(/didn't load/);
   });
 
   it("edits in a dialog on narrow screens", () => {

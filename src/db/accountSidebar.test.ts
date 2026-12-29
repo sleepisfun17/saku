@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { openBudgetDatabase } from ".";
 import { accountPickerGroups, changeSidebarAccount, removeSidebarGroup, reorderSidebarGroup, saveSidebarGroup, sidebarAccountLayout } from "./accountSidebar";
 import { accountForecast } from "./cashForecast";
-import { ledgerWorkspace } from "./ledger";
+import { ledgerAccounts } from "./ledger";
 import { accounts, contacts, transactions, utangAccountLinks } from "./schema";
 
 describe("account sidebar organization", () => {
@@ -52,7 +52,7 @@ describe("account sidebar organization", () => {
         { id: "closed", name: "Closed wallet", type: "cash", closed: true },
       ]).run();
       db.insert(transactions).values({ id: "opening", accountId: "bank", date: "2026-11-27", amount: 620 }).run();
-      const layout = () => sidebarAccountLayout(database, ledgerWorkspace(database).accounts);
+      const layout = () => sidebarAccountLayout(database, ledgerAccounts(database));
       expect(layout().ungrouped.map(({ id }) => id)).toEqual(["cash", "bank", "loan"]);
 
       const everyday = saveSidebarGroup(database, "Everyday");
@@ -68,7 +68,7 @@ describe("account sidebar organization", () => {
       ]);
       expect(layout().ungrouped).toEqual([]);
       expect(layout().groups[1].accounts[0]).toMatchObject({ balance: 620, sortOrder: 1, onBudget: true });
-      expect(ledgerWorkspace(database).entries[0]).toMatchObject({ accountId: "bank", amount: 620 });
+      expect(database.db.select().from(transactions).get()).toMatchObject({ accountId: "bank", amount: 620 });
       expect(() => saveSidebarGroup(database, "UTANG")).toThrow(/already uses/);
       expect(() => changeSidebarAccount(database, "bank", { groupId: "absent" })).toThrow(/existing account group/);
       expect(layout().groups[1].accounts.map(({ id }) => id)).toEqual(["bank", "cash"]);
@@ -92,7 +92,7 @@ describe("account sidebar organization", () => {
         { id: "cash", name: "Cash", type: "cash" }, { id: "bank", name: "Bank", type: "checking" },
         { id: "savings", name: "Savings", type: "savings" },
       ]).run();
-      const layout = () => sidebarAccountLayout(database, ledgerWorkspace(database).accounts);
+      const layout = () => sidebarAccountLayout(database, ledgerAccounts(database));
       const daily = saveSidebarGroup(database, "Daily");
       const future = saveSidebarGroup(database, "Future");
       changeSidebarAccount(database, "cash", { groupId: daily, placement: { targetId: null, after: false } });

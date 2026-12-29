@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCheck } from "lucide-react";
+import type { ReconcileEntry } from "@/db/ledgerPage";
 import { statementBalance } from "@/domain/ledgerBalance";
 import { formatMoney, parseMoneyExpression, sumMoney } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
@@ -12,15 +13,14 @@ import { HelpTip } from "./help-tip";
 import { RollingMoney } from "./motion";
 import { dayLabel } from "./page";
 
-type ReviewEntry = Parameters<typeof statementBalance>[0][number] & { label: string };
-type Props = { accountId: string; accountName: string; entries: ReviewEntry[]; today: string; symbol: string; decimals: number };
+type Props = { accountId: string; accountName: string; today: string; symbol: string; decimals: number };
 
-function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: Props & { close: () => void }) {
+function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: Props & { entries: ReconcileEntry[]; close: () => void }) {
   const { locale, t, dateFormat } = useLocale();
   const [date, setDate] = useState(today);
   const [bank, setBank] = useState("");
   const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const review = entries.filter((entry) => !entry.parentTransactionId && entry.date <= date && entry.status !== "reconciled").reverse();
+  const review = entries.filter((entry) => entry.date <= date && entry.status !== "reconciled").reverse();
   const checked = new Set(review.filter((entry) => overrides.get(entry.id) ?? (entry.status === "cleared")).map(({ id }) => id));
   const cleared = statementBalance(entries, date, checked);
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
@@ -62,9 +62,33 @@ function ReconcileForm({ accountId, entries, today, symbol, decimals, close }: P
   </ActionForm>;
 }
 
+/** Loads the account's entries first, because the page only has the transactions it shows. */
+function LoadedReconcileForm(props: Props & { close: () => void }) {
+  const { t } = useLocale();
+  const { accountId } = props;
+  const [entries, setEntries] = useState<ReconcileEntry[] | "failed" | null>(null);
+  useEffect(() => {
+    const request = new AbortController();
+    fetch(`/api/reconcile?account=${encodeURIComponent(accountId)}`, { cache: "no-store", signal: request.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Reconcile: ${response.status}`);
+        setEntries(((await response.json()) as { entries: ReconcileEntry[] }).entries);
+      })
+      .catch((error) => {
+        if (request.signal.aborted) return;
+        console.error(error);
+        setEntries("failed");
+      });
+    return () => request.abort();
+  }, [accountId]);
+  if (entries === "failed") return <p className="form-error" role="alert">{t.reconcile.loadFailed}</p>;
+  if (!entries) return <p className="muted" role="status">{t.reconcile.loading}</p>;
+  return <ReconcileForm {...props} entries={entries} />;
+}
+
 export function ReconcileAccount(props: Props) {
   const { t } = useLocale();
   return <><FormModal className="button secondary" title={`${t.reconcile.title} ${props.accountName}`} trigger={<><CheckCheck size={16} /> {t.reconcile.button}</>}>
-    {(close) => <ReconcileForm {...props} close={close} />}
+    {(close) => <LoadedReconcileForm {...props} close={close} />}
   </FormModal><HelpTip topic="reconcile" /></>;
 }

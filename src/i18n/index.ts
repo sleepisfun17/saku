@@ -265,6 +265,8 @@ const en = {
     difference: "Difference",
     finish: "Finish reconciliation",
     noEntries: "No transactions on or before this statement date.",
+    loading: "Loading transactions…",
+    loadFailed: "The transactions didn't load. Close this and try again.",
   },
   bills: {
     title: "Bills",
@@ -1264,6 +1266,8 @@ const id: Messages = {
     difference: "Selisih",
     finish: "Selesaikan rekonsiliasi",
     noEntries: "Tidak ada transaksi pada atau sebelum tanggal ini.",
+    loading: "Memuat transaksi…",
+    loadFailed: "Transaksi gagal dimuat. Tutup jendela ini, lalu coba lagi.",
   },
   bills: {
     title: "Tagihan",

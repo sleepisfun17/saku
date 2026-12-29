@@ -6,7 +6,7 @@ import { Activity, ArrowLeftRight, BookOpen, CalendarClock, ChevronRight, Circle
 import { useEffect, useState } from "react";
 import { m } from "motion/react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import type { ledgerWorkspace } from "@/db/ledger";
+import type { LedgerData } from "./ledger/types";
 import { useLocale } from "@/i18n/client";
 import { LocaleControl } from "./locale-control";
 import { Modal } from "./forms";
@@ -27,7 +27,6 @@ const navigation: { key: NavKey; href: string; icon: typeof Layers3 }[] = [
 ];
 
 type AccountLink = { id: string; name: string; balance: number; onBudget: boolean };
-type LedgerData = ReturnType<typeof ledgerWorkspace>;
 
 export type QuickAddData = {
   accounts: LedgerData["accounts"];

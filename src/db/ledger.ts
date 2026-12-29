@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray, isNull, or } from "drizzle-orm";
+import { eq, inArray, isNull, or, sum } from "drizzle-orm";
 import { assertDate } from "../domain/cycleEngine";
 import { minorUnits, sumMoney } from "../domain/money";
 import { assertAccountNameFree } from "./accounts";
@@ -142,13 +142,11 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
   }).immediate();
 }
 
-export function ledgerAccounts({ db }: BudgetDatabase, roots?: Pick<typeof transactions.$inferSelect, "accountId" | "amount">[]) {
-  const accountList = db.select().from(accounts).orderBy(accounts.sortOrder, accounts.name).all();
-  const amounts = roots ?? db.select({ accountId: transactions.accountId, amount: transactions.amount }).from(transactions)
-    .where(isNull(transactions.parentTransactionId)).orderBy(transactions.date, transactions.id).all();
-  const balances = new Map<string, number>();
-  for (const { accountId, amount } of amounts) balances.set(accountId, sumMoney([balances.get(accountId) ?? 0, amount]));
-  return accountList.map((account) => ({ ...account, balance: balances.get(account.id) ?? 0 }));
+export function ledgerAccounts({ db }: BudgetDatabase) {
+  const balances = new Map(db.select({ accountId: transactions.accountId, balance: sum(transactions.amount).mapWith(Number) }).from(transactions)
+    .where(isNull(transactions.parentTransactionId)).groupBy(transactions.accountId).all().map(({ accountId, balance }) => [accountId, minorUnits(balance)]));
+  return db.select().from(accounts).orderBy(accounts.sortOrder, accounts.name).all()
+    .map((account) => ({ ...account, balance: balances.get(account.id) ?? 0 }));
 }
 
 export function toggleLedgerStatus(database: BudgetDatabase, id: string): "uncleared" | "cleared" {
@@ -212,10 +210,4 @@ export function ledgerPayeesAndCategories({ db }: BudgetDatabase) {
     categoryGroups: db.select().from(categoryGroups).orderBy(categoryGroups.isIncome, categoryGroups.sortOrder, categoryGroups.name).all(),
     payeeRules: Object.fromEntries(rules.map(({ payeeId, categoryId }) => [payeeId, categoryId])),
   };
-}
-
-export function ledgerWorkspace(database: BudgetDatabase) {
-  const entries = database.db.select().from(transactions).orderBy(transactions.date, transactions.id).all();
-  return { accounts: ledgerAccounts(database, entries.filter(({ parentTransactionId }) => !parentTransactionId)), entries,
-    ...ledgerPayeesAndCategories(database) };
 }

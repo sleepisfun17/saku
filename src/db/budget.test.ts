@@ -5,7 +5,7 @@ import { budgetWorkspace, defaultComparisonCount, setAllocation } from "./budget
 import { accounts, actualAllocationReferences, actualAllocations, budgetAllocations, categories, categoryGroups, categoryRuleHistory, categoryRules,
   contacts, payCycles, payeeRules, payees, transactions, utangPayments, utangRecords } from "./schema";
 import { saveCategoryRule, saveSettings } from "./settings";
-import { ledgerWorkspace, saveLedgerEntry } from "./ledger";
+import { ledgerAccounts, saveLedgerEntry } from "./ledger";
 import { accountUtangLoans, repayAccountUtang, saveUtangAccount, unlinkUtangAccount } from "./accountUtang";
 import { createUtang, logUtangPayment } from "./utang";
 
@@ -364,7 +364,7 @@ describe("ledger writes", () => {
       expect(incoming).toMatchObject({ amount: 10, accountId: "b" });
       saveLedgerEntry(database, { ...common, id: transfer, amount: -12, transferAccountId: "b", status: "reconciled" });
       expect(db.select().from(transactions).where(eq(transactions.id, incoming.id)).get()).toMatchObject({ amount: 12, status: "cleared" });
-      expect(ledgerWorkspace(database).accounts.find(({ id }) => id === "a")?.balance).toBe(-67);
+      expect(ledgerAccounts(database).find(({ id }) => id === "a")?.balance).toBe(-67);
     } finally {
       sqlite.close();
     }
@@ -483,7 +483,7 @@ describe("utang ledger integration", () => {
       expect(accountUtangLoans(database)[0]).toMatchObject({ principalAmount: 100, remainingAmount: 100, status: "open" });
       repayAccountUtang(database, { accountId: "c", walletId: "a", date, amount: 100, notes: "Settled" });
       expect(accountUtangLoans(database)[0]).toMatchObject({ remainingAmount: 0, status: "settled", payments: [{ amount: 100 }] });
-      expect(ledgerWorkspace(database).accounts.find(({ id }) => id === "a")?.balance).toBe(100);
+      expect(ledgerAccounts(database).find(({ id }) => id === "a")?.balance).toBe(100);
       const entries = db.select().from(transactions).all();
       unlinkUtangAccount(database, "c");
       expect(accountUtangLoans(database)).toEqual([]);

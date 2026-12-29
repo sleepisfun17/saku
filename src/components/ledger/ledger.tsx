@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, startTransition, useEffect, useMemo, useOptimistic, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Fragment, startTransition, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, ListFilter, Lock, Plus, Search, X } from "lucide-react";
-import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type Cell, type ColumnDef, type SortingState } from "@tanstack/react-table";
 import { Modal } from "../forms";
 import { useApplyChange } from "../use-apply-change";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
-import { runningLedgerBalance } from "@/domain/ledgerBalance";
+import type { LedgerPage } from "@/db/ledgerPage";
+import { ledgerHref, ledgerPageSize, splitFilter, transfersFilter, uncategorizedFilter, type LedgerQuery, type LedgerSort } from "@/domain/ledgerQuery";
 import { formatMoney } from "@/domain/money";
 import { largestFirst } from "@/domain/splits";
 import { fill } from "@/i18n";
@@ -19,7 +20,7 @@ import { ReconcileAccount } from "../reconcile-account";
 import { RollingMoney } from "../motion";
 import { m } from "motion/react";
 import { InlineEntryRow } from "./inline-entry-row";
-import type { Entry, LedgerData, LedgerRow } from "./types";
+import type { Entry, LedgerRow } from "./types";
 import { useIsMobile } from "./use-is-mobile";
 
 function SplitToggle({ names, expanded, onToggle }: { names: string[]; expanded: boolean; onToggle: () => void }) {
@@ -61,24 +62,25 @@ function StatusToggle({ id, status, labels, onError }: {
   );
 }
 
-/** Unlike flexRender, doesn't treat the cell function as a component: that would rebuild every row whenever `columns` changes. */
-function renderCell(cell: Cell<LedgerRow, unknown>) {
-  const content = cell.column.columnDef.cell;
-  return typeof content === "function" ? content(cell.getContext()) : content;
-}
+/** `id` names the column's CSS classes. Columns with `sort` can be sorted. */
+type Column = { id: string; header: string; sort?: LedgerSort; cell: (row: LedgerRow) => ReactNode };
+/** These start with the largest amount. Text starts at A. */
+const largestFirstSorts: LedgerSort[] = ["date", "payment", "deposit"];
+/** Typing waits this long before it searches. */
+const searchDelay = 200;
 
 export function Ledger({
   data,
+  query,
   accountGroups,
-  initialAccount,
   today,
   symbol,
   decimals,
   reconciledDates,
 }: {
-  data: LedgerData;
+  data: LedgerPage;
+  query: LedgerQuery;
   accountGroups: AccountPickerGroup[];
-  initialAccount?: string;
   today: string;
   symbol: string;
   decimals: number;
@@ -90,18 +92,42 @@ export function Ledger({
     [t],
   );
   const isMobile = useIsMobile();
-  const [accountId, setAccountId] = useState(initialAccount ?? "");
-  const [status, setStatus] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [payeeFilter, setPayeeFilter] = useState("");
-  const [filter, setFilter] = useState("");
-  const [sorting, setSorting] = useState<SortingState>([{ id: "date", desc: true }]);
+  const router = useRouter();
+  const [navigating, startNavigation] = useTransition();
+  // The controls show a new choice at once, while its transactions load.
+  const [shown, showQuery] = useOptimistic(query);
+  const [searchText, setSearchText] = useState(query.search);
+  const searchTimer = useRef<number | undefined>(undefined);
+  const show = (change: Partial<LedgerQuery>) => {
+    window.clearTimeout(searchTimer.current);
+    searchTimer.current = undefined;
+    const next = { ...shown, search: searchText.trim(), page: 1, ...change };
+    startNavigation(() => {
+      showQuery(next);
+      router.replace(ledgerHref(next), { scroll: false });
+    });
+  };
+  const showRef = useRef(show);
+  useEffect(() => { showRef.current = show; });
+  useEffect(() => () => window.clearTimeout(searchTimer.current), []);
+  // A link can change the search too. Text still being typed or loaded stays.
+  useEffect(() => {
+    if (!navigating && searchTimer.current === undefined) setSearchText((text) => (text.trim() === query.search ? text : query.search));
+  }, [query, navigating]);
   const [editing, setEditing] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [lastEntryDate, setLastEntryDate] = useState(today);
   const [toggleError, setToggleError] = useState<string>();
 
-  const selected = data.accounts.find(({ id }) => id === accountId);
+  // A draft belongs to the account it was started in.
+  const [openAccount, setOpenAccount] = useState(query.account);
+  if (openAccount !== query.account) {
+    setOpenAccount(query.account);
+    setEditing(null);
+    setExpanded(null);
+  }
+
+  const selected = data.accounts.find(({ id }) => id === query.account);
   const hasOpenAccount = data.accounts.some(({ closed }) => !closed);
 
   useEffect(() => {
@@ -129,13 +155,12 @@ export function Ledger({
     return map;
   }, [data.entries]);
 
-  const accountRows = useMemo(() => {
+  const rows = useMemo(() => {
     const accounts = new Map(data.accounts.map(({ id, name }) => [id, name]));
     const categories = new Map(data.categories.map(({ id, name }) => [id, name]));
     const payees = new Map(data.payees.map(({ id, name }) => [id, name]));
     const byId = new Map(data.entries.map((entry) => [entry.id, entry]));
-    return data.entries
-      .filter((row) => !row.parentTransactionId && (!accountId || row.accountId === accountId))
+    return data.rowIds.map((id) => byId.get(id)!)
       .map((row): LedgerRow => {
         const counterpart = row.transferTransactionId && byId.get(row.transferTransactionId);
         const splitNames = [...new Set((splitChildrenByParent.get(row.id) ?? [])
@@ -150,13 +175,12 @@ export function Ledger({
             (row.kind === "utang" && t.ledger.loanLabel) ||
             (row.kind === "opening_balance" && t.ledger.openingBalance) ||
             "",
-          // Every part is named, so searching finds the transaction by any of them.
           categoryName: row.isSplitParent
             ? splitNames.join(", ")
             : (row.categoryId && categories.get(row.categoryId)) || (row.kind === "utang" ? t.ledger.loanActivity : ""),
         };
       });
-  }, [data, accountId, splitChildrenByParent, t]);
+  }, [data, splitChildrenByParent, t]);
 
   const categoryFilterGroups = useMemo(() => {
     const byGroup = new Map<string, { value: string; label: string }[]>();
@@ -175,7 +199,7 @@ export function Ledger({
     const seen = new Set<string>();
     const options: { value: string; label: string }[] = [
       { value: "", label: t.ledger.allPayees },
-      { value: "__transfers__", label: t.ledger.transfersGroup },
+      { value: transfersFilter, label: t.ledger.transfersGroup },
     ];
     for (const payee of data.payees) {
       if (payee.transferAccountId) continue;
@@ -189,166 +213,96 @@ export function Ledger({
     return options;
   }, [data.payees, t]);
 
-  const rows = useMemo(() => {
-    return accountRows.filter((row) => {
-      if (status && row.status !== status) return false;
-      if (categoryFilter) {
-        if (categoryFilter === "__uncategorized__") {
-          if (row.isSplitParent || row.categoryId) return false;
-        } else if (categoryFilter === "__split__") {
-          if (!row.isSplitParent) return false;
-        } else {
-          const children = row.isSplitParent ? splitChildrenByParent.get(row.id) ?? [] : [];
-          if (row.categoryId !== categoryFilter && !children.some((c) => c.categoryId === categoryFilter)) {
-            return false;
-          }
-        }
-      }
-      if (payeeFilter) {
-        if (payeeFilter === "__transfers__") {
-          if (row.kind !== "transfer") return false;
-        } else if (row.payeeName.trim().toLowerCase() !== payeeFilter) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [accountRows, status, categoryFilter, payeeFilter, splitChildrenByParent]);
-
-  const hasActiveFilters = Boolean(filter || status || categoryFilter || payeeFilter || accountId !== (initialAccount ?? ""));
-  const running = useMemo(() => (selected ? runningLedgerBalance(accountRows, today) : null), [accountRows, today, selected]);
+  const hasActiveFilters = Boolean(searchText || shown.status || shown.category || shown.payee);
+  const { running } = data;
   const lastReconciled = selected ? reconciledDates[selected.id] : null;
 
-  const columns = useMemo<ColumnDef<LedgerRow>[]>(
-    () => [
-      {
-        accessorKey: "date",
-        header: t.common.date,
-        sortingFn: (left, right) => left.original.date.localeCompare(right.original.date) || left.original.id.localeCompare(right.original.id),
-        cell: ({ row }) => (
-          <>
-            <time dateTime={row.original.date}>{formatDate(row.original.date)}</time>
-            {row.original.date >= today && (
-              <small className="ledger-date-hint">{row.original.date === today ? t.common.today : t.common.upcoming}</small>
-            )}
-          </>
-        ),
-      },
-      {
-        accessorKey: "payeeName",
-        header: t.common.payee,
-        cell: ({ row }) => <strong>{row.original.payeeName || "—"}</strong>,
-      },
-      {
-        accessorKey: "notes",
-        header: t.common.notes,
-        cell: ({ row }) => (row.original.notes ? <span className="ledger-note">{row.original.notes}</span> : <span className="muted">—</span>),
-      },
-      ...(!selected ? [{ accessorKey: "accountName", header: t.common.account } satisfies ColumnDef<LedgerRow>] : []),
-      {
-        accessorKey: "categoryName",
-        header: t.common.category,
-        cell: ({ row }) =>
-          row.original.isSplitParent ? (
-            <SplitToggle names={row.original.splitNames} expanded={expanded === row.original.id}
-              onToggle={() => setExpanded(expanded === row.original.id ? null : row.original.id)} />
-          ) : (
-            row.original.categoryName || "—"
-          ),
-      },
-      {
-        id: "payment",
-        accessorFn: (row) => (row.amount < 0 ? Math.abs(row.amount) : 0),
-        header: t.ledger.payment,
-        cell: ({ row }) =>
-          row.original.amount < 0 ? (
-            <span className="number">{formatMoney(Math.abs(row.original.amount), symbol, decimals)}</span>
-          ) : null,
-      },
-      {
-        id: "deposit",
-        accessorFn: (row) => (row.amount > 0 ? row.amount : 0),
-        header: t.ledger.deposit,
-        cell: ({ row }) =>
-          row.original.amount > 0 ? (
-            <span className="number color-positive">{formatMoney(row.original.amount, symbol, decimals)}</span>
-          ) : null,
-      },
-      ...(running
-        ? [
-            {
-              id: "running-balance",
-              header: t.ledger.balance,
-              enableSorting: false,
-              cell: ({ row }) => (
-                <span className="number">{formatMoney(running.byTransaction.get(row.original.id)!, symbol, decimals)}</span>
-              ),
-            } satisfies ColumnDef<LedgerRow>,
-          ]
-        : []),
-      {
-        accessorKey: "status",
-        header: t.common.status,
-        cell: ({ row }) => {
-          if (row.original.status === "reconciled" || row.original.kind === "utang") {
-            return (
-              <span className={`pill status ${row.original.status}`}>
-                {row.original.status === "reconciled" && <Lock size={12} />}
-                {statuses[row.original.status]}
-              </span>
-            );
-          }
-          return <StatusToggle id={row.original.id} status={row.original.status} labels={statuses} onError={setToggleError} />;
-        },
-      },
-      {
-        id: "edit",
-        header: "",
-        cell: ({ row }) =>
-          row.original.kind === "utang" ? null : (
-            <button
-              className="icon-button ledger-edit"
-              type="button"
-              onClick={() => setEditing(editing === row.original.id ? null : row.original.id)}
-              aria-label={`${t.common.edit} ${row.original.payeeName || ""} ${formatDate(row.original.date)}`}
-            >
-              {t.common.edit}
-            </button>
-          ),
-      },
-    ],
-    [decimals, editing, expanded, formatDate, running, selected, statuses, symbol, t, today],
-  );
-
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: { sorting, globalFilter: filter },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    globalFilterFn: (row, _key, value: string) => {
-      const entry = row.original;
-      return [
-        entry.date,
-        entry.payeeName,
-        entry.accountName,
-        entry.categoryName,
-        entry.notes,
-        formatMoney(Math.abs(entry.amount), symbol, decimals),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(value.toLowerCase().trim());
+  const columns: Column[] = [
+    {
+      id: "date",
+      header: t.common.date,
+      sort: "date",
+      cell: (row) => (
+        <>
+          <time dateTime={row.date}>{formatDate(row.date)}</time>
+          {row.date >= today && (
+            <small className="ledger-date-hint">{row.date === today ? t.common.today : t.common.upcoming}</small>
+          )}
+        </>
+      ),
     },
-    getRowId: (row) => row.id,
-  });
+    { id: "payeeName", header: t.common.payee, sort: "payeeName", cell: (row) => <strong>{row.payeeName || "—"}</strong> },
+    {
+      id: "notes",
+      header: t.common.notes,
+      sort: "notes",
+      cell: (row) => (row.notes ? <span className="ledger-note">{row.notes}</span> : <span className="muted">—</span>),
+    },
+    ...(!selected ? [{ id: "accountName", header: t.common.account, sort: "accountName", cell: (row) => row.accountName } satisfies Column] : []),
+    {
+      id: "categoryName",
+      header: t.common.category,
+      sort: "categoryName",
+      cell: (row) =>
+        row.isSplitParent ? (
+          <SplitToggle names={row.splitNames} expanded={expanded === row.id} onToggle={() => setExpanded(expanded === row.id ? null : row.id)} />
+        ) : (
+          row.categoryName || "—"
+        ),
+    },
+    {
+      id: "payment",
+      header: t.ledger.payment,
+      sort: "payment",
+      cell: (row) => (row.amount < 0 ? <span className="number">{formatMoney(Math.abs(row.amount), symbol, decimals)}</span> : null),
+    },
+    {
+      id: "deposit",
+      header: t.ledger.deposit,
+      sort: "deposit",
+      cell: (row) => (row.amount > 0 ? <span className="number color-positive">{formatMoney(row.amount, symbol, decimals)}</span> : null),
+    },
+    ...(running
+      ? [{
+          id: "running-balance",
+          header: t.ledger.balance,
+          cell: (row) => <span className="number">{formatMoney(running.byTransaction[row.id]!, symbol, decimals)}</span>,
+        } satisfies Column]
+      : []),
+    {
+      id: "status",
+      header: t.common.status,
+      sort: "status",
+      cell: (row) =>
+        row.status === "reconciled" || row.kind === "utang" ? (
+          <span className={`pill status ${row.status}`}>
+            {row.status === "reconciled" && <Lock size={12} />}
+            {statuses[row.status]}
+          </span>
+        ) : (
+          <StatusToggle id={row.id} status={row.status} labels={statuses} onError={setToggleError} />
+        ),
+    },
+    {
+      id: "edit",
+      header: "",
+      cell: (row) =>
+        row.kind === "utang" ? null : (
+          <button
+            className="icon-button ledger-edit"
+            type="button"
+            onClick={() => setEditing(editing === row.id ? null : row.id)}
+            aria-label={`${t.common.edit} ${row.payeeName || ""} ${formatDate(row.date)}`}
+          >
+            {t.common.edit}
+          </button>
+        ),
+    },
+  ];
+  const sortBy = (sort: LedgerSort) =>
+    show({ sort, descending: shown.sort === sort ? !shown.descending : largestFirstSorts.includes(sort) });
 
-  const renderedRows = table.getRowModel().rows;
-  const [page, setPage] = useState(0);
-  const pageSize = 35;
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(renderedRows.length / pageSize) - 1));
+  const firstShown = (query.page - 1) * ledgerPageSize;
   const editingEntry = editing && editing !== "new" ? data.entries.find((e) => e.id === editing) : undefined;
 
   return (
@@ -394,7 +348,6 @@ export function Ledger({
               today={today}
               symbol={symbol}
               decimals={decimals}
-              entries={accountRows.map((entry) => ({ ...entry, label: entry.payeeName || entry.notes || t.ledger.newTransactionBtn }))}
             />
           )}
           <button
@@ -429,7 +382,7 @@ export function Ledger({
             today={lastEntryDate}
             symbol={symbol}
             decimals={decimals}
-            initialAccountId={accountId || undefined}
+            initialAccountId={query.account || undefined}
             focusAmount={editing === "new"}
             entry={editingEntry}
             childrenEntries={editingEntry ? data.entries.filter((e) => e.parentTransactionId === editingEntry.id) : []}
@@ -450,70 +403,57 @@ export function Ledger({
           <input
             aria-label={t.ledger.searchPlaceholder}
             placeholder={t.ledger.searchPlaceholder}
-            value={filter}
+            value={searchText}
             onChange={(event) => {
-              setFilter(event.target.value);
-              setPage(0);
+              setSearchText(event.target.value);
+              window.clearTimeout(searchTimer.current);
+              searchTimer.current = window.setTimeout(() => showRef.current({}), searchDelay);
             }}
+            // Clicking a link leaves the box first. A search sent after that would cancel the link.
+            onBlur={() => { if (searchTimer.current !== undefined) show({}); }}
           />
         </label>
         <CustomSelect
           ariaLabel={t.ledger.filterByAccount}
           leadingIcon={<ListFilter size={16} />}
-          value={accountId}
+          value={shown.account}
           options={[{ value: "", label: t.common.allAccounts }]}
           groups={accountSelectGroups(accountGroups)}
-          onChange={(next) => {
-            setAccountId(next);
-            setPage(0);
-          }}
+          onChange={(account) => show({ account })}
         />
         <CustomSelect
           ariaLabel={t.ledger.filterByPayee}
-          value={payeeFilter}
+          value={shown.payee}
           options={payeeFilterOptions}
-          onChange={(next) => {
-            setPayeeFilter(next);
-            setPage(0);
-          }}
+          onChange={(payee) => show({ payee })}
         />
         <CustomSelect
           ariaLabel={t.ledger.filterByCategory}
-          value={categoryFilter}
+          value={shown.category}
           options={[
             { value: "", label: t.ledger.allCategories },
-            { value: "__uncategorized__", label: t.common.uncategorized },
-            { value: "__split__", label: t.ledger.splitBadge },
+            { value: uncategorizedFilter, label: t.common.uncategorized },
+            { value: splitFilter, label: t.ledger.splitBadge },
           ]}
           groups={categoryFilterGroups}
-          onChange={(next) => {
-            setCategoryFilter(next);
-            setPage(0);
-          }}
+          onChange={(category) => show({ category })}
         />
         <CustomSelect
           ariaLabel={t.ledger.filterByStatus}
-          value={status}
+          value={shown.status}
           options={[
             { value: "", label: t.ledger.allStatuses },
             ...Object.entries(statuses).map(([value, label]) => ({ value, label })),
           ]}
-          onChange={(next) => {
-            setStatus(next);
-            setPage(0);
-          }}
+          onChange={(status) => show({ status: status as LedgerQuery["status"] })}
         />
         {hasActiveFilters && (
           <button
             type="button"
             className="button subtle"
             onClick={() => {
-              setFilter("");
-              setStatus("");
-              setCategoryFilter("");
-              setPayeeFilter("");
-              setAccountId(initialAccount ?? "");
-              setPage(0);
+              setSearchText("");
+              show({ search: "", status: "", category: "", payee: "" });
             }}
           >
             <X size={15} /> {t.ledger.clearFilters}
@@ -521,50 +461,31 @@ export function Ledger({
         )}
       </div>
 
-      {!renderedRows.length && editing !== "new" ? (
+      {!rows.length && editing !== "new" ? (
         <EmptyState title={data.accounts.length ? t.ledger.emptyNoMatch : t.ledger.emptyNoAccounts} />
       ) : (
-        <div className="table-scroll">
+        <div className="table-scroll" aria-busy={navigating}>
           <table className="ledger-table">
             <thead>
-              {table.getHeaderGroups().map((group) => (
-                <tr key={group.id}>
-                  {group.headers.map((header) => (
-                    <th
-                      key={header.id}
-                      scope="col"
-                      className={[
-                        `ledger-col-${header.id}`,
-                        header.id === "payment"
-                          ? "ledger-payment"
-                          : header.id === "deposit"
-                            ? "ledger-deposit"
-                            : header.id === "running-balance"
-                              ? "ledger-running-balance"
-                              : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      aria-sort={
-                        header.column.getIsSorted() === "asc"
-                          ? "ascending"
-                          : header.column.getIsSorted() === "desc"
-                            ? "descending"
-                            : undefined
-                      }
-                    >
-                      {header.column.getCanSort() ? (
-                        <button type="button" onClick={header.column.getToggleSortingHandler()}>
-                          {flexRender(header.column.columnDef.header, header.getContext())}
-                          <ArrowDownUp size={12} />
-                        </button>
-                      ) : (
-                        flexRender(header.column.columnDef.header, header.getContext())
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              ))}
+              <tr>
+                {columns.map(({ id, header, sort }) => (
+                  <th
+                    key={id}
+                    scope="col"
+                    className={["payment", "deposit", "running-balance"].includes(id) ? `ledger-col-${id} ledger-${id}` : `ledger-col-${id}`}
+                    aria-sort={sort && shown.sort === sort ? (shown.descending ? "descending" : "ascending") : undefined}
+                  >
+                    {sort ? (
+                      <button type="button" onClick={() => sortBy(sort)}>
+                        {header}
+                        <ArrowDownUp size={12} />
+                      </button>
+                    ) : (
+                      header
+                    )}
+                  </th>
+                ))}
+              </tr>
             </thead>
             <tbody>
               {!isMobile && editing === "new" && (
@@ -572,7 +493,7 @@ export function Ledger({
                   key="new-inline"
                   data={data}
                   accountGroups={accountGroups}
-                  initialAccountId={accountId || undefined}
+                  initialAccountId={query.account || undefined}
                   defaultDate={lastEntryDate}
                   showAccountColumn={!selected}
                   hasRunningBalance={Boolean(running)}
@@ -583,15 +504,15 @@ export function Ledger({
                   onClose={() => setEditing(null)}
                 />
               )}
-              {renderedRows.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((row) => (
+              {rows.map((row) => (
                 <Fragment key={row.id}>
                   {!isMobile && editing === row.id ? (
                     <InlineEntryRow
                       key={`edit-${row.id}`}
                       data={data}
                       accountGroups={accountGroups}
-                      entry={row.original}
-                      defaultDate={row.original.date}
+                      entry={row}
+                      defaultDate={row.date}
                       showAccountColumn={!selected}
                       hasRunningBalance={Boolean(running)}
                       colSpan={columns.length}
@@ -602,9 +523,9 @@ export function Ledger({
                     />
                   ) : (
                     <tr>
-                      {row.getVisibleCells().map((cell) => (
-                        <td className={`ledger-${cell.column.id}`} key={cell.id}>
-                          {renderCell(cell)}
+                      {columns.map(({ id, cell }) => (
+                        <td className={`ledger-${id}`} key={id}>
+                          {cell(row)}
                         </td>
                       ))}
                     </tr>
@@ -637,19 +558,19 @@ export function Ledger({
         </div>
       )}
 
-      {renderedRows.length > pageSize && (
+      {data.total > ledgerPageSize && (
         <div className="pagination">
           <span>
-            {currentPage * pageSize + 1}–{Math.min(renderedRows.length, (currentPage + 1) * pageSize)} {t.common.of} {renderedRows.length}
+            {firstShown + 1}–{firstShown + rows.length} {t.common.of} {data.total}
           </span>
-          <button className="button secondary" type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>
+          <button className="button secondary" type="button" disabled={shown.page === 1} onClick={() => show({ page: shown.page - 1 })}>
             {t.common.previous}
           </button>
           <button
             className="button secondary"
             type="button"
-            disabled={(currentPage + 1) * pageSize >= renderedRows.length}
-            onClick={() => setPage(currentPage + 1)}
+            disabled={shown.page * ledgerPageSize >= data.total}
+            onClick={() => show({ page: shown.page + 1 })}
           >
             {t.common.next}
           </button>

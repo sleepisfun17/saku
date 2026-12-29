@@ -478,6 +478,9 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .search-box svg, .input-with-icon svg { position: absolute; left: 9px; color: var(--muted); pointer-events: none; }
 .search-box input { width: 100%; padding-left: 32px; }
 .input-with-icon select { padding-left: 32px; }
+/* Only slow loads fade, so quick ones don't flicker. */
+.table-scroll > .ledger-table { transition: opacity .15s; }
+.table-scroll[aria-busy="true"] > .ledger-table { opacity: .55; transition-delay: .25s; }
 .ledger-table { table-layout: fixed; min-width: 920px; font-size: .85rem; }
 .ledger-table th, .ledger-table td { padding: 8px 9px; }
 .ledger-table td { vertical-align: middle; }

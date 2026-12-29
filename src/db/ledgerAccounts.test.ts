@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { openBudgetDatabase } from ".";
 import { budgetWorkspace } from "./budget";
-import { createLedgerAccount, deleteLedgerEntry, ledgerAccounts, ledgerWorkspace, saveLedgerEntry, toggleLedgerStatus } from "./ledger";
+import { createLedgerAccount, deleteLedgerEntry, ledgerAccounts, saveLedgerEntry, toggleLedgerStatus } from "./ledger";
 import { categories, categoryGroups, contacts, plannedCashEntries, statementMatches, transactions, utangRecords } from "./schema";
 
 describe("ledger account setup and category accounting", () => {
@@ -46,7 +46,6 @@ describe("ledger account setup and category accounting", () => {
       expect(onBudget().categoryId).toBeNull();
       saveLedgerEntry(database, { accountId: bank, date: "2026-12-26", amount: 50, notes: "", status: "uncleared",
         splits: [{ amount: 20, notes: "", categoryId: null }, { amount: 30, notes: "", categoryId: null }] });
-      expect(ledgerAccounts(database)).toEqual(ledgerWorkspace(database).accounts);
       expect(ledgerAccounts(database).map(({ balance }) => balance)).toEqual([10, 40]);
     } finally { database.sqlite.close(); }
   });

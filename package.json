@@ -27,7 +27,6 @@
     "icons": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
-    "@tanstack/react-table": "^8.21.3",
     "adm-zip": "^0.6.1",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.2",
