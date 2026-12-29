@@ -596,7 +596,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .segmented-control button:disabled { opacity: .45; cursor: default; }
 .quick-tx-footer { justify-content: space-between; align-items: center; gap: 8px; }
 .quick-tx-actions { display: flex; gap: 8px; margin-left: auto; }
-.dialog:has(.reconcile-review) { width: min(650px, calc(100% - 28px)); }
+.dialog:where(:has(.reconcile-review)) { width: min(650px, calc(100% - 28px)); }
 .reconcile-review { max-height: min(42dvh, 390px); overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 .statement-review { max-height: min(65dvh, 640px); }
 .statement-review select { max-width: 16rem; }
@@ -647,7 +647,7 @@ table .editor-cell { padding: 0; }
 .settings-list li > span, .account-settings-meta > span { color: var(--muted); }
 .account-settings-meta { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .track-account { min-height: 32px; }
-.dialog:has(.account-organizer) { width: min(650px, calc(100% - 28px)); }
+.dialog:where(:has(.account-organizer)) { width: min(650px, calc(100% - 28px)); }
 .account-organizer { border: 0; padding: 0; min-width: 0; }
 .account-organizer .muted { font-size: .88rem; }
 .organizer-name-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 7px; }

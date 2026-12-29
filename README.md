@@ -118,7 +118,7 @@ npm run typecheck
 npm run build
 ```
 
-Saku uses Next.js App Router, TypeScript, and Tailwind CSS. Drizzle and `better-sqlite3` handle storage, TanStack Table powers the ledger, and Recharts renders analytics.
+Saku uses Next.js App Router, TypeScript, and Tailwind CSS. Drizzle and `better-sqlite3` handle storage, and Recharts renders analytics.
 
 - [`src/app`](src/app) contains pages and API routes.
 - [`src/domain`](src/domain) contains the payday, envelope, money, and import logic.
