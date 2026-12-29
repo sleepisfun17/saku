@@ -258,6 +258,16 @@ const en = {
     filterByPayee: "Filter by payee",
     allPayees: "All payees",
     clearFilters: "Clear filters",
+    finishDraft: "Save or cancel this transaction first.",
+    menu: {
+      label: "Actions for {name}",
+      duplicate: "Duplicate",
+      markUncleared: "Mark as uncleared",
+      onlyPayee: "Show only {payee}",
+      openLoans: "Open Loans",
+      reconciledLocked: "Reconciled, so it's locked",
+      importedLocked: "Part of an imported split transfer",
+    },
   },
   reconcile: {
     button: "Reconcile",
@@ -1262,6 +1272,16 @@ const id: Messages = {
     filterByPayee: "Filter penerima",
     allPayees: "Semua penerima",
     clearFilters: "Reset filter",
+    finishDraft: "Simpan atau batalkan transaksi ini dulu.",
+    menu: {
+      label: "Tindakan untuk {name}",
+      duplicate: "Duplikat",
+      markUncleared: "Tandai pending",
+      onlyPayee: "Tampilkan hanya {payee}",
+      openLoans: "Buka Utang",
+      reconciledLocked: "Terkunci karena sudah direkonsiliasi",
+      importedLocked: "Bagian dari split-transfer hasil impor",
+    },
   },
   reconcile: {
     button: "Rekonsiliasi",

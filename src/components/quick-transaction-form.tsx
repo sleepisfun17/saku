@@ -11,6 +11,7 @@ import { buildCategoryGroups, buildPayeeGroups, Combobox } from "./combobox";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
 import { DateField } from "./date-field";
+import { NotesInput } from "./notes-input";
 import { SplitEditor } from "./ledger/split-editor";
 import type { Entry, LedgerData } from "./ledger/types";
 import { useSplits } from "./ledger/use-splits";
@@ -30,6 +31,7 @@ export function QuickTransactionForm({
   initialAccountId,
   focusAmount = false,
   entry,
+  copyOf,
   childrenEntries = [],
   linkedEntry,
   onSuccess,
@@ -48,6 +50,8 @@ export function QuickTransactionForm({
   /** Start in the amount field when the form opens in a dialog. */
   focusAmount?: boolean;
   entry?: Entry;
+  /** Starts a new transaction with the same details. */
+  copyOf?: Entry;
   childrenEntries?: Entry[];
   linkedEntry?: Entry;
   onSuccess?: () => void;
@@ -58,45 +62,48 @@ export function QuickTransactionForm({
   const [deleteState, deleteAction, deleting] = useApplyChange();
   const { confirming: confirmDelete, confirm } = useConfirm();
 
+  const source = entry ?? copyOf;
   const protectedSplit = Boolean(linkedEntry?.parentTransactionId || childrenEntries.some(({ kind }) => kind === "transfer"));
   const isOpeningBalance = entry?.kind === "opening_balance";
   const isReconciled = entry?.status === "reconciled";
 
   const [kind, setKind] = useState<"expense" | "income" | "transfer">(() => {
-    if (entry?.kind === "transfer") return "transfer";
-    if (entry && entry.amount > 0) return "income";
+    if (source?.kind === "transfer") return "transfer";
+    if (source && source.amount > 0) return "income";
     return "expense";
   });
 
   const [accountId, setAccountId] = useState(() => {
     if (entry) return entry.accountId;
     const open = accountGroups.flatMap((g) => g.accounts).filter((a) => !a.closed);
-    return open.find((a) => a.id === initialAccountId)?.id ?? open[0]?.id ?? "";
+    return open.find((a) => a.id === (copyOf?.accountId ?? initialAccountId))?.id ?? open[0]?.id ?? "";
   });
 
   const [transferDirection, setTransferDirection] = useState<"out" | "in">(() =>
-    entry && entry.amount > 0 ? "in" : "out",
+    source && source.amount > 0 ? "in" : "out",
   );
   const [transferAccountId, setTransferAccountId] = useState(() => linkedEntry?.accountId ?? "");
 
-  const storedPayee = payees.find((p) => p.id === entry?.payeeId);
+  const storedPayee = payees.find((p) => p.id === source?.payeeId);
   const [payeeName, setPayeeName] = useState(storedPayee?.name ?? "");
   const [categoryId, setCategoryId] = useState<string>(() => {
     if (childrenEntries.length > 0) return "__split__";
-    if (entry?.kind === "transfer") {
-      const fromAcc = accounts.find((a) => a.id === entry.accountId);
-      const val = fromAcc?.onBudget ? entry.categoryId : linkedEntry?.categoryId;
+    if (source?.kind === "transfer") {
+      const fromAcc = accounts.find((a) => a.id === source.accountId);
+      const val = fromAcc?.onBudget ? source.categoryId : linkedEntry?.categoryId;
       return val ?? "";
     }
-    return entry?.categoryId ?? "";
+    return source?.categoryId ?? "";
   });
-  const [categoryTouched, setCategoryTouched] = useState(Boolean(entry));
+  const [categoryTouched, setCategoryTouched] = useState(Boolean(source));
 
   const [amountText, setAmountText] = useState(() =>
-    entry ? formatMoneyInput(Math.abs(entry.amount), symbol, decimals) : "",
+    source ? formatMoneyInput(Math.abs(source.amount), symbol, decimals) : "",
   );
   const [date, setDate] = useState(entry?.date ?? today);
-  const [notes, setNotes] = useState(entry?.notes ?? "");
+  const [notes, setNotes] = useState(source?.notes ?? "");
+  // Decided once, so the field doesn't jump while typing.
+  const [longNote] = useState(notes.length > 24);
   const [cleared, setCleared] = useState(entry ? entry.status !== "uncleared" : false);
 
   useEffect(() => {
@@ -144,7 +151,7 @@ export function QuickTransactionForm({
   const evaluatedTotal = tryEvaluateMoneyMagnitude(amountText, decimals, symbol);
   const signMultiplier = kind === "income" || (kind === "transfer" && transferDirection === "in") ? 1 : -1;
 
-  const splits = useSplits({ entry, storedLines: childrenEntries, total: evaluatedTotal, symbol, decimals });
+  const splits = useSplits({ entry: source, storedLines: childrenEntries, total: evaluatedTotal, symbol, decimals });
   const isSplit = kind !== "transfer" && categoryId === "__split__";
   const chooseCategory = (next: string) => {
     if (next === "__split__") splits.start(categoryId);
@@ -373,9 +380,11 @@ export function QuickTransactionForm({
             <DateField value={date} onChange={setDate} required />
           </Field>
         )}
-        <Field label={t.common.notes}>
-          <input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t.ledger.notesPlaceholder} />
-        </Field>
+        <div className={longNote ? "full-row" : undefined}>
+          <Field label={t.common.notes}>
+            <NotesInput value={notes} onChange={setNotes} placeholder={t.ledger.notesPlaceholder} />
+          </Field>
+        </div>
       </div>
 
       {isReconciled ? (

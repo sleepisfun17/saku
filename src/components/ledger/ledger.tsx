@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, startTransition, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
-import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, ListFilter, Lock, Plus, Search, X } from "lucide-react";
+import { Fragment, startTransition, useEffect, useCallback, useMemo, useOptimistic, useRef, useState, useTransition, type MouseEvent, type ReactNode } from "react";
+import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Copy, HandCoins, ListFilter, Lock, Pencil, Plus, Search, Trash2, Undo2, X } from "lucide-react";
+import { ContextMenu, menuPosition, type MenuItem } from "../context-menu";
 import { Modal } from "../forms";
 import { useApplyChange } from "../use-apply-change";
+import { useConfirm } from "../use-confirm";
+import { showPageProgress } from "../page-progress";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { LedgerPage } from "@/db/ledgerPage";
 import { ledgerHref, ledgerPageSize, splitFilter, transfersFilter, uncategorizedFilter, type LedgerQuery, type LedgerSort } from "@/domain/ledgerQuery";
@@ -18,9 +21,9 @@ import { dayLabel, EmptyState } from "../page";
 import { QuickTransactionForm } from "../quick-transaction-form";
 import { ReconcileAccount } from "../reconcile-account";
 import { RollingMoney } from "../motion";
-import { m } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { InlineEntryRow } from "./inline-entry-row";
-import type { Entry, LedgerRow } from "./types";
+import type { EditField, Entry, LedgerRow } from "./types";
 import { useIsMobile } from "./use-is-mobile";
 
 function SplitToggle({ names, expanded, onToggle }: { names: string[]; expanded: boolean; onToggle: () => void }) {
@@ -61,6 +64,9 @@ function StatusToggle({ id, status, labels, onError }: {
     </button>
   );
 }
+
+const editFields: string[] = ["date", "payeeName", "notes", "accountName", "categoryName", "payment", "deposit"] satisfies EditField[];
+const selectedText = () => window.getSelection()?.toString() ?? "";
 
 /** `id` names the column's CSS classes. Columns with `sort` can be sorted. */
 type Column = { id: string; header: string; sort?: LedgerSort; cell: (row: LedgerRow) => ReactNode };
@@ -115,9 +121,39 @@ export function Ledger({
     if (!navigating && searchTimer.current === undefined) setSearchText((text) => (text.trim() === query.search ? text : query.search));
   }, [query, navigating]);
   const [editing, setEditing] = useState<string | null>(null);
+  const [startAt, setStartAt] = useState<{ field?: EditField; copyOf?: Entry }>({});
+  const unsavedDraft = useRef(false);
+  const onDraftChange = useCallback((unsaved: boolean) => { unsavedDraft.current = unsaved; }, []);
+  const [reminder, setReminder] = useState(0);
+  /** Opens a transaction for editing, unless that would throw away what was typed in another one. */
+  const openEditor = (id: string, start: typeof startAt = {}) => {
+    if (editing && unsavedDraft.current) {
+      setReminder((count) => count + 1);
+      return;
+    }
+    setReminder(0);
+    setStartAt(start);
+    setEditing(id);
+  };
+  const openEditorRef = useRef(openEditor);
+  useEffect(() => { openEditorRef.current = openEditor; });
   const [expanded, setExpanded] = useState<string | null>(null);
   const [lastEntryDate, setLastEntryDate] = useState(today);
-  const [toggleError, setToggleError] = useState<string>();
+  const [rowError, setRowError] = useState<string>();
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The row it is about can be far down the page.
+    if (rowError) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [rowError]);
+  const [, changeRow] = useApplyChange((result) => setRowError(result.error));
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const { confirming: confirmDelete, confirm, reset: cancelDelete } = useConfirm();
+  const closeMenu = () => {
+    setMenu(null);
+    cancelDelete();
+  };
+  // Right-clicking can itself select a word, so this looks at what was selected before the press.
+  const selectedBefore = useRef("");
 
   // A draft belongs to the account it was started in.
   const [openAccount, setOpenAccount] = useState(query.account);
@@ -137,7 +173,7 @@ export function Ledger({
       if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
       if (!hasOpenAccount || document.querySelector("dialog[open]")) return;
       event.preventDefault();
-      setEditing("new");
+      openEditorRef.current("new");
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -236,7 +272,7 @@ export function Ledger({
       id: "notes",
       header: t.common.notes,
       sort: "notes",
-      cell: (row) => (row.notes ? <span className="ledger-note">{row.notes}</span> : <span className="muted">—</span>),
+      cell: (row) => (row.notes ? <span className="ledger-note" title={row.notes}>{row.notes}</span> : <span className="muted">—</span>),
     },
     ...(!selected ? [{ id: "accountName", header: t.common.account, sort: "accountName", cell: (row) => row.accountName } satisfies Column] : []),
     {
@@ -280,7 +316,7 @@ export function Ledger({
             {statuses[row.status]}
           </span>
         ) : (
-          <StatusToggle id={row.id} status={row.status} labels={statuses} onError={setToggleError} />
+          <StatusToggle id={row.id} status={row.status} labels={statuses} onError={setRowError} />
         ),
     },
     {
@@ -291,7 +327,7 @@ export function Ledger({
           <button
             className="icon-button ledger-edit"
             type="button"
-            onClick={() => setEditing(editing === row.id ? null : row.id)}
+            onClick={() => openEditor(row.id)}
             aria-label={`${t.common.edit} ${row.payeeName || ""} ${formatDate(row.date)}`}
           >
             {t.common.edit}
@@ -299,10 +335,94 @@ export function Ledger({
         ),
     },
   ];
+  const onRowClick = (row: Entry, event: MouseEvent<HTMLElement>) => {
+    const target = event.target as Element;
+    if (row.kind === "utang" || target.closest("button, a") || selectedText()) return;
+    const column = target.closest<HTMLElement>("td")?.dataset.column;
+    const field = editFields.includes(column ?? "") ? (column as EditField) : undefined;
+    // On narrow screens the whole card opens the dialog.
+    if (field || isMobile) openEditor(row.id, { field });
+  };
+  const onRowMenu = (row: Entry, event: MouseEvent<HTMLElement>) => {
+    const position = selectedBefore.current ? null : menuPosition(event);
+    selectedBefore.current = "";
+    if (!position) return;
+    event.preventDefault();
+    cancelDelete();
+    setMenu({ id: row.id, ...position });
+  };
+  const menuItems = (row: LedgerRow): MenuItem[] => {
+    const payee = row.kind === "transfer" ? transfersFilter : data.payees.find(({ id }) => id === row.payeeId)?.name.trim().toLowerCase();
+    const onlyPayee: MenuItem[] = payee && shown.payee !== payee
+      ? [{
+          id: "payee",
+          label: fill(t.ledger.menu.onlyPayee, { payee: row.kind === "transfer" ? t.ledger.transfersGroup : row.payeeName }),
+          icon: <ListFilter size={15} />,
+          onSelect: () => show({ payee }),
+        }]
+      : [];
+    if (row.kind === "utang") {
+      return [
+        {
+          id: "loans",
+          label: t.ledger.menu.openLoans,
+          icon: <HandCoins size={15} />,
+          onSelect: () => {
+            showPageProgress("/utang");
+            router.push("/utang");
+          },
+        },
+        ...onlyPayee,
+      ];
+    }
+    const change = (operation: string) => {
+      const form = new FormData();
+      form.set("operation", operation);
+      form.set("id", row.id);
+      startTransition(() => changeRow(form));
+    };
+    const counterpart = data.entries.find(({ id }) => id === row.transferTransactionId);
+    const imported = Boolean(counterpart?.parentTransactionId)
+      || (splitChildrenByParent.get(row.id) ?? []).some(({ kind }) => kind === "transfer");
+    const reconciled = row.status === "reconciled" ? t.ledger.menu.reconciledLocked : undefined;
+    return [
+      { id: "edit", label: t.common.edit, icon: <Pencil size={15} />, onSelect: () => openEditor(row.id) },
+      ...(imported || row.kind === "opening_balance" || !hasOpenAccount
+        ? []
+        : [{
+            id: "duplicate",
+            label: t.ledger.menu.duplicate,
+            icon: <Copy size={15} />,
+            onSelect: () => openEditor("new", { field: row.amount > 0 ? "deposit" : "payment", copyOf: row }),
+          }]),
+      {
+        id: "status",
+        label: row.status === "uncleared" ? t.ledger.markCleared : t.ledger.menu.markUncleared,
+        icon: row.status === "uncleared" ? <Check size={15} /> : <Undo2 size={15} />,
+        blocked: reconciled,
+        onSelect: () => change("ledger-toggle-status"),
+      },
+      ...onlyPayee,
+      {
+        id: "delete",
+        label: confirmDelete ? t.common.confirmDelete : t.common.delete,
+        icon: <Trash2 size={15} />,
+        danger: true,
+        blocked: reconciled ?? (imported ? t.ledger.menu.importedLocked : undefined),
+        onSelect: () => {
+          if (!confirm()) return false;
+          if (editing === row.id) setEditing(null);
+          change("ledger-delete");
+        },
+      },
+    ];
+  };
+  const menuRow = menu && rows.find(({ id }) => id === menu.id);
   const sortBy = (sort: LedgerSort) =>
     show({ sort, descending: shown.sort === sort ? !shown.descending : largestFirstSorts.includes(sort) });
 
   const firstShown = (query.page - 1) * ledgerPageSize;
+  const copyOf = editing === "new" ? startAt.copyOf : undefined;
   const editingEntry = editing && editing !== "new" ? data.entries.find((e) => e.id === editing) : undefined;
 
   return (
@@ -354,17 +474,17 @@ export function Ledger({
             type="button"
             className="button primary"
             disabled={!hasOpenAccount}
-            onClick={() => setEditing(editing === "new" ? null : "new")}
+            onClick={() => (editing === "new" ? setEditing(null) : openEditor("new"))}
           >
             <Plus size={17} /> {t.ledger.newTransactionBtn}
           </button>
         </div>
       </header>
 
-      {toggleError && (
-        <div className="ledger-banner">
+      {rowError && (
+        <div className="ledger-banner" ref={errorRef}>
           <p className="form-error" role="alert">
-            {toggleError}
+            {rowError}
           </p>
         </div>
       )}
@@ -383,13 +503,12 @@ export function Ledger({
             symbol={symbol}
             decimals={decimals}
             initialAccountId={query.account || undefined}
-            focusAmount={editing === "new"}
+            focusAmount={editing === "new" || startAt.field === "payment" || startAt.field === "deposit"}
             entry={editingEntry}
-            childrenEntries={editingEntry ? data.entries.filter((e) => e.parentTransactionId === editingEntry.id) : []}
+            copyOf={copyOf}
+            childrenEntries={splitChildrenByParent.get((editingEntry ?? copyOf)?.id ?? "") ?? []}
             linkedEntry={
-              editingEntry?.transferTransactionId
-                ? data.entries.find((e) => e.id === editingEntry.transferTransactionId)
-                : undefined
+              data.entries.find(({ id }) => id === (editingEntry ?? copyOf)?.transferTransactionId)
             }
             onSuccess={() => setEditing(null)}
             onCancel={() => setEditing(null)}
@@ -490,17 +609,21 @@ export function Ledger({
             <tbody>
               {!isMobile && editing === "new" && (
                 <InlineEntryRow
-                  key="new-inline"
+                  key={copyOf ? `copy-${copyOf.id}` : "new-inline"}
                   data={data}
+                  copyOf={copyOf}
+                  focusField={startAt.field}
+                  reminder={reminder}
+                  onDraftChange={onDraftChange}
                   accountGroups={accountGroups}
                   initialAccountId={query.account || undefined}
-                  defaultDate={lastEntryDate}
+                  defaultDate={copyOf ? today : lastEntryDate}
                   showAccountColumn={!selected}
                   hasRunningBalance={Boolean(running)}
                   colSpan={columns.length}
                   symbol={symbol}
                   decimals={decimals}
-                  onSavedNew={(dateUsed) => setLastEntryDate(dateUsed)}
+                  onSavedNew={(dateUsed) => (copyOf ? setEditing(null) : setLastEntryDate(dateUsed))}
                   onClose={() => setEditing(null)}
                 />
               )}
@@ -512,6 +635,9 @@ export function Ledger({
                       data={data}
                       accountGroups={accountGroups}
                       entry={row}
+                      focusField={startAt.field}
+                      reminder={reminder}
+                      onDraftChange={onDraftChange}
                       defaultDate={row.date}
                       showAccountColumn={!selected}
                       hasRunningBalance={Boolean(running)}
@@ -522,9 +648,14 @@ export function Ledger({
                       onClose={() => setEditing(null)}
                     />
                   ) : (
-                    <tr>
+                    <tr
+                      className={`${row.kind === "utang" ? "" : "ledger-row"} ${menuRow?.id === row.id ? "menu-open" : ""}`}
+                      onClick={(event) => onRowClick(row, event)}
+                      onPointerDown={() => { selectedBefore.current = selectedText(); }}
+                      onContextMenu={(event) => onRowMenu(row, event)}
+                    >
                       {columns.map(({ id, cell }) => (
-                        <td className={`ledger-${id}`} key={id}>
+                        <td className={`ledger-${id}`} data-column={id} key={id}>
                           {cell(row)}
                         </td>
                       ))}
@@ -533,7 +664,7 @@ export function Ledger({
                   {expanded === row.id && (isMobile || editing !== row.id) &&
                     (splitChildrenByParent.get(row.id) ?? [])
                       .map((child) => (
-                        <m.tr className="split-detail" key={child.id} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18 }}>
+                        <m.tr className="split-detail" key={child.id} onPointerDown={() => { selectedBefore.current = selectedText(); }} onContextMenu={(event) => onRowMenu(row, event)} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18 }}>
                           <td />
                           <td>
                             <ArrowLeftRight size={14} /> {child.notes || t.ledger.splitItem}
@@ -576,6 +707,19 @@ export function Ledger({
           </button>
         </div>
       )}
+
+      <AnimatePresence>
+        {menu && menuRow && (
+          <ContextMenu
+            key={`${menu.id}:${menu.x}:${menu.y}`}
+            x={menu.x}
+            y={menu.y}
+            label={fill(t.ledger.menu.label, { name: menuRow.payeeName || formatDate(menuRow.date) })}
+            items={menuItems(menuRow)}
+            onClose={closeMenu}
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }

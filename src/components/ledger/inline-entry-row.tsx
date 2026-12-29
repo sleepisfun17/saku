@@ -8,16 +8,20 @@ import { useLocale } from "@/i18n/client";
 import { buildCategoryGroups, buildPayeeGroups, Combobox } from "../combobox";
 import { accountSelectGroups, CustomSelect } from "../custom-select";
 import { DateField } from "../date-field";
+import { NotesInput } from "../notes-input";
 import { useApplyChange } from "../use-apply-change";
 import { useConfirm } from "../use-confirm";
 import { SplitEditor } from "./split-editor";
-import type { Entry, LedgerData } from "./types";
+import type { EditField, Entry, LedgerData } from "./types";
 import { useSplits } from "./use-splits";
 
 export function InlineEntryRow({
   data,
   accountGroups,
   entry,
+  copyOf,
+  focusField,
+  reminder,
   initialAccountId,
   defaultDate,
   showAccountColumn,
@@ -26,11 +30,17 @@ export function InlineEntryRow({
   symbol,
   decimals,
   onSavedNew,
+  onDraftChange,
   onClose,
 }: {
   data: LedgerData;
   accountGroups: AccountPickerGroup[];
   entry?: Entry;
+  /** Starts a new transaction with the same details. */
+  copyOf?: Entry;
+  focusField?: EditField;
+  /** Counts the attempts to leave with unsaved changes. Each one points back to this row. */
+  reminder: number;
   initialAccountId?: string;
   defaultDate: string;
   showAccountColumn: boolean;
@@ -39,19 +49,22 @@ export function InlineEntryRow({
   symbol: string;
   decimals: number;
   onSavedNew: (dateUsed: string) => void;
+  /** Whether closing the row now would lose something. */
+  onDraftChange: (unsaved: boolean) => void;
   onClose: () => void;
 }) {
   const { t } = useLocale();
   const isNew = !entry;
+  const source = entry ?? copyOf;
   const children = useMemo(
-    () => (entry ? data.entries.filter(({ parentTransactionId }) => parentTransactionId === entry.id) : []),
-    [data.entries, entry],
+    () => (source ? data.entries.filter(({ parentTransactionId }) => parentTransactionId === source.id) : []),
+    [data.entries, source],
   );
   const linked = useMemo(
-    () => (entry?.transferTransactionId ? data.entries.find(({ id }) => id === entry.transferTransactionId) : undefined),
-    [data.entries, entry],
+    () => (source?.transferTransactionId ? data.entries.find(({ id }) => id === source.transferTransactionId) : undefined),
+    [data.entries, source],
   );
-  const storedPayee = data.payees.find(({ id }) => id === entry?.payeeId);
+  const storedPayee = data.payees.find(({ id }) => id === source?.payeeId);
   const protectedSplit = Boolean(linked?.parentTransactionId || children.some(({ kind }) => kind === "transfer"));
   const isOpeningBalance = entry?.kind === "opening_balance";
   const isReconciled = entry?.status === "reconciled";
@@ -61,35 +74,37 @@ export function InlineEntryRow({
   const { confirming: confirmDelete, confirm, reset: cancelDelete } = useConfirm();
 
   const payeeInputRef = useRef<HTMLInputElement>(null);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
 
   const [date, setDate] = useState(entry?.date ?? defaultDate);
   const [accountId, setAccountId] = useState(() => {
     if (entry) return entry.accountId;
     const open = accountGroups.flatMap((g) => g.accounts).filter((a) => !a.closed);
-    return open.find((a) => a.id === initialAccountId)?.id ?? open[0]?.id ?? "";
+    return open.find((a) => a.id === (copyOf?.accountId ?? initialAccountId))?.id ?? open[0]?.id ?? "";
   });
 
   const [transferAccountId, setTransferAccountId] = useState(linked?.accountId ?? "");
   const [payeeName, setPayeeName] = useState(storedPayee?.name ?? "");
-  const [notes, setNotes] = useState(entry?.notes ?? "");
+  const [notes, setNotes] = useState(source?.notes ?? "");
   const [categoryId, setCategoryId] = useState<string>(() => {
     if (children.length > 0) return "__split__";
-    if (entry?.kind === "transfer") {
-      const acc = data.accounts.find((a) => a.id === entry.accountId);
-      return (acc?.onBudget ? entry.categoryId : linked?.categoryId) ?? "";
+    if (source?.kind === "transfer") {
+      const acc = data.accounts.find((a) => a.id === source.accountId);
+      return (acc?.onBudget ? source.categoryId : linked?.categoryId) ?? "";
     }
-    return entry?.categoryId ?? "";
+    return source?.categoryId ?? "";
   });
-  const [categoryTouched, setCategoryTouched] = useState(Boolean(entry));
+  const [categoryTouched, setCategoryTouched] = useState(Boolean(source));
   const [payment, setPayment] = useState(() =>
-    entry && entry.amount < 0 ? formatMoneyInput(Math.abs(entry.amount), symbol, decimals) : "",
+    source && source.amount < 0 ? formatMoneyInput(Math.abs(source.amount), symbol, decimals) : "",
   );
   const [deposit, setDeposit] = useState(() =>
-    entry && entry.amount > 0 ? formatMoneyInput(entry.amount, symbol, decimals) : "",
+    source && source.amount > 0 ? formatMoneyInput(source.amount, symbol, decimals) : "",
   );
   const [cleared, setCleared] = useState(entry ? entry.status !== "uncleared" : false);
   const splits = useSplits({
-    entry,
+    entry: source,
     storedLines: children,
     total: tryEvaluateMoneyMagnitude(payment.trim() || deposit, decimals, symbol),
     symbol,
@@ -98,9 +113,30 @@ export function InlineEntryRow({
 
   const submittedDateRef = useRef(date);
 
+  const draft = JSON.stringify([date, accountId, transferAccountId, payeeName, notes, categoryId, payment, deposit, cleared,
+    categoryId === "__split__" ? splits.lines : null]);
+  // What the row held when it opened. A copy starts out unsaved. Null takes the next draft as the new start.
+  const [savedDraft, setSavedDraft] = useState<string | null>(copyOf ? "" : draft);
+  if (savedDraft === null) setSavedDraft(draft);
+  const unsaved = savedDraft !== null && savedDraft !== draft;
   useEffect(() => {
-    payeeInputRef.current?.focus();
-  }, []);
+    onDraftChange(unsaved);
+    return () => onDraftChange(false);
+  }, [unsaved, onDraftChange]);
+  useEffect(() => {
+    if (reminder) saveRef.current?.focus();
+  }, [reminder]);
+
+  const [startField] = useState(focusField);
+  useEffect(() => {
+    const find = (field: EditField) =>
+      rowRef.current?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, textarea, .custom-select-trigger):not(:disabled)`);
+    const field = (startField && find(startField)) || find("payeeName") || find("notes");
+    field?.focus();
+    // Ready to type a new value. A note is more often added to.
+    if (field instanceof HTMLInputElement) field.select();
+    else if (field instanceof HTMLTextAreaElement) field.setSelectionRange(field.value.length, field.value.length);
+  }, [startField]);
 
   // A saved new entry clears the draft so the next one can be typed straight away.
   const [handledState, setHandledState] = useState(state);
@@ -115,6 +151,7 @@ export function InlineEntryRow({
       setPayment("");
       setDeposit("");
       setCleared(false);
+      setSavedDraft(null);
     }
   }
 
@@ -250,6 +287,8 @@ export function InlineEntryRow({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // Enter also confirms text from a Japanese keyboard.
+    if (event.nativeEvent.isComposing) return;
     // Enter on a button presses that button.
     if (event.key === "Enter" && (event.target as HTMLElement).closest("button")) return;
     if (event.key === "Escape") {
@@ -276,8 +315,8 @@ export function InlineEntryRow({
 
   return (
     <>
-      <tr className="inline-entry-row" onKeyDown={handleKeyDown}>
-        <td>
+      <tr ref={rowRef} className="inline-entry-row" onKeyDown={handleKeyDown}>
+        <td data-field="date">
           <DateField
             ariaLabel={t.common.date}
             value={date}
@@ -285,7 +324,7 @@ export function InlineEntryRow({
             onChange={setDate}
           />
         </td>
-        <td>
+        <td data-field="payeeName">
           <Combobox
             inputRef={payeeInputRef}
             compact
@@ -299,17 +338,11 @@ export function InlineEntryRow({
             onSelect={handlePayeeSelect}
           />
         </td>
-        <td>
-          <input
-            type="text"
-            aria-label={t.common.notes}
-            placeholder={t.common.notes}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
+        <td data-field="notes">
+          <NotesInput inTable ariaLabel={t.common.notes} placeholder={t.common.notes} value={notes} onChange={setNotes} />
         </td>
         {showAccountColumn && (
-          <td>
+          <td data-field="accountName">
             <CustomSelect
               compact
               ariaLabel={t.common.account}
@@ -323,7 +356,7 @@ export function InlineEntryRow({
             />
           </td>
         )}
-        <td>
+        <td data-field="categoryName">
           {isSplit && !protectedSplit ? (
             <span className="muted">{t.ledger.splitBelow}</span>
           ) : (
@@ -346,7 +379,7 @@ export function InlineEntryRow({
             </div>
           )}
         </td>
-        <td className="ledger-payment">
+        <td className="ledger-payment" data-field="payment">
           <input
             type="text"
             inputMode="decimal"
@@ -364,7 +397,7 @@ export function InlineEntryRow({
             }}
           />
         </td>
-        <td className="ledger-deposit">
+        <td className="ledger-deposit" data-field="deposit">
           <input
             type="text"
             inputMode="decimal"
@@ -402,7 +435,7 @@ export function InlineEntryRow({
         </td>
         <td>
           <div className="inline-entry-actions">
-            {!confirmDelete && <button type="button" className="button primary inline-save" disabled={pending || deleting} onClick={submitRow}>
+            {!confirmDelete && <button ref={saveRef} type="button" className="button primary inline-save" disabled={pending || deleting} onClick={submitRow}>
               {pending ? "…" : isNew ? t.ledger.add : t.common.save}
             </button>}
             {entry && !isReconciled && entry.kind !== "utang" && !protectedSplit && (
@@ -436,6 +469,14 @@ export function InlineEntryRow({
               decimals={decimals}
               onCancel={() => setCategoryId(splits.lines[0]!.categoryId)}
             />
+          </td>
+        </tr>
+      )}
+
+      {reminder > 0 && unsaved && !error && (
+        <tr className="inline-entry-error">
+          <td colSpan={colSpan}>
+            <p role="status">{t.ledger.finishDraft}</p>
           </td>
         </tr>
       )}

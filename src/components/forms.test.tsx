@@ -7,7 +7,7 @@ import { defaultLedgerQuery, type LedgerQuery } from "@/domain/ledgerQuery";
 
 const server = vi.hoisted(() => ({ applyChange: vi.fn<(state: FormState, form: FormData) => Promise<FormState>>() }));
 vi.mock("@/app/actions", () => ({ applyChange: server.applyChange }));
-const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn() }));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import { AddSaving, AllocationCell } from "./budget-controls";
@@ -38,7 +38,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 describe("typed minus signs", () => {
   const quick = () => render(<QuickTransactionForm {...lists} accountGroups={accountGroups} today="2026-12-24" symbol="¥" decimals={0} />);
   const inline = () => render(<table><tbody><InlineEntryRow data={lists as unknown as LedgerPage} accountGroups={accountGroups}
-    defaultDate="2026-12-24" showAccountColumn hasRunningBalance={false} colSpan={9} symbol="¥" decimals={0} onSavedNew={() => {}} onClose={() => {}} /></tbody></table>);
+    defaultDate="2026-12-24" showAccountColumn hasRunningBalance={false} colSpan={9} symbol="¥" decimals={0} onSavedNew={() => {}} onDraftChange={() => {}} reminder={0} onClose={() => {}} /></tbody></table>);
 
   it.each([["Expense", "-500"], ["Income", "500"]])("saves -500 as %s with the chosen direction", async (kind, amount) => {
     const { container } = quick();
@@ -177,7 +177,7 @@ describe("splitting a transaction", () => {
     { ...receipt, id: "b", amount: -2000, notes: "", parentTransactionId: "aeon" }];
   const views = {
     table: (entry = receipt, children: typeof refunded = []) => render(<table><tbody><InlineEntryRow data={{ ...data, entries: [entry, ...children] }} accountGroups={accountGroups} entry={entry}
-      defaultDate="2026-12-24" showAccountColumn hasRunningBalance={false} colSpan={9} symbol="¥" decimals={0} onSavedNew={() => {}} onClose={() => {}} /></tbody></table>),
+      defaultDate="2026-12-24" showAccountColumn hasRunningBalance={false} colSpan={9} symbol="¥" decimals={0} onSavedNew={() => {}} onDraftChange={() => {}} reminder={0} onClose={() => {}} /></tbody></table>),
     dialog: (entry = receipt, children: typeof refunded = []) => render(<QuickTransactionForm {...data} accountGroups={accountGroups} today="2026-12-24" symbol="¥" decimals={0}
       entry={entry} childrenEntries={children} />),
   };
@@ -398,6 +398,159 @@ describe("transactions page", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Payment" }).value).toBe("500");
+  });
+
+  const other = { ...entry, id: "bus", notes: "Bus", amount: -220 };
+  const two = { entries: [entry, other], rowIds: ["lunch", "bus"], total: 2 } as unknown as Partial<LedgerPage>;
+  const cell = (text: string) => screen.getByText(text, { selector: "td *" });
+  const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
+
+  it("opens the clicked part of a transaction, ready to type over", () => {
+    open(false, {}, two);
+    fireEvent.click(cell("¥220"));
+    expect(document.activeElement).toBe(field("Payment"));
+    expect([field("Payment").value, field("Payment").selectionStart, field("Payment").selectionEnd]).toEqual(["220", 0, 3]);
+    // Nothing was typed, so another row can take over.
+    fireEvent.click(cell("Lunch"));
+    expect(document.activeElement).toBe(field("Notes"));
+    expect(field("Notes").value).toBe("Lunch");
+  });
+
+  it("keeps what was typed when another row is clicked, until it is cancelled", () => {
+    open(false, {}, two);
+    fireEvent.click(cell("¥220"));
+    fireEvent.change(field("Payment"), { target: { value: "230" } });
+    fireEvent.click(cell("Lunch"));
+    expect(field("Payment").value).toBe("230");
+    expect(screen.getByRole("status").textContent).toBe("Save or cancel this transaction first.");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save" }));
+    fireEvent.keyDown(field("Payment"), { key: "Escape" });
+    fireEvent.click(cell("Lunch"));
+    expect(field("Notes").value).toBe("Lunch");
+  });
+
+  it("leaves loans, status marks and selected text alone", () => {
+    open(false, {}, { entries: [{ ...entry, kind: "utang" }, other], rowIds: ["lunch", "bus"], total: 2 } as unknown as Partial<LedgerPage>);
+    fireEvent.click(cell("Lunch"));
+    fireEvent.click(screen.getByRole("button", { name: "Uncleared" }));
+    vi.spyOn(window, "getSelection").mockReturnValue({ toString: () => "Bus" } as Selection);
+    fireEvent.click(cell("Bus"));
+    expect(screen.queryByRole("textbox", { name: "Payment" })).toBeNull();
+  });
+
+  it("saves the dialog with Enter in the notes, but not while Japanese text is being confirmed", async () => {
+    open(true);
+    fireEvent.click(cell("Lunch"));
+    const notes = screen.getByLabelText("Notes");
+    fireEvent.change(notes, { target: { value: "Lunch\nwith Aki" } });
+    fireEvent.keyDown(notes, { key: "Enter", isComposing: true });
+    await settle();
+    expect(sent()).toEqual([]);
+    fireEvent.keyDown(notes, { key: "Enter" });
+    await settle();
+    expect(sent()).toMatchObject([{ operation: "ledger", id: "lunch", notes: "Lunch with Aki" }]);
+  });
+
+  it("opens the dialog from anywhere on the card on narrow screens", () => {
+    open(true);
+    fireEvent.click(cell("Lunch"));
+    expect(screen.getByRole("dialog", { name: "Edit transaction" })).toBeTruthy();
+  });
+
+  describe("right-click menu", () => {
+    const rightClick = (text: string, init = {}) => fireEvent.contextMenu(cell(text), { clientX: 40, clientY: 40, ...init });
+    const item = (name: string | RegExp) => screen.getByRole("menuitem", { name });
+
+    it("deletes after a second click, and not with a double-click", async () => {
+      open(false, {}, two);
+      // False means the browser's own menu stays away.
+      expect(rightClick("Bus")).toBe(false);
+      fireEvent.click(item("Delete"));
+      fireEvent.click(item("Confirm delete?"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(sent()).toEqual([]);
+      fireEvent.click(item("Confirm delete?"));
+      await settle();
+      expect(sent()).toEqual([{ operation: "ledger-delete", id: "bus" }]);
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("changes the status, and shows why it was refused", async () => {
+      server.applyChange.mockResolvedValue({ error: "Refused." });
+      open(false, {}, two);
+      rightClick("Bus");
+      fireEvent.click(item("Mark as cleared"));
+      await settle();
+      expect(sent()).toEqual([{ operation: "ledger-toggle-status", id: "bus" }]);
+      expect(screen.getByRole("alert").textContent).toBe("Refused.");
+    });
+
+    it("duplicates into a new uncleared transaction for today", async () => {
+      open(false, {}, { ...two, entries: [entry, { ...other, date: "2026-11-02", status: "cleared" }] as unknown as LedgerPage["entries"] });
+      rightClick("Bus");
+      fireEvent.click(item("Duplicate"));
+      expect(document.activeElement).toBe(field("Payment"));
+      // The copy isn't saved yet, so another row can't replace it.
+      fireEvent.click(cell("Lunch"));
+      expect(field("Notes").value).toBe("Bus");
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+      expect(sent()).toMatchObject([{ operation: "ledger", accountId: "bank", amount: "-220", date: "2026-12-24", notes: "Bus", status: "uncleared" }]);
+      expect(sent()[0]).not.toHaveProperty("id");
+      expect(screen.queryByRole("textbox", { name: "Payment" })).toBeNull();
+    });
+
+    it("explains why a reconciled transaction can't be deleted", async () => {
+      open(false, {}, { entries: [{ ...entry, status: "reconciled" }] as unknown as LedgerPage["entries"] });
+      rightClick("Lunch");
+      const remove = item(/^Delete/);
+      expect(remove.textContent).toBe("DeleteReconciled, so it's locked");
+      fireEvent.click(remove);
+      await settle();
+      fireEvent.click(remove);
+      await settle();
+      expect(sent()).toEqual([]);
+    });
+
+    it("filters by payee, and offers only Loans for a loan", () => {
+      const payees = [{ id: "shop", name: "Cook Mart ", transferAccountId: null }] as unknown as LedgerPage["payees"];
+      open(false, {}, { payees, entries: [{ ...entry, payeeId: "shop" }, { ...other, kind: "utang" }] as unknown as LedgerPage["entries"], rowIds: ["lunch", "bus"] });
+      rightClick("Bus");
+      expect(screen.getAllByRole("menuitem").map(({ textContent }) => textContent)).toEqual(["Open Loans"]);
+      fireEvent.pointerDown(document.body);
+      rightClick("Lunch");
+      fireEvent.click(item(/^Show only Cook Mart/));
+      expect(visited()).toEqual(["/ledger?payee=cook+mart"]);
+    });
+
+    it("works with the keyboard and gives focus back", () => {
+      open(false);
+      const edit = screen.getByRole("button", { name: /^Edit/ });
+      edit.focus();
+      fireEvent.contextMenu(edit);
+      const menu = screen.getByRole("menu");
+      fireEvent.keyDown(menu, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(item("Edit"));
+      fireEvent.keyDown(document.activeElement!, { key: "End" });
+      expect(document.activeElement).toBe(item("Delete"));
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      expect(document.activeElement).toBe(edit);
+    });
+
+    it("leaves the browser's menu for Shift, touch, text fields and selected text", () => {
+      open(false, {}, two);
+      expect(rightClick("Bus", { shiftKey: true })).toBe(true);
+      fireEvent.click(cell("Lunch"));
+      expect(fireEvent.contextMenu(field("Notes"))).toBe(true);
+      const selection = vi.spyOn(window, "getSelection").mockReturnValue({ toString: () => "Bus" } as Selection);
+      fireEvent.pointerDown(cell("Bus"));
+      expect(rightClick("Bus")).toBe(true);
+      // The press itself selecting a word doesn't count.
+      selection.mockReturnValue({ toString: () => "" } as Selection);
+      fireEvent.pointerDown(cell("Bus"));
+      selection.mockReturnValue({ toString: () => "Bus" } as Selection);
+      expect(rightClick("Bus")).toBe(false);
+    });
   });
 
   it("ignores the N shortcut while a dialog is open", () => {

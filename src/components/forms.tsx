@@ -8,6 +8,7 @@ import { useLocale } from "@/i18n/client";
 import { Combobox } from "./combobox";
 import { CustomSelect } from "./custom-select";
 import { DateField } from "./date-field";
+import { NotesInput } from "./notes-input";
 import { EASE_EXIT, EASE_OUT } from "./motion";
 import { useApplyChange } from "./use-apply-change";
 import { useConfirm } from "./use-confirm";
@@ -72,7 +73,7 @@ export function Field({ label, children, hint, help }: { label: string; children
         return cloneElement(child, { id, "aria-describedby": hint ? hintId : undefined });
       }
       if (child.type === DateField || child.type === CustomSelect) return cloneElement(child, { id, ariaDescribedBy: hint ? hintId : undefined });
-      if (child.type === Combobox) return cloneElement(child, { id });
+      if (child.type === Combobox || child.type === NotesInput) return cloneElement(child, { id });
       return child;
     })}
     {hint && <small id={hintId}>{hint}</small>}
