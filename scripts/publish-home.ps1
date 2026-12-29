@@ -31,6 +31,16 @@ if (-not $SshHost -and -not $Destination) {
     throw "Set SAKU_SSH_HOST (or SAKU_REMOTE_SHARE) in .env.publish."
 }
 
+# Prefer the ssh that comes with Windows. The one from Git, found first when started from Git Bash,
+# drops the backslashes from the paths sent to the server.
+function Get-OpenSshTool([string]$Name) {
+    $windowsTool = Join-Path $env:SystemRoot "System32\OpenSSH\$Name.exe"
+    if (Test-Path -LiteralPath $windowsTool) { return $windowsTool }
+    return $Name
+}
+$ssh = Get-OpenSshTool 'ssh'
+$scp = Get-OpenSshTool 'scp'
+
 if (-not $SkipBuild) {
     Write-Output "Building Saku production bundle locally..."
     Push-Location $checkout
@@ -71,15 +81,15 @@ try {
     } else {
         $remoteIncoming = "$RemoteAppDir\.incoming"
         Write-Output "Preparing $remoteIncoming on $SshHost..."
-        ssh $SshHost "if not exist `"$remoteIncoming`" mkdir `"$remoteIncoming`""
+        & $ssh $SshHost "if not exist `"$remoteIncoming`" mkdir `"$remoteIncoming`""
         if ($LASTEXITCODE -ne 0) { throw "Failed to prepare remote directory on $SshHost." }
 
         Write-Output "Uploading release archive via SCP to $SshHost..."
         $scpDir = "/" + $RemoteAppDir.Replace('\', '/')
-        scp $tempZip "${SshHost}:$scpDir/.incoming/saku-release-$id.zip"
+        & $scp $tempZip "${SshHost}:$scpDir/.incoming/saku-release-$id.zip"
         if ($LASTEXITCODE -ne 0) { throw "SCP upload of release archive failed." }
 
-        scp (Join-Path $PSScriptRoot 'apply-release.ps1') "${SshHost}:$scpDir/apply-release.ps1"
+        & $scp (Join-Path $PSScriptRoot 'apply-release.ps1') "${SshHost}:$scpDir/apply-release.ps1"
         if ($LASTEXITCODE -ne 0) { throw "SCP upload of apply-release.ps1 failed." }
     }
 } finally {
@@ -91,8 +101,13 @@ try {
 if ($SshHost) {
     Write-Output "Applying release and restarting '$TaskName' on $SshHost via SSH..."
     $remoteCmd = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$RemoteAppDir\apply-release.ps1`" -AppDir `"$RemoteAppDir`" -TaskName `"$TaskName`""
-    ssh $SshHost $remoteCmd
+    & $ssh $SshHost $remoteCmd | Tee-Object -Variable remoteOutput
     if ($LASTEXITCODE -ne 0) { throw "Remote apply via SSH failed with exit code $LASTEXITCODE." }
+    # The exit code can be 0 even when apply-release.ps1 never ran, so look for what it prints about this release.
+    $log = $remoteOutput -join "`n"
+    if (-not $log.Contains("Extracting saku-release-$id.zip") -or -not $log.Contains('Saku updated at')) {
+        throw "The server did not confirm the update, so it is probably still on the previous version. The upload is in '$RemoteAppDir\.incoming'."
+    }
     Write-Output "Done! Saku has been published and restarted on $SshHost."
 } else {
     Write-Output "Release staged at '$Destination\.incoming\saku-release-$id.zip'."
