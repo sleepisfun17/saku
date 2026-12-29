@@ -8,10 +8,12 @@ const cache = vi.hoisted(() => {
 vi.mock("next/cache", () => cache);
 
 import { eq } from "drizzle-orm";
+import { NextRequest } from "next/server";
 import { budgetDatabase } from "@/db";
 import { saveLedgerEntry } from "@/db/ledger";
 import { previewActualRemoval, removeActualImport } from "@/db/removeActualImport";
 import { accountReconciliations, accounts, categories, categoryGroups, payees, transactions } from "@/db/schema";
+import { GET as getSimilar } from "../similar/route";
 import { GET } from "./metadata/route";
 import { POST } from "./receipts/route";
 
@@ -164,5 +166,77 @@ describe("bridge receipts", () => {
     expect(preview.counts.transactions).toEqual({ remove: 1, keep: 0 });
     removeActualImport(database, preview.token);
     expect(rows().map(({ id }) => id)).toEqual([transactionId]);
+  });
+});
+
+describe("a receipt that may already be in the ledger", () => {
+  const typed = (change = {}) => saveLedgerEntry(database, { accountId: "paypay", date: "2026-12-26", amount: -3480, notes: "Typed by hand",
+    status: "cleared", categoryId: "household", ...change });
+  const ask = { ...receipt, onDuplicate: "ask" };
+
+  it("adds nothing and reports the match when asked to check", async () => {
+    const id = typed({ payeeName: "Cook Mart" });
+    const response = await post(ask);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ status: "possible_duplicate", error: expect.stringMatching(/\S/),
+      matches: [{ id, date: "2026-12-26", amount: -3480, payee: "Cook Mart", notes: "Typed by hand", categories: ["Household"] }] });
+    expect(rows()).toHaveLength(1);
+    expect(cache.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("adds the receipt when not asked to check", async () => {
+    typed();
+    expect((await post(receipt)).status).toBe(201);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("uses the chosen transaction without changing it, and finds it again later", async () => {
+    const id = typed();
+    const before = rows()[0];
+    const response = await post({ ...ask, sameAs: id });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "linked", transactionId: id });
+    expect(rows()).toEqual([{ ...before, externalId: receipt.externalId }]);
+    expect(await (await post(ask)).json()).toEqual({ status: "already_exists", transactionId: id });
+  });
+
+  it("keeps the ID of a transaction that came from somewhere else", async () => {
+    const id = typed();
+    db.update(transactions).set({ externalId: "8f14e45f-ceea-467f" }).run();
+    expect(await (await post({ ...ask, sameAs: id })).json()).toEqual({ status: "linked", transactionId: id });
+    expect(rows()).toMatchObject([{ externalId: "8f14e45f-ceea-467f" }]);
+  });
+
+  it("can use a transaction in a reconciled period", async () => {
+    const id = typed();
+    db.insert(accountReconciliations).values({ accountId: "paypay", statementDate: "2026-12-31", statementBalance: 0 }).run();
+    expect((await post({ ...ask, sameAs: id })).status).toBe(200);
+    expect((await post({ ...receipt, externalId: "pantry-pulse:receipt:43" })).status).toBe(409);
+  });
+
+  it.each([["a transaction that no longer matches", { sameAs: "gone" }], ["an unknown choice", { onDuplicate: "maybe" }], ["a blank ID", { sameAs: "" }]])("rejects %s", async (_, change) => {
+    typed();
+    expect((await post({ ...ask, ...change })).status).toBe(400);
+    expect(rows()).toMatchObject([{ externalId: null }]);
+  });
+
+  it("looks at the same account and amount within 3 days, closest first", async () => {
+    typed({ date: "2026-12-23" });
+    typed({ date: "2026-12-31" });
+    typed({ amount: 3480 });
+    typed({ accountId: "bank", categoryId: null });
+    const late = typed({ date: "2026-12-30" });
+    const split = typed({ date: "2026-12-26", categoryId: null, splits });
+    const { matches } = await (await post(ask)).json();
+    expect(matches).toMatchObject([{ id: split, categories: ["Groceries", "Household"] }, { id: late }]);
+    expect(matches).toHaveLength(2);
+  });
+
+  it("answers the entry forms too", async () => {
+    const id = typed();
+    const similar = (query: string) => getSimilar(new NextRequest(`http://127.0.0.1:3211/api/similar?${query}`));
+    expect(await (await similar("account=paypay&date=2026-12-27&amount=-3480")).json()).toMatchObject({ entries: [{ id }] });
+    expect(await (await similar("account=paypay&date=2026-12-27&amount=-3481")).json()).toEqual({ entries: [] });
+    for (const query of ["", "account=paypay&date=nope&amount=-1", "account=paypay&date=2026-12-27&amount=1.5"]) expect((await similar(query)).status).toBe(400);
   });
 });

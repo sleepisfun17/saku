@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { budgetDatabase } from "@/db";
-import { createBridgeReceipt, type BridgeReceipt } from "@/db/bridge";
+import { createBridgeReceipt, type BridgeReceipt, type OnSimilar } from "@/db/bridge";
 import { assertDate } from "@/domain/cycleEngine";
 import { UserError } from "@/i18n/errors";
 import { boundedBody, UploadTooLarge } from "../../upload";
@@ -35,6 +35,13 @@ function amount(value: unknown, label: string) {
   return value;
 }
 
+function parseOnSimilar(value: unknown): OnSimilar {
+  const { sameAs, onDuplicate = "add" } = fields(value, "The request body");
+  if (sameAs !== undefined && sameAs !== null) return { sameAs: requiredText(sameAs, "sameAs") };
+  if (onDuplicate !== "add" && onDuplicate !== "ask") throw new RangeError('onDuplicate must be "add" or "ask".');
+  return onDuplicate;
+}
+
 // Only the listed fields are copied, so a caller can't set other transaction columns.
 function parseReceipt(value: unknown): BridgeReceipt {
   const body = fields(value, "The request body");
@@ -66,8 +73,12 @@ export async function POST(request: Request) {
   const refused = refuseBridgeRequest(request);
   if (refused) return refused;
   try {
-    const result = createBridgeReceipt(budgetDatabase(), parseReceipt(await boundedBody(request, maxBytes).json()));
-    if (result.status === "already_exists") return Response.json(result);
+    const body: unknown = await boundedBody(request, maxBytes).json();
+    const result = createBridgeReceipt(budgetDatabase(), parseReceipt(body), parseOnSimilar(body));
+    if (result.status === "possible_duplicate") {
+      return Response.json({ ...result, error: "Saku already has a similar transaction." }, { status: 409 });
+    }
+    if (result.status !== "created") return Response.json(result);
     revalidatePath("/", "layout");
     return Response.json(result, { status: 201 });
   } catch (error) {

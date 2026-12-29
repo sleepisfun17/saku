@@ -259,6 +259,7 @@ const en = {
     allPayees: "All payees",
     clearFilters: "Clear filters",
     finishDraft: "Save or cancel this transaction first.",
+    similar: "You may already have this one:",
     menu: {
       label: "Actions for {name}",
       duplicate: "Duplicate",
@@ -1273,6 +1274,7 @@ const id: Messages = {
     allPayees: "Semua penerima",
     clearFilters: "Reset filter",
     finishDraft: "Simpan atau batalkan transaksi ini dulu.",
+    similar: "Mungkin transaksi ini sudah ada:",
     menu: {
       label: "Tindakan untuk {name}",
       duplicate: "Duplikat",

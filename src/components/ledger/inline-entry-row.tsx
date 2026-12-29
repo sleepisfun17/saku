@@ -9,6 +9,7 @@ import { buildCategoryGroups, buildPayeeGroups, Combobox } from "../combobox";
 import { accountSelectGroups, CustomSelect } from "../custom-select";
 import { DateField } from "../date-field";
 import { NotesInput } from "../notes-input";
+import { SimilarEntriesNote, useSimilarEntries } from "../similar-entries";
 import { useApplyChange } from "../use-apply-change";
 import { useConfirm } from "../use-confirm";
 import { SplitEditor } from "./split-editor";
@@ -222,6 +223,9 @@ export function InlineEntryRow({
         : data.categories.find((c) => c.id === categoryId)?.name ?? "";
 
   const isSplit = categoryId === "__split__" && !isTransfer;
+  // A copy repeats something on purpose.
+  const magnitude = isNew && !copyOf && !isTransfer ? tryEvaluateMoneyMagnitude(payment.trim() || deposit, decimals, symbol) : null;
+  const similar = useSimilarEntries({ accountId, date, amount: magnitude && (payment.trim() ? -magnitude : magnitude) });
   const canSplit = !isTransfer && !isOpeningBalance && !protectedSplit;
   const chooseCategory = (next: string) => {
     if (next === "__split__") splits.start(categoryId);
@@ -469,6 +473,14 @@ export function InlineEntryRow({
               decimals={decimals}
               onCancel={() => setCategoryId(splits.lines[0]!.categoryId)}
             />
+          </td>
+        </tr>
+      )}
+
+      {similar.length > 0 && (
+        <tr className="inline-entry-error">
+          <td colSpan={colSpan}>
+            <SimilarEntriesNote entries={similar} />
           </td>
         </tr>
       )}

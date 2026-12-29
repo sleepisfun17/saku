@@ -137,6 +137,8 @@ SAKU_BRIDGE_TOKEN=replace-with-a-long-random-value
 
 The app sends it as `Authorization: Bearer <token>`. Each receipt needs a unique `externalId` with a prefix and a colon, such as `pantry-pulse:receipt:42`. Sending the same one again does not create a duplicate. The colon also keeps receipts from being removed along with an Actual import.
 
+To avoid repeating something typed by hand, send `"onDuplicate": "ask"`. If the same account has the same amount within 3 days, Saku adds nothing and answers 409 with `"status": "possible_duplicate"` and the `matches`. Then send the receipt again with `"sameAs": "<id of the match>"` to use that transaction, or without `onDuplicate` to add the receipt anyway.
+
 The token protects only these two addresses. It does not add a sign-in to the rest of Saku.
 
 ## Move a budget to this server

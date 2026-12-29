@@ -12,6 +12,7 @@ import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
 import { DateField } from "./date-field";
 import { NotesInput } from "./notes-input";
+import { SimilarEntriesNote, useSimilarEntries } from "./similar-entries";
 import { SplitEditor } from "./ledger/split-editor";
 import type { Entry, LedgerData } from "./ledger/types";
 import { useSplits } from "./ledger/use-splits";
@@ -151,6 +152,8 @@ export function QuickTransactionForm({
   const evaluatedTotal = tryEvaluateMoneyMagnitude(amountText, decimals, symbol);
   const signMultiplier = kind === "income" || (kind === "transfer" && transferDirection === "in") ? 1 : -1;
 
+  // A copy repeats something on purpose.
+  const similar = useSimilarEntries({ accountId, date, amount: !source && kind !== "transfer" && evaluatedTotal ? evaluatedTotal * signMultiplier : null });
   const splits = useSplits({ entry: source, storedLines: childrenEntries, total: evaluatedTotal, symbol, decimals });
   const isSplit = kind !== "transfer" && categoryId === "__split__";
   const chooseCategory = (next: string) => {
@@ -395,6 +398,8 @@ export function QuickTransactionForm({
           {t.ledger.markCleared}
         </label>
       )}
+
+      <SimilarEntriesNote entries={similar} />
 
       {error && (
         <p className="form-error" role="alert">
