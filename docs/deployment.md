@@ -113,7 +113,7 @@ tailscale serve --bg 7140
 
 Use the configured Saku port for other deployments. If another app already uses the default endpoint, specify a free HTTPS port with `--https=<port>`. On Linux, run Serve through `sudo` when required. Connect the client device to Tailscale and open the HTTPS URL printed by Serve. Use the tailnet access policy to restrict it to your account if the tailnet is shared. [Tailscale Serve reference](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
-For another HTTPS proxy, restrict access to your account and preserve the original host and scheme so Saku can validate requests that change data. Once connected, use the browser’s install option to add Saku as a desktop or mobile app.
+For another HTTPS proxy, restrict access to your account and preserve the original host and scheme so Saku can validate requests that change data. Once connected, use the browser’s install option to add Saku as a desktop or mobile app. The [Windows desktop app](getting-started.md#use-the-budget-on-your-own-server) can open the same address.
 
 On a Windows home server where you also want direct LAN access alongside Tailscale without changing Saku's loopback bind, run `scripts/configure-windows-lan.ps1` as Administrator (see [Windows Home Server Deploy](windows-home-server-deploy.md#optional-lan-access-alongside-tailscale)). Keep the firewall rule scoped to your Private LAN subnet because Saku has no built-in sign-in.
 

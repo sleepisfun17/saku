@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Saku</title>
+<style>
+  :root { color-scheme: light; --canvas: #f4f5f7; --surface: #ffffff; --ink: #17202e; --muted: #5b6575; --line: #dfe3ea; --primary: #1f4e8c; --primary-hover: #183e71; --on-primary: #ffffff; --hover: #edf1f7; --field-line: #7f8999; --focus: #3d74bd; --amber: #7d5310; --amber-soft: #fdf1da; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --canvas: #0f141c; --surface: #171e29; --ink: #e9eef6; --muted: #a3aec0; --line: #2b3444; --primary: #8ab4f0; --primary-hover: #a5c5f5; --on-primary: #0d1a2e; --hover: #212b3a; --field-line: #6b7890; --focus: #a5c5f5; --amber: #f2ca8a; --amber-soft: #3c2f1c; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { display: grid; align-content: center; justify-content: center; grid-template-columns: minmax(0, 460px); min-height: 100vh; margin: 0; padding: 24px; background: var(--canvas); color: var(--ink); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  form, section { display: grid; gap: 14px; }
+  h1 { margin: 0 0 4px; font-size: 1.4rem; letter-spacing: -.02em; }
+  p { margin: 0; color: var(--muted); }
+  .choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .choice:has(input[type="radio"]:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+  .choice > :not(input) { grid-column: 2; }
+  .choice > input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--primary); }
+  .choice > label { font-weight: 650; }
+  .choice p, .note { font-size: .88rem; }
+  .address { display: grid; gap: 5px; margin-top: 12px; }
+  .address label { font-size: .88rem; font-weight: 600; }
+  .address input { width: 100%; min-height: 40px; padding: 7px 10px; border: 1px solid var(--field-line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; }
+  .problem { padding: 10px 12px; border-radius: 7px; background: var(--amber-soft); color: var(--amber); font-size: .9rem; }
+  #failed-address { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+  footer { display: flex; justify-content: flex-end; gap: 9px; margin-top: 4px; }
+  button { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: .92rem; font-weight: 650; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--hover); }
+  button.primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+  button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<form id="choose" hidden>
+  <h1 data-text="title"></h1>
+  <div class="choice">
+    <input type="radio" name="place" id="pc" value="pc">
+    <label for="pc" data-text="pc"></label>
+    <p data-text="pcHint"></p>
+  </div>
+  <div class="choice">
+    <input type="radio" name="place" id="server" value="server">
+    <label for="server" data-text="server"></label>
+    <p data-text="serverHint"></p>
+    <div class="address" id="address-field">
+      <label for="address" data-text="address"></label>
+      <input id="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://my-server:7443" aria-describedby="address-hint">
+      <p id="address-hint" data-text="addressHint"></p>
+    </div>
+  </div>
+  <p class="problem" id="choose-problem" role="alert" hidden></p>
+  <p class="note" data-text="note"></p>
+  <footer>
+    <button type="button" id="cancel" data-text="cancel"></button>
+    <button type="submit" id="submit" class="primary"></button>
+  </footer>
+</form>
+<section id="failed" hidden>
+  <h1 data-text="failedTitle"></h1>
+  <p id="failed-address"></p>
+  <p class="problem" id="failed-problem" role="alert"></p>
+  <footer>
+    <button type="button" id="change" data-text="change"></button>
+    <button type="button" id="retry" class="primary" data-text="retry"></button>
+  </footer>
+</section>
+<script>
+  const languages = {
+    en: {
+      title: "Where is your budget?", pc: "On this PC", pcHint: "Works without a connection.",
+      server: "On my Saku server", serverHint: "Opens the budget on your home server.",
+      address: "Server address", addressHint: "The address you use to open Saku in a browser.",
+      note: "These are two separate budgets. Switching doesn't copy or delete anything.",
+      cancel: "Cancel", connect: "Connect", connecting: "Connecting…", usePc: "Use this PC", change: "Change", retry: "Try again",
+      failedTitle: "Can't reach your Saku server",
+      problems: {
+        address: "Enter an address such as https://my-server:7443.",
+        unreachable: "Check that the server is on, and that this PC is on the same network or connected to Tailscale.",
+        notSaku: "Something answered at this address, but it isn't Saku. Check the address and the port number.",
+      },
+    },
+    id: {
+      title: "Di mana anggaranmu?", pc: "Di PC ini", pcHint: "Bisa dipakai tanpa koneksi.",
+      server: "Di server Saku milikku", serverHint: "Membuka anggaran di server rumahmu.",
+      address: "Alamat server", addressHint: "Alamat yang kamu pakai untuk membuka Saku di browser.",
+      note: "Ini dua anggaran yang terpisah. Berpindah tidak menyalin atau menghapus apa pun.",
+      cancel: "Batal", connect: "Hubungkan", connecting: "Menghubungkan…", usePc: "Pakai PC ini", change: "Ubah", retry: "Coba lagi",
+      failedTitle: "Server Saku tidak dapat dihubungi",
+      problems: {
+        address: "Masukkan alamat seperti https://my-server:7443.",
+        unreachable: "Pastikan server menyala dan PC ini berada di jaringan yang sama atau terhubung ke Tailscale.",
+        notSaku: "Ada yang menjawab di alamat ini, tetapi bukan Saku. Periksa alamat dan nomor port-nya.",
+      },
+    },
+  };
+  const language = navigator.language.startsWith("id") ? "id" : "en";
+  const text = languages[language];
+  const get = (id) => document.getElementById(id);
+  document.documentElement.lang = language;
+  for (const element of document.querySelectorAll("[data-text]")) element.textContent = text[element.dataset.text];
+
+  const showChoice = () => {
+    get("address-field").hidden = !get("server").checked;
+    get("submit").textContent = get("server").checked ? text.connect : text.usePc;
+  };
+  for (const id of ["pc", "server"]) {
+    get(id).addEventListener("change", () => {
+      get("choose-problem").hidden = true;
+      showChoice();
+      if (id === "server") get("address").focus();
+    });
+  }
+  get("choose").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const toServer = get("server").checked;
+    get("choose-problem").hidden = true;
+    get("submit").disabled = true;
+    if (toServer) get("submit").textContent = text.connecting;
+    const problem = await sakuConnection.open(toServer ? get("address").value : null);
+    if (!problem) return;
+    get("choose-problem").textContent = text.problems[problem];
+    get("choose-problem").hidden = false;
+    get("submit").disabled = false;
+    showChoice();
+    get("address").focus();
+  });
+  get("cancel").addEventListener("click", () => sakuConnection.back());
+  get("retry").addEventListener("click", () => sakuConnection.back());
+  get("change").addEventListener("click", () => sakuConnection.change());
+
+  sakuConnection.state().then(({ problem, server }) => {
+    if (problem) {
+      get("failed-address").textContent = server;
+      get("failed-problem").textContent = text.problems[problem];
+      get("failed").hidden = false;
+      get("retry").focus();
+      return;
+    }
+    get(server ? "server" : "pc").checked = true;
+    get("address").value = server ?? "";
+    get("choose").hidden = false;
+    showChoice();
+    get(server ? "address" : "pc").focus();
+  });
+</script>
+</body>
+</html>

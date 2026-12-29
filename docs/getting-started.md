@@ -20,7 +20,7 @@ Saku is a personal budget built around payday. You give each paycheck a job, one
 
 Saku is not signed with a paid publisher certificate yet, so Windows SmartScreen may show **Windows protected your PC** with an unknown publisher. If you trust the download, select **More info**, then **Run anyway**.
 
-The app runs entirely on your computer. It has no account and no sign-in, and it does not send your budget anywhere. The only thing it asks the internet for is whether a newer Saku release exists on GitHub.
+Unless you connect it to your own server, the app runs entirely on your computer. It has no account and no sign-in, and it does not send your budget anywhere. The only thing it asks the internet for is whether a newer Saku release exists on GitHub.
 
 ### Updates
 
@@ -34,6 +34,16 @@ Version 0.1.2 is the first with automatic updates. If you have 0.1.0 or 0.1.1, d
 Your whole budget is one file, `budget.db`. The desktop app keeps it in `%AppData%\saku-desktop`. Paste that path into the File Explorer address bar to open it.
 
 The first time a new version of Saku starts, it copies your budget to the `backups` folder there before opening it, keeping the five most recent copies. To roll back an update, close Saku and copy one of those files over `budget.db`. Downloading your own backup is still a good habit. See [Back up your budget](#back-up-your-budget).
+
+### Use the budget on your own server
+
+If you already run Saku on a server, the desktop app can open that budget instead of the one on your PC.
+
+1. In the app, open **Settings** and select **Change** under **Your budget**. If you don't see it, press **Alt** and choose **Saku**, then **Choose budget…**.
+2. Choose **On my Saku server** and enter the address you use to open Saku in a browser.
+3. Select **Connect**. The app remembers the server the next time you open it.
+
+These are two separate budgets. Switching doesn't copy or delete anything, and you can switch back the same way. While connected, the app needs to reach the server, so it doesn't work offline.
 
 ### Self-hosting
 

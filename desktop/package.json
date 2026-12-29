@@ -33,6 +33,9 @@
     "files": [
       "main.cjs",
       "updates.cjs",
+      "connection.cjs",
+      "connection.html",
+      "preload.cjs",
       "server-flags.cjs",
       "splash.html",
       "package.json",

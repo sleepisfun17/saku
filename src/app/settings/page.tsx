@@ -11,6 +11,7 @@ import { AddAccount, CycleSettingsFields, EditAccount, PayeeRuleForm } from "@/c
 import { TrackAccount } from "@/components/utang-controls";
 import { AccountOrganizer } from "@/components/account-organizer";
 import { ResetBudget } from "@/components/reset-budget";
+import { DesktopBudget } from "@/components/desktop-budget";
 import { UpdateCheck } from "@/components/update-check";
 import { readCurrentVersion } from "@/db/updates";
 import { localDate } from "@/domain/cycleEngine";
@@ -64,6 +65,7 @@ export default async function SettingsPage() {
         </li>)}</ul>}
         {selectablePayees.length && categories.length ? <PayeeRuleForm payees={selectablePayees} categories={categories} rules={rules} /> : <EmptyState title={locale === "id" ? "Tambahkan penerima dan kategori terlebih dahulu." : "Add a payee and a category to create a rule"} />}
       </section>
+      <DesktopBudget />
       <ResetBudget locale={locale} />
       <UpdateCheck currentVersion={readCurrentVersion()} locale={locale} />
     </div>

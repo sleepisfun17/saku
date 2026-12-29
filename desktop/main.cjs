@@ -1,16 +1,24 @@
-const { app, BrowserWindow, dialog, screen, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, net: web, screen, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { findServer, readServer, saveServer } = require("./connection.cjs");
 const serverFlags = require("./server-flags.cjs");
 const { setupUpdates } = require("./updates.cjs");
 
 let mainWindow = null;
-let serverProcess = null;
 let shuttingDown = false;
-let serverReady = false;
+/** The server started for the budget on this PC: its `process`, `url`, and a promise for when it is `ready`. */
+let localServer = null;
+/** The origin of the budget in the window, on this PC or on the user's server. */
+let budgetOrigin = null;
+/** Goes up each time something else is opened, so a slower earlier attempt can tell that it is outdated. */
+let opening = 0;
+/** What the connection screen shows, and the page to go back to. */
+let connection = { problem: null, returnTo: null };
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -162,11 +170,9 @@ function backupBeforeNewVersion(userDataDir, dbPath) {
 }
 
 function stopServer() {
-  shuttingDown = true;
-  if (serverProcess && !serverProcess.killed) {
-    serverProcess.kill();
-    serverProcess = null;
-  }
+  const stopping = localServer;
+  localServer = null;
+  if (stopping && !stopping.process.killed) stopping.process.kill();
 }
 
 // Opens before the server starts, so a slow computer shows something right away.
@@ -181,13 +187,45 @@ function createWindow() {
     autoHideMenuBar: true,
     icon: path.join(__dirname, "build", "icon.png"),
     webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
   if (maximized) window.maximize();
-  // Opening the budget cancels this if it is still loading, which is fine.
-  window.loadFile(path.join(__dirname, "splash.html")).catch(() => {});
+  showSplash(window);
+
+  const opensInBudget = (url) => URL.canParse(url) && new URL(url).origin === budgetOrigin;
+  const openInBrowser = (url) => {
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+  };
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (opensInBudget(url)) return { action: "allow" };
+    openInBrowser(url);
+    return { action: "deny" };
+  });
+  // Another website must not take the budget's place in the window.
+  window.webContents.on("will-navigate", (event) => {
+    if (opensInBudget(event.url)) return;
+    event.preventDefault();
+    openInBrowser(event.url);
+  });
+  const showUnreachable = (url) => {
+    if (opensInBudget(url) && readServer(connectionFile())) showConnection(window, "unreachable");
+  };
+  window.webContents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
+    const aborted = code === -3;
+    if (isMainFrame && !aborted) showUnreachable(url);
+  });
+
+  // A proxy such as Tailscale Serve still answers when Saku behind it has stopped.
+  window.webContents.on("did-navigate", (_event, url, status) => {
+    if (status >= 502 && status <= 504) showUnreachable(url);
+  });
+  // The budget's service worker answers with public/offline.html, which can't change the server.
+  window.webContents.on("page-title-updated", (_event, title) => {
+    if (title === "Saku offline") showUnreachable(window.webContents.getURL());
+  });
 
   let saveTimer = null;
   const scheduleSave = () => {
@@ -205,99 +243,187 @@ function createWindow() {
   return window;
 }
 
-async function startApp() {
+const connectionFile = () => path.join(app.getPath("userData"), "connection.json");
+const connectionPage = path.join(__dirname, "connection.html");
+
+function showSplash(window) {
+  // Opening the budget cancels this if it is still loading, which is fine.
+  window.loadFile(path.join(__dirname, "splash.html")).catch(() => {});
+}
+
+/** Asks where the budget is, or with a `problem` says why the server can't be opened. */
+function showConnection(window, problem = null) {
+  opening++;
+  const current = window.webContents.getURL();
+  if (budgetOrigin && current.startsWith(`${budgetOrigin}/`)) connection.returnTo = problem ? null : current;
+  connection.problem = problem;
+  window.loadFile(connectionPage).catch(() => {});
+}
+
+function startLocalServer() {
   const serverDir = app.isPackaged
     ? path.join(process.resourcesPath, "app-server")
     : path.join(__dirname, "app-server");
   const serverEntry = path.join(serverDir, "server.js");
-
   if (!fs.existsSync(serverEntry)) {
-    dialog.showErrorBox(
-      "Saku failed to start",
-      `Missing bundled server at:\n${serverEntry}\n\nRebuild the desktop app with "npm run desktop:build".`,
-    );
-    app.quit();
-    return;
+    throw new Error(`Missing bundled server at:\n${serverEntry}\n\nRebuild the desktop app with "npm run desktop:build".`);
   }
 
   const userDataDir = app.getPath("userData");
-  fs.mkdirSync(userDataDir, { recursive: true });
-  const window = createWindow();
-  mainWindow = window;
   const dbPath = path.join(userDataDir, "budget.db");
   backupBeforeNewVersion(userDataDir, dbPath);
 
-  const port = await findAvailablePort(3211);
-  if (shuttingDown) return;
-  const url = `http://127.0.0.1:${port}`;
-  const stderrLines = [];
+  return findAvailablePort(3211).then((port) => {
+    if (shuttingDown) return null;
+    const url = `http://127.0.0.1:${port}`;
+    const stderrLines = [];
+    const child = spawn(process.execPath, [...serverFlags, serverEntry], {
+      cwd: serverDir,
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+        NODE_ENV: "production",
+        HOSTNAME: "127.0.0.1",
+        PORT: String(port),
+        SAKU_DB_PATH: dbPath,
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderrLines.push(chunk.toString("utf8"));
+      if (stderrLines.length > 40) stderrLines.shift();
+    });
 
-  serverProcess = spawn(process.execPath, [...serverFlags, serverEntry], {
-    cwd: serverDir,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: "1",
-      NODE_ENV: "production",
-      HOSTNAME: "127.0.0.1",
-      PORT: String(port),
-      SAKU_DB_PATH: dbPath,
-      NEXT_TELEMETRY_DISABLED: "1",
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
+    let ready = false;
+    const started = { process: child, url, ready: waitForServer(url, child, stderrLines).then(() => { ready = true; }) };
+    child.on("exit", (code) => {
+      // It was stopped on purpose when it is no longer the current one.
+      if (ready && localServer === started && !shuttingDown && code !== 0 && mainWindow) {
+        dialog.showErrorBox("Saku server stopped", stderrLines.join("") || `Exited with code ${code}`);
+        app.quit();
+      }
+    });
+    localServer = started;
+    return started;
   });
+}
 
-  serverProcess.stderr?.on("data", (chunk) => {
-    stderrLines.push(chunk.toString("utf8"));
-    if (stderrLines.length > 40) stderrLines.shift();
-  });
+/** Opens the chosen budget. `checked` skips asking a server that has just answered. */
+async function openBudget(window, { checked = false, page = null } = {}) {
+  const attempt = ++opening;
+  const outdated = () => attempt !== opening || shuttingDown || window.isDestroyed();
+  const server = readServer(connectionFile());
 
-  serverProcess.on("exit", (code) => {
-    if (serverReady && !shuttingDown && code !== 0 && mainWindow) {
-      dialog.showErrorBox("Saku server stopped", stderrLines.join("") || `Exited with code ${code}`);
-      app.quit();
-    }
-  });
-
-  try {
-    await waitForServer(url, serverProcess, stderrLines);
-    serverReady = true;
-  } catch (error) {
-    // The window was closed while Saku was starting.
-    if (shuttingDown) return;
-    dialog.showErrorBox("Saku failed to start", error instanceof Error ? error.message : String(error));
+  if (server) {
     stopServer();
-    app.quit();
-    return;
+    if (!checked) {
+      showSplash(window);
+      const { problem } = await findServer(server, web.fetch);
+      if (outdated()) return;
+      if (problem) {
+        showConnection(window, problem);
+        return;
+      }
+    }
+    budgetOrigin = server;
+  } else {
+    try {
+      if (!localServer) {
+        showSplash(window);
+        await startLocalServer();
+      }
+      const current = localServer;
+      await current?.ready;
+      if (outdated() || !current) return;
+      budgetOrigin = current.url;
+    } catch (error) {
+      // The window was closed, or a server chosen, while Saku was starting.
+      if (outdated()) return;
+      dialog.showErrorBox("Saku failed to start", error instanceof Error ? error.message : String(error));
+      app.quit();
+      return;
+    }
   }
 
-  if (window.isDestroyed()) return;
-  window.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
-    if (targetUrl.startsWith(url)) {
-      return { action: "allow" };
-    }
-    if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
-      void shell.openExternal(targetUrl);
-    }
-    return { action: "deny" };
-  });
-
+  const target = page && URL.canParse(page) && new URL(page).origin === budgetOrigin ? page : budgetOrigin;
   try {
-    await window.loadURL(url);
+    await window.loadURL(target);
   } catch (error) {
-    if (shuttingDown || window.isDestroyed()) return;
+    // A server that can't be opened is handled by did-fail-load.
+    if (outdated() || server) return;
     throw error;
   }
   // Going back must not return to the start screen.
-  window.webContents.navigationHistory.clear();
+  if (!outdated()) window.webContents.navigationHistory.clear();
+}
+
+function setupConnection() {
+  const connectionUrl = pathToFileURL(connectionPage).href;
+  /** Only answers the named page in the main window, not a frame or another site. */
+  const handle = (channel, isAllowed, action) => ipcMain.handle(channel, (event, ...values) => {
+    const { senderFrame, sender } = event;
+    if (!mainWindow || sender !== mainWindow.webContents || senderFrame !== sender.mainFrame || !isAllowed(senderFrame)) {
+      throw new Error("Not allowed");
+    }
+    return action(mainWindow, ...values);
+  });
+  const fromConnection = (frame) => frame.url === connectionUrl;
+  const fromBudget = (frame) => budgetOrigin !== null && frame.origin === budgetOrigin;
+
+  handle("budget:server", fromBudget, () => readServer(connectionFile()));
+  handle("budget:change", fromBudget, (window) => showConnection(window));
+  handle("connection:state", fromConnection, () => ({ problem: connection.problem, server: readServer(connectionFile()) }));
+  handle("connection:change", fromConnection, (window) => showConnection(window));
+  handle("connection:back", fromConnection, (window) => void openBudget(window, { page: connection.returnTo }));
+  handle("connection:open", fromConnection, async (window, address) => {
+    const attempt = opening;
+    let origin = null;
+    if (address !== null) {
+      const found = await findServer(String(address), web.fetch);
+      if (found.problem) return found.problem;
+      origin = found.origin;
+    }
+    // Cancelled while the server was being asked.
+    if (attempt !== opening) return null;
+    saveServer(connectionFile(), origin);
+    connection.returnTo = null;
+    void openBudget(window, { checked: true });
+    return null;
+  });
+
+  const indonesian = app.getLocale().startsWith("id");
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    {
+      label: "Saku",
+      submenu: [
+        { label: indonesian ? "Pilih anggaran…" : "Choose budget…", click: () => mainWindow && showConnection(mainWindow) },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
+    { role: "editMenu" },
+    { role: "viewMenu" },
+    { role: "windowMenu" },
+  ]));
+}
+
+async function startApp() {
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  setupConnection();
+  mainWindow = createWindow();
+  await openBudget(mainWindow);
   setupUpdates(() => mainWindow);
 }
 
 app.whenReady().then(startApp);
 
-app.on("before-quit", stopServer);
+app.on("before-quit", () => {
+  shuttingDown = true;
+  stopServer();
+});
 
 app.on("window-all-closed", () => {
-  stopServer();
   app.quit();
 });
