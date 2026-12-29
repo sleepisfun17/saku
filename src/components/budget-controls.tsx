@@ -15,6 +15,7 @@ import { fundingRepeatOptions } from "@/domain/envelopeEngine";
 import { HelpTip } from "./help-tip";
 import { RollingMoney } from "./motion";
 import { CYCLES_COOKIE } from "./budget-preferences";
+import { showPageProgress } from "./page-progress";
 
 type ComparisonOption<T extends string = string> = { value: T; label: string };
 
@@ -39,6 +40,7 @@ export function MultiCycleControls({ calendar, count, countOptions, selectedMont
     parameters.set("cycles", next.count);
     if (Number(next.count) > 1) parameters.set("range", next.range);
     if (next.month) parameters.set("cycle", next.month);
+    showPageProgress(`/?${parameters}`);
     startTransition(() => {
       setSelection(next);
       router.replace(`/?${parameters}`, { scroll: false });

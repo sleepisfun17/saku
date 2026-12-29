@@ -6,6 +6,7 @@ import { localDate } from "@/domain/cycleEngine";
 import { LocaleProvider } from "@/i18n/client";
 import { getServerLocale } from "@/i18n/server";
 import { Sidebar } from "@/components/shell";
+import { PageProgress } from "@/components/page-progress";
 import { MotionProvider } from "@/components/motion";
 import { initializeTheme } from "@/components/theme-preference";
 import "./globals.css";
@@ -34,6 +35,7 @@ export default async function RootLayout({ children, modal }: Readonly<{ childre
   return <html lang={locale} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: initializeTheme }} /></head><body>
     <LocaleProvider initialLocale={locale} dateFormat={dateFormat}>
       <MotionProvider>
+        <PageProgress />
         <div className="app-shell">
           <Sidebar
             accountLayout={sidebarAccountLayout(database, accounts)}

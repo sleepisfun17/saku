@@ -16,6 +16,7 @@ import { dayLabel } from "./page";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { LinkableTransaction } from "@/db/cashForecast";
 import { accountSelectGroups, CustomSelect } from "./custom-select";
+import { showPageProgress } from "./page-progress";
 
 type Plan = typeof plannedCashEntries.$inferSelect;
 type Category = { id: string; name: string; isIncome: boolean };
@@ -34,7 +35,11 @@ export function ForecastAccountPicker({ accountGroups, selected }: { accountGrou
         ariaLabel={t.common.account}
         value={selected}
         groups={accountSelectGroups(accountGroups)}
-        onChange={(next) => router.push(`/forecast?account=${encodeURIComponent(next)}`)}
+        onChange={(next) => {
+          const href = `/forecast?account=${encodeURIComponent(next)}`;
+          showPageProgress(href);
+          router.push(href);
+        }}
       />
     </Field>
   );
