@@ -2,6 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 
+/** A column at least this wide is comfortable to read, so the note only grows taller and covers nothing. */
+const readableWidth = 240;
+
 function fit(element: HTMLTextAreaElement, inTable: boolean) {
   // In a table the note opens up only while it is being edited.
   if (inTable && document.activeElement !== element) return;
@@ -11,7 +14,7 @@ function fit(element: HTMLTextAreaElement, inTable: boolean) {
   style.height = "auto";
   if (inTable) {
     style.width = "";
-    if (element.scrollHeight > element.clientHeight + 2) style.width = "max(100%, 380px)";
+    if (element.offsetWidth < readableWidth && element.scrollHeight > element.clientHeight + 2) style.width = "max(100%, 380px)";
   }
   style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`;
   style.overflowY = "";
@@ -25,7 +28,7 @@ export function NotesInput({ id, value, onChange, placeholder, ariaLabel, inTabl
   onChange: (value: string) => void;
   placeholder: string;
   ariaLabel?: string;
-  /** Spreads over the columns beside it while in use. The table row handles Enter; elsewhere the form does. */
+  /** Spreads over the columns beside it while in use, if its own is narrow. The table row handles Enter; elsewhere the form does. */
   inTable?: boolean;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
