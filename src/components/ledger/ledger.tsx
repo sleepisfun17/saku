@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, startTransition, useEffect, useMemo, useState } from "react";
+import { Fragment, startTransition, useEffect, useMemo, useOptimistic, useState } from "react";
 import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, ListFilter, Lock, Plus, Search, X } from "lucide-react";
-import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
+import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type Cell, type ColumnDef, type SortingState } from "@tanstack/react-table";
 import { Modal } from "../forms";
 import { useApplyChange } from "../use-apply-change";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
@@ -31,6 +31,40 @@ function SplitToggle({ names, expanded, onToggle }: { names: string[]; expanded:
       <small><ChevronDown size={13} /> {others.length > 0 ? fill(t.ledger.splitMore, { count: others.length }) : t.ledger.splitBadge}</small>
     </button>
   );
+}
+
+/** Shows the new status at once, and goes back to the saved one if the change is refused. */
+function StatusToggle({ id, status, labels, onError }: {
+  id: string; status: "uncleared" | "cleared"; labels: Record<LedgerRow["status"], string>; onError: (error?: string) => void;
+}) {
+  const { t } = useLocale();
+  const [shown, showStatus] = useOptimistic(status);
+  const [, toggleAction] = useApplyChange((result) => onError(result.error));
+  return (
+    <button
+      type="button"
+      className={`pill status cleared-toggle ${shown}`}
+      title={t.ledger.clickToToggleCleared}
+      onClick={() => {
+        const formData = new FormData();
+        formData.set("operation", "ledger-toggle-status");
+        formData.set("id", id);
+        startTransition(() => {
+          showStatus((current) => (current === "cleared" ? "uncleared" : "cleared"));
+          toggleAction(formData);
+        });
+      }}
+    >
+      {shown === "cleared" && <Check size={13} />}
+      {labels[shown]}
+    </button>
+  );
+}
+
+/** Unlike flexRender, doesn't treat the cell function as a component: that would rebuild every row whenever `columns` changes. */
+function renderCell(cell: Cell<LedgerRow, unknown>) {
+  const content = cell.column.columnDef.cell;
+  return typeof content === "function" ? content(cell.getContext()) : content;
 }
 
 export function Ledger({
@@ -65,7 +99,7 @@ export function Ledger({
   const [editing, setEditing] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [lastEntryDate, setLastEntryDate] = useState(today);
-  const [toggleState, toggleAction, toggling] = useApplyChange();
+  const [toggleError, setToggleError] = useState<string>();
 
   const selected = data.accounts.find(({ id }) => id === accountId);
   const hasOpenAccount = data.accounts.some(({ closed }) => !closed);
@@ -264,23 +298,7 @@ export function Ledger({
               </span>
             );
           }
-          return (
-            <button
-              type="button"
-              className={`pill status cleared-toggle ${row.original.status}`}
-              disabled={toggling}
-              title={t.ledger.clickToToggleCleared}
-              onClick={() => {
-                const formData = new FormData();
-                formData.set("operation", "ledger-toggle-status");
-                formData.set("id", row.original.id);
-                startTransition(() => toggleAction(formData));
-              }}
-            >
-              {row.original.status === "cleared" && <Check size={13} />}
-              {statuses[row.original.status]}
-            </button>
-          );
+          return <StatusToggle id={row.original.id} status={row.original.status} labels={statuses} onError={setToggleError} />;
         },
       },
       {
@@ -299,7 +317,7 @@ export function Ledger({
           ),
       },
     ],
-    [decimals, editing, expanded, formatDate, running, selected, statuses, symbol, t, today, toggling, toggleAction],
+    [decimals, editing, expanded, formatDate, running, selected, statuses, symbol, t, today],
   );
 
   const table = useReactTable({
@@ -390,10 +408,10 @@ export function Ledger({
         </div>
       </header>
 
-      {toggleState.error && (
+      {toggleError && (
         <div className="ledger-banner">
           <p className="form-error" role="alert">
-            {toggleState.error}
+            {toggleError}
           </p>
         </div>
       )}
@@ -586,7 +604,7 @@ export function Ledger({
                     <tr>
                       {row.getVisibleCells().map((cell) => (
                         <td className={`ledger-${cell.column.id}`} key={cell.id}>
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          {renderCell(cell)}
                         </td>
                       ))}
                     </tr>

@@ -33,6 +33,8 @@
     "files": [
       "main.cjs",
       "updates.cjs",
+      "server-flags.cjs",
+      "splash.html",
       "package.json",
       "build/icon.png"
     ],

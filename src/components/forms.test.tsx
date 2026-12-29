@@ -279,6 +279,37 @@ describe("transactions page", () => {
   };
   afterEach(() => vi.unstubAllGlobals());
 
+  it("shows a cleared mark at once, keeps the same button, and sends the change", async () => {
+    let finish!: (state: FormState) => void;
+    server.applyChange.mockReturnValue(new Promise((done) => { finish = done; }));
+    open(false);
+    const button = screen.getByRole("button", { name: "Uncleared" });
+    fireEvent.click(button);
+    await settle();
+    expect(button.isConnected).toBe(true);
+    expect(button.textContent).toBe("Cleared");
+    expect(sent()).toEqual([{ operation: "ledger-toggle-status", id: "lunch" }]);
+    await act(async () => finish({ success: true }));
+  });
+
+  it("puts the old mark back and says why when the change is refused", async () => {
+    server.applyChange.mockResolvedValue({ error: "This transaction is reconciled." });
+    open(false);
+    const button = screen.getByRole("button", { name: "Uncleared" });
+    fireEvent.click(button);
+    await settle();
+    expect(button.textContent).toBe("Uncleared");
+    expect(screen.getByRole("alert").textContent).toBe("This transaction is reconciled.");
+  });
+
+  it("keeps a row's buttons in place when it opens another row", async () => {
+    open(false);
+    const status = screen.getByRole("button", { name: "Uncleared" });
+    fireEvent.keyDown(window, { key: "n" });
+    await settle();
+    expect(status.isConnected).toBe(true);
+  });
+
   it("edits in a dialog on narrow screens", () => {
     open(true);
     fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));

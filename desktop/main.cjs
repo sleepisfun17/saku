@@ -4,11 +4,13 @@ const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
+const serverFlags = require("./server-flags.cjs");
 const { setupUpdates } = require("./updates.cjs");
 
 let mainWindow = null;
 let serverProcess = null;
 let shuttingDown = false;
+let serverReady = false;
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -43,7 +45,7 @@ async function findAvailablePort(preferred = 3211) {
   }
 }
 
-function waitForServer(url, child, stderrLines, timeoutMs = 30000) {
+function waitForServer(url, child, stderrLines, timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -72,11 +74,9 @@ function waitForServer(url, child, stderrLines, timeoutMs = 30000) {
           setTimeout(check, 200);
         }
       });
+      // Cancelling a slow request also raises "error", so only that handler tries again.
       req.on("error", () => setTimeout(check, 200));
-      req.setTimeout(1000, () => {
-        req.destroy();
-        setTimeout(check, 200);
-      });
+      req.setTimeout(10000, () => req.destroy(new Error("Timed out")));
     };
 
     check();
@@ -169,6 +169,42 @@ function stopServer() {
   }
 }
 
+// Opens before the server starts, so a slow computer shows something right away.
+function createWindow() {
+  const { maximized, ...bounds } = loadWindowState();
+  const window = new BrowserWindow({
+    ...bounds,
+    minWidth: minimumSize.width,
+    minHeight: minimumSize.height,
+    backgroundColor: "#132238",
+    title: "Saku",
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, "build", "icon.png"),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  if (maximized) window.maximize();
+  // Opening the budget cancels this if it is still loading, which is fine.
+  window.loadFile(path.join(__dirname, "splash.html")).catch(() => {});
+
+  let saveTimer = null;
+  const scheduleSave = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveWindowState(window), 500);
+  };
+  for (const event of ["resize", "move", "maximize", "unmaximize"]) window.on(event, scheduleSave);
+  window.on("close", () => {
+    clearTimeout(saveTimer);
+    saveWindowState(window);
+  });
+  window.on("closed", () => {
+    mainWindow = null;
+  });
+  return window;
+}
+
 async function startApp() {
   const serverDir = app.isPackaged
     ? path.join(process.resourcesPath, "app-server")
@@ -186,14 +222,17 @@ async function startApp() {
 
   const userDataDir = app.getPath("userData");
   fs.mkdirSync(userDataDir, { recursive: true });
+  const window = createWindow();
+  mainWindow = window;
   const dbPath = path.join(userDataDir, "budget.db");
   backupBeforeNewVersion(userDataDir, dbPath);
 
   const port = await findAvailablePort(3211);
+  if (shuttingDown) return;
   const url = `http://127.0.0.1:${port}`;
   const stderrLines = [];
 
-  serverProcess = spawn(process.execPath, [serverEntry], {
+  serverProcess = spawn(process.execPath, [...serverFlags, serverEntry], {
     cwd: serverDir,
     env: {
       ...process.env,
@@ -214,7 +253,7 @@ async function startApp() {
   });
 
   serverProcess.on("exit", (code) => {
-    if (!shuttingDown && code !== 0 && mainWindow) {
+    if (serverReady && !shuttingDown && code !== 0 && mainWindow) {
       dialog.showErrorBox("Saku server stopped", stderrLines.join("") || `Exited with code ${code}`);
       app.quit();
     }
@@ -222,29 +261,18 @@ async function startApp() {
 
   try {
     await waitForServer(url, serverProcess, stderrLines);
+    serverReady = true;
   } catch (error) {
+    // The window was closed while Saku was starting.
+    if (shuttingDown) return;
     dialog.showErrorBox("Saku failed to start", error instanceof Error ? error.message : String(error));
     stopServer();
     app.quit();
     return;
   }
 
-  const { maximized, ...bounds } = loadWindowState();
-  mainWindow = new BrowserWindow({
-    ...bounds,
-    minWidth: minimumSize.width,
-    minHeight: minimumSize.height,
-    show: false,
-    title: "Saku",
-    autoHideMenuBar: true,
-    icon: path.join(__dirname, "build", "icon.png"),
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-
-  mainWindow.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
+  if (window.isDestroyed()) return;
+  window.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
     if (targetUrl.startsWith(url)) {
       return { action: "allow" };
     }
@@ -254,28 +282,15 @@ async function startApp() {
     return { action: "deny" };
   });
 
-  const window = mainWindow;
-  window.once("ready-to-show", () => {
-    if (maximized) window.maximize();
-    window.show();
-    setupUpdates(() => mainWindow);
-  });
-  let saveTimer = null;
-  const scheduleSave = () => {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => saveWindowState(window), 500);
-  };
-  for (const event of ["resize", "move", "maximize", "unmaximize"]) window.on(event, scheduleSave);
-  window.on("close", () => {
-    clearTimeout(saveTimer);
-    saveWindowState(window);
-  });
-
-  mainWindow.on("closed", () => {
-    mainWindow = null;
-  });
-
-  await mainWindow.loadURL(url);
+  try {
+    await window.loadURL(url);
+  } catch (error) {
+    if (shuttingDown || window.isDestroyed()) return;
+    throw error;
+  }
+  // Going back must not return to the start screen.
+  window.webContents.navigationHistory.clear();
+  setupUpdates(() => mainWindow);
 }
 
 app.whenReady().then(startApp);

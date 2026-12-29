@@ -79,10 +79,10 @@ const targetAddon = path.join(appServerDir, "node_modules", "better-sqlite3", ad
 mkdirSync(path.dirname(targetAddon), { recursive: true });
 cpSync(sourceAddon, targetAddon);
 
-console.log("Verifying better-sqlite3 under Electron Node ABI...");
+console.log("Verifying better-sqlite3 and the server flags under Electron...");
 const smoke = spawnSync(
   electronPath,
-  ["-e", 'const Database = require("./app-server/node_modules/better-sqlite3"); new Database(":memory:").close();'],
+  [...require("../server-flags.cjs"), "-e", 'const Database = require("./app-server/node_modules/better-sqlite3"); new Database(":memory:").close();'],
   {
     cwd: desktopDir,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
@@ -90,7 +90,7 @@ const smoke = spawnSync(
   },
 );
 if (smoke.status !== 0) {
-  throw new Error(`Electron better-sqlite3 smoke check failed:\n${smoke.stderr || smoke.stdout}`);
+  throw new Error(`Electron server smoke check failed:\n${smoke.stderr || smoke.stdout}`);
 }
 
 console.log("Desktop server staging complete.");

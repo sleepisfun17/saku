@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saku</title>
+<style>
+  /* Nothing moves here: a slow computer needs its processor to start the server. */
+  body { display: grid; place-content: center; justify-items: center; gap: 18px; height: 100vh; margin: 0; background: #132238; color: #dbe3ef; font: 15px "Segoe UI", system-ui, sans-serif; cursor: default; user-select: none; }
+  img { width: 72px; height: 72px; }
+  p { margin: 0; }
+</style>
+</head>
+<body>
+<img src="build/icon.png" alt="">
+<p role="status">Opening your budget…</p>
+<script>
+  if (navigator.language.startsWith("id")) {
+    document.documentElement.lang = "id";
+    document.querySelector("p").textContent = "Membuka anggaranmu…";
+  }
+</script>
+</body>
+</html>
