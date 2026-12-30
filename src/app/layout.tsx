@@ -3,6 +3,7 @@ import { budgetDatabase, readSettings } from "@/db";
 import { accountPickerGroups, sidebarAccountLayout } from "@/db/accountSidebar";
 import { ledgerAccounts, ledgerPayeesAndCategories } from "@/db/ledger";
 import { localDate } from "@/domain/cycleEngine";
+import { getMessages } from "@/i18n";
 import { LocaleProvider } from "@/i18n/client";
 import { getServerLocale } from "@/i18n/server";
 import { Sidebar } from "@/components/shell";
@@ -26,6 +27,7 @@ export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children, modal }: Readonly<{ children: React.ReactNode; modal: React.ReactNode }>) {
   const locale = await getServerLocale();
+  const t = getMessages(locale);
   const database = budgetDatabase();
   const { currencySymbol, currencyDecimals, timeZone, dateFormat } = readSettings(database);
   const accounts = ledgerAccounts(database);
@@ -35,6 +37,7 @@ export default async function RootLayout({ children, modal }: Readonly<{ childre
   return <html lang={locale} suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: initializeTheme }} /></head><body>
     <LocaleProvider initialLocale={locale} dateFormat={dateFormat}>
       <MotionProvider>
+        <a className="skip-link" href="#main-content">{t.nav.skipToContent}</a>
         <PageProgress />
         <div className="app-shell">
           <Sidebar

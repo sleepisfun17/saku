@@ -20,7 +20,7 @@ import { accountSelectGroups, CustomSelect } from "../custom-select";
 import { dayLabel, EmptyState } from "../page";
 import { QuickTransactionForm } from "../quick-transaction-form";
 import { ReconcileAccount } from "../reconcile-account";
-import { RollingMoney } from "../motion";
+import { EASE_EXIT, EASE_OUT, RollingMoney } from "../motion";
 import { AnimatePresence, m } from "motion/react";
 import { InlineEntryRow } from "./inline-entry-row";
 import type { EditField, Entry, LedgerRow } from "./types";
@@ -661,27 +661,37 @@ export function Ledger({
                       ))}
                     </tr>
                   )}
-                  {expanded === row.id && (isMobile || editing !== row.id) &&
-                    (splitChildrenByParent.get(row.id) ?? [])
-                      .map((child) => (
-                        <m.tr className="split-detail" key={child.id} onPointerDown={() => { selectedBefore.current = selectedText(); }} onContextMenu={(event) => onRowMenu(row, event)} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18 }}>
-                          <td />
-                          <td>
-                            <ArrowLeftRight size={14} /> {child.notes || t.ledger.splitItem}
-                          </td>
-                          <td />
-                          {!selected && <td />}
-                          <td>{data.categories.find(({ id }) => id === child.categoryId)?.name ?? t.common.uncategorized}</td>
-                          <td className="ledger-payment number">
-                            {child.amount < 0 ? formatMoney(Math.abs(child.amount), symbol, decimals) : ""}
-                          </td>
-                          <td className="ledger-deposit number color-positive">
-                            {child.amount > 0 ? formatMoney(child.amount, symbol, decimals) : ""}
-                          </td>
-                          {running && <td />}
-                          <td colSpan={2} />
-                        </m.tr>
-                      ))}
+                  <AnimatePresence initial={false}>
+                    {expanded === row.id && (isMobile || editing !== row.id) &&
+                      (splitChildrenByParent.get(row.id) ?? [])
+                        .map((child) => (
+                          <m.tr
+                            className="split-detail"
+                            key={child.id}
+                            onPointerDown={() => { selectedBefore.current = selectedText(); }}
+                            onContextMenu={(event) => onRowMenu(row, event)}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1, transition: { duration: 0.16, ease: EASE_OUT } }}
+                            exit={{ opacity: 0, transition: { duration: 0.12, ease: EASE_EXIT } }}
+                          >
+                            <td />
+                            <td>
+                              <ArrowLeftRight size={14} /> {child.notes || t.ledger.splitItem}
+                            </td>
+                            <td />
+                            {!selected && <td />}
+                            <td>{data.categories.find(({ id }) => id === child.categoryId)?.name ?? t.common.uncategorized}</td>
+                            <td className="ledger-payment number">
+                              {child.amount < 0 ? formatMoney(Math.abs(child.amount), symbol, decimals) : ""}
+                            </td>
+                            <td className="ledger-deposit number color-positive">
+                              {child.amount > 0 ? formatMoney(child.amount, symbol, decimals) : ""}
+                            </td>
+                            {running && <td />}
+                            <td colSpan={2} />
+                          </m.tr>
+                        ))}
+                  </AnimatePresence>
                 </Fragment>
               ))}
             </tbody>

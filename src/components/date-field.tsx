@@ -199,7 +199,7 @@ export function DateField({ name, id, value, defaultValue = "", onChange, requir
       aria-label={ariaLabel} aria-describedby={ariaDescribedBy} aria-invalid={touched && message ? true : undefined}
       title={message || undefined}
       onChange={(event) => update(event.target.value)} onBlur={commit} onKeyDown={handleInputKeyDown} />
-    <button type="button" className="date-field-button" tabIndex={-1} disabled={disabled} aria-label={t.dateField.openCalendar}
+    <button type="button" className="date-field-button" disabled={disabled} aria-label={t.dateField.openCalendar}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? (setOpen(false), inputRef.current?.focus()) : openCalendar())}>
       <CalendarDays size={15} aria-hidden="true" />
     </button>

@@ -55,7 +55,7 @@ export function BackupForm() {
         <div><dt>{text.backupCycles}</dt><dd>{preview.counts.pay_cycles}</dd></div>
       </dl>
       <Field label={text.typeRestore}><input value={confirmation} required disabled={busy} onChange={(event) => setConfirmation(event.target.value)} /></Field>
-      <div className="form-footer"><button className="button primary" disabled={busy || confirmation !== "RESTORE"}>{text.replaceBudget}</button></div>
+      <div className="form-footer"><button className="button danger" disabled={busy || confirmation !== "RESTORE"}>{text.replaceBudget}</button></div>
     </form>}
   </div>;
 }

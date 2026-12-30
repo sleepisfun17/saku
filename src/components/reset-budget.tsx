@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CheckCircle2 } from "lucide-react";
 import type { ResetBudgetMode } from "@/db/resetBudget";
+import { CustomSelect } from "./custom-select";
+import { Field } from "./forms";
 
 export function ResetBudget({ locale }: { locale: "en" | "id" }) {
   const router = useRouter();
@@ -49,43 +52,51 @@ export function ResetBudget({ locale }: { locale: "en" | "id" }) {
         </div>
       </header>
       <form className="panel-body form-stack" onSubmit={onReset}>
-        <label className="field">
-          <span>{isId ? "Pilihan reset" : "Reset option"}</span>
-          <select value={mode} onChange={(e) => setMode(e.target.value as ResetBudgetMode)}>
-            <option value="keep_setup">
-              {isId
-                ? "Simpan setup (hapus transaksi, alokasi, jadwal, utang; simpan akun & kategori)"
-                : "Keep my setup (remove transactions, assignments, schedules, loans; keep accounts & categories)"}
-            </option>
-            <option value="empty">
-              {isId
-                ? "Kosongkan semua (seperti instalasi baru)"
-                : "Empty everything (like a brand-new install)"}
-            </option>
-          </select>
-        </label>
+        <Field label={isId ? "Pilihan reset" : "Reset option"}>
+          <CustomSelect
+            ariaLabel={isId ? "Pilihan reset" : "Reset option"}
+            value={mode}
+            disabled={busy}
+            options={[
+              {
+                value: "keep_setup",
+                label: isId
+                  ? "Simpan setup (hapus transaksi, alokasi, jadwal, utang; simpan akun & kategori)"
+                  : "Keep my setup (remove transactions, assignments, schedules, loans; keep accounts & categories)",
+              },
+              {
+                value: "empty",
+                label: isId
+                  ? "Kosongkan semua (seperti instalasi baru)"
+                  : "Empty everything (like a brand-new install)",
+              },
+            ]}
+            onChange={(next) => setMode(next as ResetBudgetMode)}
+          />
+        </Field>
 
-        <label className="field">
-          <span>{isId ? "Ketik RESET BUDGET untuk konfirmasi" : "Type RESET BUDGET to confirm"}</span>
+        <Field label={isId ? "Ketik RESET BUDGET untuk konfirmasi" : "Type RESET BUDGET to confirm"}>
           <input
             type="text"
             value={confirmation}
+            disabled={busy}
             onChange={(e) => setConfirmation(e.target.value)}
             placeholder="RESET BUDGET"
             autoComplete="off"
           />
-        </label>
+        </Field>
 
-        {error && <p className="import-warning">{error}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
         {done && (
-          <p className="muted">
+          <p className="form-success" role="status">
+            <CheckCircle2 size={17} aria-hidden="true" />
             {isId ? "Budget berhasil direset. Backup otomatis sudah disimpan." : "Budget reset complete. Automatic backup saved."}
           </p>
         )}
 
         <div className="form-footer">
           <button
-            className="button secondary"
+            className="button danger"
             type="submit"
             disabled={busy || confirmation !== "RESET BUDGET"}
           >

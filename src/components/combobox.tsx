@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { useLocale } from "@/i18n/client";
+
+const unplacedStyle: CSSProperties = { position: "fixed", visibility: "hidden" };
 
 export type ComboboxOption = { value: string; label: string; meta?: string; /** Listed only once its name is typed. */ searchOnly?: boolean };
 export type ComboboxGroup = { label: string; options: ComboboxOption[] };
@@ -43,6 +45,7 @@ export function Combobox({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(displayValue);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>(unplacedStyle);
 
   // Re-sync the typed text with the selected label whenever the list closes or the label changes.
   const [syncedLabel, setSyncedLabel] = useState({ displayValue, open });
@@ -81,6 +84,48 @@ export function Combobox({
 
   const menuRef = useRef<HTMLDivElement>(null);
   const hovered = useRef(false);
+  useLayoutEffect(() => {
+    if (!open || disabled) return;
+    const updatePosition = () => {
+      const input = inputRef.current;
+      if (!input) return;
+      const rect = input.getBoundingClientRect();
+      const menuHeight = Math.min(250, menuRef.current?.scrollHeight ?? 220);
+      const spaceBelow = window.innerHeight - rect.bottom - 8;
+      const spaceAbove = rect.top - 8;
+      const openUp = spaceBelow < Math.min(menuHeight, 160) && spaceAbove > spaceBelow;
+      const minWidth = Math.max(rect.width, 160);
+      const maxWidth = Math.min(320, window.innerWidth - 16);
+      const style: CSSProperties = {
+        position: "fixed",
+        minWidth,
+        maxWidth,
+        maxHeight: Math.max(120, Math.min(250, (openUp ? spaceAbove : spaceBelow) - 4)),
+        zIndex: 60,
+      };
+      if (openUp) style.bottom = window.innerHeight - rect.top + 3;
+      else style.top = rect.bottom + 3;
+      if (rect.left + minWidth > window.innerWidth - 8) {
+        style.right = Math.max(8, window.innerWidth - rect.right);
+      } else {
+        style.left = Math.max(8, rect.left);
+      }
+      setMenuStyle(style);
+    };
+    updatePosition();
+    const onScroll = (event: Event) => {
+      if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) return;
+      updatePosition();
+    };
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", onScroll, true);
+      setMenuStyle(unplacedStyle);
+    };
+  }, [open, disabled, inputRef, flatOptions.length]);
+
   useEffect(() => {
     const menu = menuRef.current;
     const option = menu?.querySelector<HTMLElement>(".combobox-option.active");
@@ -172,6 +217,7 @@ export function Combobox({
   };
 
   let runningIndex = -1;
+  const activeOptionId = open && flatOptions[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined;
   return (
     <div className={`combobox ${compact ? "compact" : ""}`}>
       <input
@@ -182,6 +228,7 @@ export function Combobox({
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-controls={listboxId}
+        aria-activedescendant={activeOptionId}
         aria-autocomplete="list"
         autoComplete="off"
         disabled={disabled}
@@ -203,7 +250,7 @@ export function Combobox({
         onKeyDown={handleKeyDown}
       />
       {open && !disabled && (
-        <div ref={menuRef} className="combobox-menu" id={listboxId} role="listbox" aria-label={ariaLabel}>
+        <div ref={menuRef} className="combobox-menu" id={listboxId} role="listbox" aria-label={ariaLabel} style={menuStyle}>
           {filteredGroups.length === 0 ? (
             <div className="combobox-empty">
               {allowCreate && query.trim()
@@ -222,6 +269,7 @@ export function Combobox({
                   return (
                     <button
                       key={`${group.label}:${option.value}`}
+                      id={`${listboxId}-opt-${idx}`}
                       type="button"
                       role="option"
                       aria-selected={isSelected}

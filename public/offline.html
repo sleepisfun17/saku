@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en">
+<head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <!-- Title must stay "Saku offline": desktop/main.cjs checks it to show the desktop connection screen. -->
   <title>Saku offline</title>
   <script>
     let choice;
@@ -9,12 +11,31 @@
     document.documentElement.dataset.theme = choice === "dark" || (choice !== "light" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
   </script>
   <style>
-    body { background:#f4f5f7; color:#17202e; font:1rem system-ui,sans-serif; margin:3rem auto; max-width:30rem; padding:0 1rem; }
-    a { color:#1b4579; }
-    [data-theme="dark"] body { background:#0f141c; color:#e9eef6; color-scheme:dark; }
-    [data-theme="dark"] a { color:#a5c5f5; }
+    :root { color-scheme: light; --canvas: #f4f5f7; --surface: #ffffff; --ink: #17202e; --muted: #5b6575; --line: #dfe3ea; --primary: #1f4e8c; --primary-hover: #183e71; --on-primary: #ffffff; --focus: #3d74bd; }
+    [data-theme="dark"] { color-scheme: dark; --canvas: #0f141c; --surface: #171e29; --ink: #e9eef6; --muted: #a3aec0; --line: #2b3444; --primary: #8ab4f0; --primary-hover: #a5c5f5; --on-primary: #0d1a2e; --focus: #a5c5f5; }
+    * { box-sizing: border-box; }
+    body { display: grid; place-content: center; grid-template-columns: minmax(0, 420px); min-height: 100dvh; margin: 0; padding: 24px; background: var(--canvas); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+    main { display: grid; gap: 14px; padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: -.02em; }
+    p { margin: 0; color: var(--muted); }
+    a { display: inline-flex; align-items: center; justify-content: center; justify-self: start; min-height: 40px; padding: 0 16px; border-radius: 8px; background: var(--primary); color: var(--on-primary); font-weight: 650; text-decoration: none; }
+    a:hover { background: var(--primary-hover); }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   </style>
-  <h1>Saku is offline</h1>
-  <p>Reconnect to your Saku server to view or edit your budget.</p>
-  <a href="/">Try again</a>
+</head>
+<body>
+  <main role="alert">
+    <h1 id="title">Saku is offline</h1>
+    <p id="hint">Reconnect to your Saku server to view or edit your budget.</p>
+    <a id="retry" href="/">Try again</a>
+  </main>
+  <script>
+    if (navigator.language && navigator.language.startsWith("id")) {
+      document.documentElement.lang = "id";
+      document.getElementById("title").textContent = "Saku sedang offline";
+      document.getElementById("hint").textContent = "Hubungkan kembali ke server Saku untuk melihat atau mengubah anggaranmu.";
+      document.getElementById("retry").textContent = "Coba lagi";
+    }
+  </script>
+</body>
 </html>

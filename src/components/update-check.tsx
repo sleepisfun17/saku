@@ -39,14 +39,14 @@ export function UpdateCheck({ currentVersion, locale }: { currentVersion: string
       {result && (
         <div className="panel-body">
           {result.status === "up_to_date" && (
-            <p className="muted">
+            <p className="muted" role="status">
               {isId
                 ? `Kamu sudah memakai versi terbaru (v${result.currentVersion}).`
                 : `You're on the latest version (v${result.currentVersion}).`}
             </p>
           )}
           {result.status === "update_available" && (
-            <p>
+            <p role="status">
               {isId
                 ? `Versi baru tersedia: v${result.latestVersion}. `
                 : `Update available: v${result.latestVersion}. `}
@@ -56,7 +56,7 @@ export function UpdateCheck({ currentVersion, locale }: { currentVersion: string
             </p>
           )}
           {result.status === "error" && (
-            <p className="import-warning">
+            <p className="form-error" role="alert">
               {isId
                 ? "Tidak bisa mengecek pembaruan (offline atau repo masih private)."
                 : "Couldn't check for updates (offline or repository is private)."}

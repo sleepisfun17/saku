@@ -1,7 +1,5 @@
 "use client";
 
-"use client";
-
 import Link from "next/link";
 import { Check, FileUp } from "lucide-react";
 import { m } from "motion/react";

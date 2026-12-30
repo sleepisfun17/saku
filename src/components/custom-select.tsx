@@ -117,6 +117,7 @@ export function CustomSelect({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const typeaheadRef = useRef({ query: "", timer: 0 as number | undefined });
 
   // Highlight the selected option (or the first enabled one) whenever the menu opens or its options change.
   const [syncedMenu, setSyncedMenu] = useState({ open, currentValue, flatOptions });
@@ -190,6 +191,18 @@ export function CustomSelect({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
+  useEffect(() => {
+    const menu = menuRef.current;
+    const option = menu?.querySelector<HTMLElement>(".custom-select-option.active");
+    if (!open || !menu || !option) return;
+    if (option.offsetTop < menu.scrollTop) menu.scrollTop = option.offsetTop;
+    else if (option.offsetTop + option.offsetHeight > menu.scrollTop + menu.clientHeight) {
+      menu.scrollTop = option.offsetTop + option.offsetHeight - menu.clientHeight;
+    }
+  }, [open, activeIndex]);
+
+  useEffect(() => () => window.clearTimeout(typeaheadRef.current.timer), []);
+
   const commit = (option: SelectOption) => {
     if (option.disabled) return;
     if (!isControlled) setInternalValue(option.value);
@@ -210,6 +223,41 @@ export function CustomSelect({
     }
   };
 
+  const jumpEdge = (fromEnd: boolean) => {
+    const index = fromEnd
+      ? flatOptions.findLastIndex((opt) => !opt.disabled)
+      : flatOptions.findIndex((opt) => !opt.disabled);
+    if (index >= 0) setActiveIndex(index);
+  };
+
+  const findByPrefix = (char: string) => {
+    const state = typeaheadRef.current;
+    window.clearTimeout(state.timer);
+    const sameRepeat = state.query.length === 1 && state.query === char;
+    const nextQuery = sameRepeat ? char : `${state.query}${char}`;
+    state.query = nextQuery;
+    state.timer = window.setTimeout(() => { state.query = ""; }, 500);
+
+    const start = open ? (sameRepeat ? activeIndex + 1 : Math.max(0, activeIndex)) : 0;
+    const search = (prefix: string) => {
+      for (let offset = 0; offset < flatOptions.length; offset += 1) {
+        const index = (start + offset) % flatOptions.length;
+        const opt = flatOptions[index];
+        if (opt && !opt.disabled && opt.label.toLowerCase().startsWith(prefix)) return index;
+      }
+      return -1;
+    };
+    let found = search(nextQuery);
+    if (found < 0 && nextQuery.length > 1) {
+      state.query = char;
+      found = search(char);
+    }
+    if (found >= 0) {
+      if (open) setActiveIndex(found);
+      else commit(flatOptions[found]!);
+    }
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
     if (event.key === "ArrowDown") {
@@ -224,6 +272,16 @@ export function CustomSelect({
       else moveActive(-1);
       return;
     }
+    if (event.key === "Home" && open) {
+      event.preventDefault();
+      jumpEdge(false);
+      return;
+    }
+    if (event.key === "End" && open) {
+      event.preventDefault();
+      jumpEdge(true);
+      return;
+    }
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -234,10 +292,16 @@ export function CustomSelect({
       event.preventDefault();
       const chosen = flatOptions[activeIndex];
       if (chosen && !chosen.disabled) commit(chosen);
+      return;
+    }
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && event.key !== " ") {
+      event.preventDefault();
+      findByPrefix(event.key.toLowerCase());
     }
   };
 
   let runningIndex = -1;
+  const activeOptionId = open && flatOptions[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined;
 
   return (
     <div ref={rootRef} className={`custom-select ${compact ? "compact" : ""} ${open ? "is-open" : ""} ${className ?? ""}`}>
@@ -250,6 +314,7 @@ export function CustomSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
+        aria-activedescendant={activeOptionId}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
         disabled={disabled}
@@ -289,6 +354,7 @@ export function CustomSelect({
                   return (
                     <button
                       key={`${group.label}:${option.value}`}
+                      id={`${listboxId}-opt-${idx}`}
                       type="button"
                       role="option"
                       aria-selected={isSelected}

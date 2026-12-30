@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, ArrowLeftRight, BookOpen, CalendarClock, ChevronRight, CircleHelp, Ellipsis, Layers3, Plus, ReceiptText, Settings2, UsersRound, Wallet } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { m } from "motion/react";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import type { LedgerData } from "./ledger/types";
@@ -54,38 +54,84 @@ export function Sidebar({
   const [quickOpen, setQuickOpen] = useState(false);
   const [sheet, setSheet] = useState<"accounts" | "more" | null>(null);
   const [dragging, setDragging] = useState(false);
+  const sidebarWidthRef = useRef(232);
+  const resizerRef = useRef<HTMLDivElement>(null);
+
+  const applySidebarWidth = (next: number, persist = true) => {
+    const clamped = Math.min(360, Math.max(190, Math.round(next)));
+    sidebarWidthRef.current = clamped;
+    document.documentElement.style.setProperty("--sidebar-width", `${clamped}px`);
+    resizerRef.current?.setAttribute("aria-valuenow", String(clamped));
+    if (persist) window.localStorage.setItem("saku-sidebar-width", String(clamped));
+  };
 
   useEffect(() => {
     const saved = window.localStorage.getItem("saku-sidebar-width");
     if (saved) {
       const parsed = Number(saved);
       if (Number.isFinite(parsed) && parsed >= 190 && parsed <= 360) {
+        sidebarWidthRef.current = parsed;
         document.documentElement.style.setProperty("--sidebar-width", `${parsed}px`);
+        resizerRef.current?.setAttribute("aria-valuenow", String(parsed));
       }
     }
   }, []);
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
+    const target = event.currentTarget;
+    target.setPointerCapture?.(event.pointerId);
     setDragging(true);
+    let lastWidth = sidebarWidthRef.current;
     const onMove = (moveEvent: PointerEvent) => {
-      const next = Math.min(360, Math.max(190, Math.round(moveEvent.clientX)));
-      document.documentElement.style.setProperty("--sidebar-width", `${next}px`);
+      lastWidth = Math.min(360, Math.max(190, Math.round(moveEvent.clientX)));
+      sidebarWidthRef.current = lastWidth;
+      document.documentElement.style.setProperty("--sidebar-width", `${lastWidth}px`);
+      resizerRef.current?.setAttribute("aria-valuenow", String(lastWidth));
     };
-    const onUp = (upEvent: PointerEvent) => {
+    const cleanup = (persist: boolean) => {
       setDragging(false);
-      const finalWidth = Math.min(360, Math.max(190, Math.round(upEvent.clientX)));
-      window.localStorage.setItem("saku-sidebar-width", String(finalWidth));
+      if (persist) window.localStorage.setItem("saku-sidebar-width", String(lastWidth));
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
+    const onUp = (upEvent: PointerEvent) => {
+      lastWidth = Math.min(360, Math.max(190, Math.round(upEvent.clientX)));
+      applySidebarWidth(lastWidth, true);
+      cleanup(true);
+    };
+    const onCancel = () => cleanup(false);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   };
 
   const resetSidebarWidth = () => {
+    sidebarWidthRef.current = 232;
     document.documentElement.style.removeProperty("--sidebar-width");
+    resizerRef.current?.setAttribute("aria-valuenow", "232");
     window.localStorage.removeItem("saku-sidebar-width");
+  };
+
+  const onResizerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 32 : 12;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      applySidebarWidth(sidebarWidthRef.current - step);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      applySidebarWidth(sidebarWidthRef.current + step);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      applySidebarWidth(190);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      applySidebarWidth(360);
+    } else if (event.key === "Enter" || event.key === "0") {
+      event.preventDefault();
+      resetSidebarWidth();
+    }
   };
 
   const groups = accountLayout.groups.filter(({ accounts }) => accounts.length > 0);
@@ -217,13 +263,19 @@ export function Sidebar({
       </Link>
 
       <div
+        ref={resizerRef}
         className={`sidebar-resizer ${dragging ? "dragging" : ""}`}
         role="separator"
+        tabIndex={0}
         aria-orientation="vertical"
+        aria-valuenow={232}
+        aria-valuemin={190}
+        aria-valuemax={360}
         aria-label={t.ui.resizeSidebar}
         title={t.ui.resizeSidebarHint}
         onPointerDown={startResize}
         onDoubleClick={resetSidebarWidth}
+        onKeyDown={onResizerKeyDown}
       />
 
       {quickOpen && (

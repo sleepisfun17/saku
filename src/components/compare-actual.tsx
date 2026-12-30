@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { CheckCircle2 } from "lucide-react";
 import type { ActualCompareReport } from "@/db/actualCompare";
 import { formatMoney } from "@/domain/money";
+import { CustomSelect } from "./custom-select";
 import { DateField } from "./date-field";
+import { Field } from "./forms";
 import { RangeCheckbox, useRowSelection } from "./range-checkbox";
 
 interface CompareActualProps {
@@ -15,9 +18,9 @@ interface CompareActualProps {
 }
 
 function defaultFromDate(): string {
-  const d = new Date();
-  d.setMonth(d.getMonth() - 3);
-  return d.toISOString().slice(0, 10);
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth() - 3, now.getDate());
+  return `${String(target.getFullYear()).padStart(4, "0")}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(target.getDate()).padStart(2, "0")}`;
 }
 
 export function CompareActual({ file, accounts, currencySymbol, currencyDecimals, locale }: CompareActualProps) {
@@ -26,6 +29,7 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
   const [toDate, setToDate] = useState("");
   const [busy, setBusy] = useState<"compare" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [appliedCount, setAppliedCount] = useState<number | null>(null);
   const [report, setReport] = useState<ActualCompareReport | null>(null);
   const selectedChanged = useRowSelection();
   const selectedAdd = useRowSelection();
@@ -46,6 +50,7 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
     if (!file) return;
     setBusy("compare");
     setError(null);
+    setAppliedCount(null);
     try {
       const form = new FormData();
       form.set("operation", "compare");
@@ -68,8 +73,10 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
 
   async function runApply() {
     if (!file || !report) return;
+    const countToApply = totalSelected;
     setBusy("apply");
     setError(null);
+    setAppliedCount(null);
     try {
       const assignItems = report.assignments.differentAmounts
         .filter((d) => selectedAssign.selected.has(d.key))
@@ -93,6 +100,7 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || (isId ? "Gagal menerapkan." : "Apply failed."));
       setReport(data as ActualCompareReport);
+      setAppliedCount(countToApply);
       clearSelections();
     } catch (err) {
       setError(err instanceof Error ? err.message : (isId ? "Gagal menerapkan." : "Apply failed."));
@@ -134,26 +142,35 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
         )}
 
         <div className="form-row">
-          <label className="field">
-            <span>{isId ? "Akun" : "Account"}</span>
-            <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              <option value="">{isId ? "Semua akun" : "All accounts"}</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>{isId ? "Dari tanggal" : "From date"}</span>
-            <DateField value={fromDate} onChange={setFromDate} />
-          </label>
-          <label className="field">
-            <span>{isId ? "Sampai tanggal" : "To date"}</span>
-            <DateField value={toDate} onChange={setToDate} />
-          </label>
+          <Field label={isId ? "Akun" : "Account"}>
+            <CustomSelect
+              ariaLabel={isId ? "Akun" : "Account"}
+              value={accountId}
+              disabled={Boolean(busy)}
+              options={[
+                { value: "", label: isId ? "Semua akun" : "All accounts" },
+                ...accounts.map((a) => ({ value: a.id, label: a.name })),
+              ]}
+              onChange={setAccountId}
+            />
+          </Field>
+          <Field label={isId ? "Dari tanggal" : "From date"}>
+            <DateField value={fromDate} onChange={setFromDate} disabled={Boolean(busy)} />
+          </Field>
+          <Field label={isId ? "Sampai tanggal" : "To date"}>
+            <DateField value={toDate} onChange={setToDate} disabled={Boolean(busy)} />
+          </Field>
         </div>
 
-        {error && <p className="import-warning">{error}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {appliedCount !== null && (
+          <p className="form-success" role="status">
+            <CheckCircle2 size={17} aria-hidden="true" />
+            {isId
+              ? `${appliedCount} perubahan berhasil diterapkan.`
+              : `Applied ${appliedCount} ${appliedCount === 1 ? "change" : "changes"}.`}
+          </p>
+        )}
 
         <div className="form-footer">
           <button className={report ? "button secondary" : "button primary"} type="submit" disabled={!file || Boolean(busy)}>
@@ -259,7 +276,11 @@ export function CompareActual({ file, accounts, currencySymbol, currencyDecimals
                       <td>{item.categoryName ?? "—"}</td>
                       <td>{item.payeeName ?? "—"}</td>
                       <td className="number">{formatMoney(item.amount, currencySymbol, currencyDecimals)}</td>
-                      <td>{item.possibleDuplicates.length > 0 ? `${item.possibleDuplicates.length} match(es)` : "—"}</td>
+                      <td>{item.possibleDuplicates.length > 0
+                        ? (isId
+                          ? `${item.possibleDuplicates.length} kemungkinan duplikat`
+                          : `${item.possibleDuplicates.length} ${item.possibleDuplicates.length === 1 ? "match" : "matches"}`)
+                        : "—"}</td>
                     </tr>
                   ))}
                 </tbody>

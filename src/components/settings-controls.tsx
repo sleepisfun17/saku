@@ -147,7 +147,7 @@ export function EditAccount({ account, scopeLocked }: {
           options={[{ value: "on", label: t.settings.onBudget }, { value: "off", label: t.settings.offBudget }]} /></Field>
       </ActionForm>
       <hr />
-      <ActionForm operation={account.closed ? "account-reopen" : "account-close"} onSuccess={close}
+      <ActionForm secondary operation={account.closed ? "account-reopen" : "account-close"} onSuccess={close}
         label={account.closed ? t.settings.reopenAccount : t.settings.closeAccount}>
         <input type="hidden" name="id" value={account.id} />
         <p className="muted">{account.closed ? t.settings.reopenAccountNote : t.settings.closeAccountNote}</p>

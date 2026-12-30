@@ -15,11 +15,12 @@
   form, section { display: grid; gap: 14px; }
   h1 { margin: 0 0 4px; font-size: 1.4rem; letter-spacing: -.02em; }
   p { margin: 0; color: var(--muted); }
-  .choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-  .choice:has(input[type="radio"]:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+  .choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+  .choice:hover { background: var(--hover); }
+  .choice:has(input[type="radio"]:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: var(--surface); }
   .choice > :not(input) { grid-column: 2; }
-  .choice > input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--primary); }
-  .choice > label { font-weight: 650; }
+  .choice > input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--primary); cursor: pointer; }
+  .choice > label { font-weight: 650; cursor: pointer; }
   .choice p, .note { font-size: .88rem; }
   .address { display: grid; gap: 5px; margin-top: 12px; }
   .address label { font-size: .88rem; font-weight: 600; }
@@ -109,10 +110,21 @@
     get("submit").textContent = get("server").checked ? text.connect : text.usePc;
   };
   for (const id of ["pc", "server"]) {
-    get(id).addEventListener("change", () => {
+    const radio = get(id);
+    const select = () => {
       get("choose-problem").hidden = true;
       showChoice();
       if (id === "server") get("address").focus();
+    };
+    radio.addEventListener("change", select);
+    radio.closest(".choice").addEventListener("click", (event) => {
+      if (event.target.closest("input, label")) return;
+      if (!radio.checked) {
+        radio.checked = true;
+        select();
+      } else if (id === "server") {
+        get("address").focus();
+      }
     });
   }
   get("choose").addEventListener("submit", async (event) => {

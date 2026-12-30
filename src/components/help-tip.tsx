@@ -88,11 +88,11 @@ export function HelpTip({ topic, learnMore = true }: { topic: Topic; learnMore?:
     }
   }}>
     <button ref={buttonRef} type="button" className="help-tip-button" aria-label={t.help.label} aria-expanded={open}
-      aria-describedby={open ? id : undefined} onClick={() => setOpen((value) => !value)}>
+      aria-controls={open ? id : undefined} aria-haspopup="dialog" onClick={() => setOpen((value) => !value)}>
       <CircleHelp size={14} aria-hidden="true" />
     </button>
     <AnimatePresence>
-      {open && <m.div ref={popoverRef} id={id} role="tooltip" className="help-popover" style={style}
+      {open && <m.div ref={popoverRef} id={id} role="dialog" aria-label={t.help.label} className="help-popover" style={style}
         initial={{ opacity: 0, scale: 0.96, y: -4 }}
         animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.16, ease: EASE_OUT } }}
         exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.11, ease: EASE_EXIT } }}>

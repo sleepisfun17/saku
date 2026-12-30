@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
+import { m } from "motion/react";
+import { SPRING_CONTROL } from "./motion";
 import type { Schedule } from "@/db/recurrence";
 import type { plannedCashEntries } from "@/db/schema";
 import { shiftDate } from "@/domain/cycleEngine";
@@ -289,6 +291,7 @@ export function ResolveRecurringBody({
   close: () => void;
 }) {
   const { t } = useLocale();
+  const pillId = useId();
   const [mode, setMode] = useState<"new" | "link">("new");
   const keys = (
     <>
@@ -299,11 +302,13 @@ export function ResolveRecurringBody({
   return (
     <div className="form-stack">
       <div className="segmented-control" role="group" aria-label={t.forecast.recordTitle}>
-        <button type="button" className={mode === "new" ? "active" : ""} onClick={() => setMode("new")}>
-          {t.forecast.createNewTab}
+        <button type="button" className={mode === "new" ? "active" : ""} aria-pressed={mode === "new"} onClick={() => setMode("new")}>
+          {mode === "new" && <m.span layoutId={pillId} className="segmented-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
+          <span>{t.forecast.createNewTab}</span>
         </button>
-        <button type="button" className={mode === "link" ? "active" : ""} onClick={() => setMode("link")}>
-          {t.forecast.linkExistingTab}
+        <button type="button" className={mode === "link" ? "active" : ""} aria-pressed={mode === "link"} onClick={() => setMode("link")}>
+          {mode === "link" && <m.span layoutId={pillId} className="segmented-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
+          <span>{t.forecast.linkExistingTab}</span>
         </button>
       </div>
       {mode === "new" ? (
@@ -329,7 +334,8 @@ export function ResolveRecurringBody({
           <LinkExistingSection transactions={linkableTransactions} symbol={symbol} decimals={decimals} />
         </ActionForm>
       )}
-      <ActionForm operation="recurring-resolve" label={t.forecast.skipOccurrenceBtn} onSuccess={close}>
+      <hr />
+      <ActionForm secondary operation="recurring-resolve" label={t.forecast.skipOccurrenceBtn} onSuccess={close}>
         {keys}
         <input type="hidden" name="skip" value="true" />
         <p className="muted">{t.forecast.skipHint}</p>
@@ -406,6 +412,7 @@ export function RecordPlanBody({
   close: () => void;
 }) {
   const { t } = useLocale();
+  const pillId = useId();
   const [mode, setMode] = useState<"new" | "link">("new");
   return (
     <div className="form-stack">
@@ -413,11 +420,13 @@ export function RecordPlanBody({
         <strong>{plan.title}</strong> <span className="number muted">{money}</span>
       </p>
       <div className="segmented-control" role="group" aria-label={t.forecast.recordTitle}>
-        <button type="button" className={mode === "new" ? "active" : ""} onClick={() => setMode("new")}>
-          {t.forecast.createNewTab}
+        <button type="button" className={mode === "new" ? "active" : ""} aria-pressed={mode === "new"} onClick={() => setMode("new")}>
+          {mode === "new" && <m.span layoutId={pillId} className="segmented-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
+          <span>{t.forecast.createNewTab}</span>
         </button>
-        <button type="button" className={mode === "link" ? "active" : ""} onClick={() => setMode("link")}>
-          {t.forecast.linkExistingTab}
+        <button type="button" className={mode === "link" ? "active" : ""} aria-pressed={mode === "link"} onClick={() => setMode("link")}>
+          {mode === "link" && <m.span layoutId={pillId} className="segmented-pill" transition={SPRING_CONTROL} aria-hidden="true" />}
+          <span>{t.forecast.linkExistingTab}</span>
         </button>
       </div>
       {mode === "new" ? (

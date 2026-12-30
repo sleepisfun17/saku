@@ -2,7 +2,7 @@
 
 import { Children, cloneElement, isValidElement, startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Check, Loader2, X } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import type { FormState } from "@/app/actions";
 import { useLocale } from "@/i18n/client";
 import { Combobox } from "./combobox";
@@ -85,19 +85,33 @@ const dialogMargin = 16;
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const { t } = useLocale();
+  const reducedMotion = useReducedMotion();
   const ref = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
-  // Once something was typed or chosen, only the buttons and Escape close the dialog, not a click beside it.
+  const [isSheet] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 760px)").matches));
+  // Once a form value was typed or chosen, only the buttons and Escape close the dialog, not a click beside it.
   const used = useRef(false);
   const markUsed = () => { used.current = true; };
   const pressedBackdrop = useRef(false);
-  useEffect(() => { ref.current?.showModal(); }, []);
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    ref.current?.showModal();
+    return () => {
+      queueMicrotask(() => {
+        if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+      });
+    };
+  }, []);
   // A centered dialog would jump up when its content grows. Keep the top edge still, and only move up when it would leave the screen.
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog || typeof ResizeObserver === "undefined") return;
     let top: number | null = null;
     const place = () => {
+      if (window.matchMedia?.("(max-width: 760px)").matches) {
+        dialog.style.removeProperty("--dialog-top");
+        return;
+      }
       const room = window.innerHeight - dialog.offsetHeight;
       top = Math.max(dialogMargin, top === null ? room / 2 : Math.min(top, room - dialogMargin));
       dialog.style.setProperty("--dialog-top", `${top}px`);
@@ -110,19 +124,35 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   }, []);
   const handleClose = () => {
     if (closing) return;
+    if (reducedMotion) {
+      onClose();
+      return;
+    }
     setClosing(true);
     window.setTimeout(() => onClose(), 140);
   };
+  const hiddenPose = isSheet ? { opacity: 0, y: 28 } : { opacity: 0, scale: 0.97, y: 6 };
+  const visiblePose = isSheet ? { opacity: 1, y: 0 } : { opacity: 1, scale: 1, y: 0 };
+  const exitPose = isSheet ? { opacity: 0, y: 24 } : { opacity: 0, scale: 0.97, y: 4 };
   return <dialog ref={ref} className="dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); handleClose(); }}
     onPointerDown={(event) => { pressedBackdrop.current = event.target === event.currentTarget; }}
     onClick={(event) => { if (event.target === event.currentTarget && pressedBackdrop.current && !used.current) handleClose(); }}>
     <m.div
       className="dialog-content"
+      style={closing ? { pointerEvents: "none" } : undefined}
       onInputCapture={markUsed}
-      onPointerDownCapture={markUsed}
-      onKeyDownCapture={(event) => { if (!["Tab", "Escape"].includes(event.key)) markUsed(); }}
-      initial={{ opacity: 0, scale: 0.97, y: 6 }}
-      animate={closing ? { opacity: 0, scale: 0.97, y: 4 } : { opacity: 1, scale: 1, y: 0 }}
+      onChangeCapture={markUsed}
+      onClickCapture={(event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('[role="option"], [role="gridcell"], .segmented-control button, .split-start, .split-add, .split-remove, .split-cancel')) markUsed();
+      }}
+      onKeyDownCapture={(event) => {
+        if (["Tab", "Escape", "Shift", "Control", "Meta", "Alt"].includes(event.key)) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('input, textarea, select, [role="combobox"]')) markUsed();
+      }}
+      initial={hiddenPose}
+      animate={closing ? exitPose : visiblePose}
       transition={closing ? { duration: 0.14, ease: EASE_EXIT } : { duration: 0.2, ease: EASE_OUT }}
     >
       <header><h2>{title}</h2><button type="button" className="icon-button" aria-label={t.common.closeDialog} onClick={handleClose}><X size={20} /></button></header>

@@ -1,9 +1,9 @@
 "use client";
 
 import { startTransition, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Split, Trash2 } from "lucide-react";
-import { m } from "motion/react";
-import { SPRING_CONTROL } from "./motion";
+import { Check, Loader2, Split, Trash2 } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { EASE_OUT, SPRING_CONTROL } from "./motion";
 import type { AccountPickerGroup } from "@/db/accountSidebar";
 import { formatMoney, formatMoneyInput, tryEvaluateMoneyMagnitude } from "@/domain/money";
 import { useLocale } from "@/i18n/client";
@@ -425,8 +425,21 @@ export function QuickTransactionForm({
               {t.common.cancel}
             </button>
           )}
-          <button className="button primary" type="submit" disabled={pending || deleting}>
-            {pending ? t.common.saving : entry ? t.common.save : t.nav.addTransaction}
+          <button className="button primary morph-button" type="submit" disabled={pending || deleting}>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <m.span
+                key={pending ? "loading" : state.success ? "success" : "idle"}
+                className="morph-button-inner"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.14, ease: EASE_OUT }}
+              >
+                {pending ? <><Loader2 size={15} className="spin" aria-hidden="true" /> {t.common.saving}</>
+                  : state.success ? <><Check size={15} aria-hidden="true" /> {t.common.saved}</>
+                  : entry ? t.common.save : t.nav.addTransaction}
+              </m.span>
+            </AnimatePresence>
           </button>
         </div>
       </div>

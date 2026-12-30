@@ -30,6 +30,7 @@ const en = {
     addAccount: "Add an account",
     importActual: "Import an Actual backup",
     switchLanguage: "Switch language (EN / ID)",
+    skipToContent: "Skip to main content",
   },
   common: {
     loadFailedTitle: "This page didn't load",
@@ -1049,6 +1050,7 @@ const id: Messages = {
     addAccount: "Tambah akun",
     importActual: "Impor dari Actual Budget",
     switchLanguage: "Ganti bahasa (EN / ID)",
+    skipToContent: "Lewati ke konten utama",
   },
   common: {
     loadFailedTitle: "Halaman ini gagal dimuat",
