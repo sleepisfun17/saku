@@ -1,4 +1,4 @@
-// Cuts the recorded scenes and renders a video. Usage: node promo/build.mjs <short | tour | id-short | id-tour> [--draft]
+// Cuts the recorded scenes and renders a video. Usage: node promo/build.mjs <short | tour | id-short | id-tour> [--draft] [--ja]
 import { execFile, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,6 +6,8 @@ import { promisify } from "node:util";
 import { newRun, promo } from "./household.mjs";
 
 const draft = process.argv.includes("--draft");
+/** Japanese captions for the short and the tour. Saku has no Japanese, so the scenes stay English, with the household in yen. */
+const japanese = process.argv.includes("--ja");
 const FPS = 30;
 const OUTRO = 3.6;
 /** How long a scene stays under the next one while that slides in. */
@@ -51,6 +53,22 @@ const indonesian = {
   "id-tour-dark": { heading: "Terang atau gelap.", detail: "Bisa juga ikut sistemmu." },
   "id-tour-backup": { heading: "Datamu tetap milikmu.", detail: "Tersimpan di komputermu sendiri. Cadangkan kapan saja." },
 };
+/** [heading, line below it]. A tour heading fits about 8 letters on a line. */
+const translated = {
+  payday: ["1か月は<br>給料日から。", "1日始まりではありません。"],
+  fill: ["すべてのお金に<br>役割を。", "残りがゼロになるまで、封筒に振り分けます。"],
+  split: ["レシート1枚、<br>カテゴリは2つ。", "片方を入力すれば、残りはSakuが計算します。"],
+  calendar: ["支払い予定を<br>月ごとに。", "日付を選ぶと、その日の支払いがわかります。"],
+  winter: ["冬の光熱費も<br>慌てない。", "過去の支払いをもとに、月ごとの金額を入力。"],
+  forecast: ["使っていい金額が<br>わかる。", "次の給料日が来る前に。"],
+  phone: ["スマホでも。", "デスクを離れても、同じ予算を。"],
+  "tour-winter": ["冬の光熱費も<br>慌てない。", "過去の支払いから月ごとの金額を入力。給料日ごとの積立額もわかります。"],
+  "tour-loans": ["お金の貸し借りを<br>忘れない。", "貸したお金も借りたお金も、返済の記録つき。"],
+  "tour-reports": ["お金の行き先が<br>見える。", "日別、累計、収支で表示。"],
+  "tour-dark": ["ライトでも<br>ダークでも。", "システムの設定に合わせることもできます。"],
+  "tour-backup": ["データは<br>自分の手元に。", "自分のPCに保存。バックアップはいつでも。"],
+};
+if (japanese) for (const scene of [...short, ...tour]) [scene.heading, scene.detail] = translated[scene.id] ?? translated[scene.id.replace("tour-", "")];
 /** Rupiah amounts are longer, so these scenes need another view. */
 const cameras = {
   "id-payday": [[0, 1, 520, 500], [0.5, 1.8, 400, 415]],
@@ -78,7 +96,10 @@ const formats = {
   tour: { scenes: prefix ? tourId : tour, size: [1920, 1080], frames: { desktop: { width: 1360, height: 848 }, phone }, leave: { x: 1500 }, arrive: { y: 1050 } },
 };
 if (!Object.hasOwn(formats, format)) throw new Error("Choose what to build: short, tour, id-short or id-tour.");
-const end = prefix
+if (japanese && prefix) throw new Error("--ja is for short and tour.");
+const end = japanese
+  ? { line: "給料日から始まる<br>家計管理。", more: "無料・オープンソース。<br>Windowsでも自分のサーバーでも。<br>アプリの表示は英語とインドネシア語です。" }
+  : prefix
   ? { line: "Anggaran yang mulai<br>dari gajianmu.", more: "Gratis dan open source,<br>untuk Windows atau server sendiri." }
   : { line: "Budgeting built around<br>your payday.", more: "Free and open source,<br>for Windows or your own server." };
 const { scenes, size: fullSize, frames, leave, arrive } = formats[format];
@@ -130,7 +151,7 @@ const sounds = [
 const [width, height] = draft ? fullSize.map((side) => side / 2) : fullSize;
 const data = JSON.stringify({ outro, frames, leave, arrive, scenes: plan.map(({ id, start, end, kind, size, pointer, camera, moves, taps }) => ({ id, start, end, kind, size, pointer, camera, moves, taps })) });
 writeFileSync(join(folder, "index.html"), `<!doctype html>
-<html lang="${prefix ? "id" : "en"}">
+<html lang="${japanese ? "ja" : prefix ? "id" : "en"}">
 <head><meta charset="utf-8"><title>Saku</title><link rel="stylesheet" href="style.css">${draft ? "<style>:root { --canvas-scale: .5; } main#saku { width: ${width}px; height: ${height}px; }</style>" : ""}</head>
 <body>
 <main id="saku" class="${format}" data-composition-id="saku-${name}" data-start="0" data-duration="${time(total)}" data-width="${width}" data-height="${height}" data-fps="${FPS}" data-plan='${data}'>
@@ -157,7 +178,7 @@ ${sounds.join("\n")}
 `);
 
 mkdirSync(join(promo, "out"), { recursive: true });
-const file = join(promo, "out", `saku-${name}${draft ? "-draft" : ""}.mp4`);
+const file = join(promo, "out", `saku-${name}${japanese ? "-ja" : ""}${draft ? "-draft" : ""}.mp4`);
 console.log(`${total.toFixed(1)} seconds: ${plan.map(({ id, start }) => `${id} ${start.toFixed(1)}`).join(", ")}, outro ${outro.toFixed(1)}`);
 // Fast capture is off because it leaves single empty frames where a scene should be.
 const { status } = spawnSync(process.execPath, [join(promo, "node_modules/hyperframes/bin/hyperframes.mjs"), "render", folder, "-o", file, "--fps", String(FPS),
