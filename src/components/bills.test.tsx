@@ -94,3 +94,10 @@ it("asks which account a new bill is paid from, once", () => {
   expect(container.ownerDocument.querySelectorAll('[name="accountId"]')).toHaveLength(1);
   expect(screen.getByRole("combobox", { name: "Account" })).toBeTruthy();
 });
+
+it("marks payday with a banknote tile distinct from today and includes Today in the legend", () => {
+  const { container } = open();
+  expect(container.querySelector(".month-day.payday .month-payday-tile")).toBeTruthy();
+  expect(container.querySelector(".bills-legend .legend-payday")).toBeTruthy();
+  expect(container.querySelector(".bills-legend .legend-today")?.textContent).toBe("17");
+});

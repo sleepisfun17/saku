@@ -990,10 +990,12 @@ table .editor-cell { padding: 0; }
 .month-day { position: relative; display: grid; place-items: center; min-width: 0; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink); font-size: .875rem; font-variant-numeric: tabular-nums; }
 button.month-day:hover, .month-day.selected { background: var(--primary-soft); }
 .month-day.outside { color: var(--muted); opacity: .5; }
-.month-day.payday .month-number, .bills-legend .payday { border-bottom: 2px solid currentColor; color: var(--green); font-weight: 720; line-height: 1.25; }
 .month-day.today .month-number { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 720; }
+.month-payday-tile { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--green-soft); color: var(--green); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 38%, transparent); }
+.month-day.today .month-payday-tile { background: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 2px var(--green); }
 .month-day.today .month-tag:not(.overdue) { background: var(--primary); color: var(--on-primary); }
-.month-day.payday .month-tag:not(.overdue, .done) { color: var(--green); text-decoration: underline; }
+.month-tag.payday { color: var(--green); }
+.month-payday-badge { position: absolute; left: calc(50% - 25px); top: 2px; display: inline-flex; align-items: center; justify-content: center; height: 15px; padding: 0 3.5px; border-radius: 7px; background: var(--green-soft); color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 40%, transparent); }
 .settled { opacity: .45; }
 .month-tag, .month-more { position: absolute; display: flex; align-items: center; padding: 0 4px; border-radius: 7px; font-size: .66rem; line-height: 14px; font-weight: 700; }
 .month-tag { right: calc(50% - 23px); bottom: 2px; background: var(--surface); color: var(--ink); }
@@ -1010,8 +1012,10 @@ button.month-day:hover, .month-day.selected { background: var(--primary-soft); }
 .flip-back { background: var(--paper-back); transform: rotateX(180deg); }
 .flip-shade { position: absolute; z-index: 2; inset: 0; border-radius: 14px; background: linear-gradient(rgb(var(--paper-shade) / .42), rgb(var(--paper-shade) / 0) 75%); opacity: 0; pointer-events: none; }
 .month-calendar:has(.flip-sheet) > .month-arrows { z-index: 6; opacity: 0; }
-.bills-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 20px 6px 0; color: var(--muted); font-size: .78rem; }
-.bills-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.bills-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 20px 6px 0; color: var(--muted); font-size: .78rem; }
+.bills-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.bills-legend .legend-payday { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--green-soft); color: var(--green); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 38%, transparent); }
+.bills-legend .legend-today { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: .68rem; font-weight: 720; font-variant-numeric: tabular-nums; }
 .bills-legend svg { color: var(--green); }
 .bills-legend .overdue { color: var(--red); }
 .bill-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--shadow-soft); font-size: .88rem; font-weight: 720; }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
+import { Banknote, Check, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import type { billsWorkspace } from "@/db/bills";
 import { monthBills, monthGrid, sortBills, type Bill } from "@/domain/bills";
 import type { BrandLogo } from "@/domain/brandLogos";
@@ -95,18 +95,30 @@ export function Bills({ bills, plans, schedules, linkable, paydays, today, first
         {monthGrid(value).map((date, index) => {
           const items = date.startsWith(value) ? byDay.get(date) ?? [] : [];
           const number = Number(date.slice(8));
+          const isPayday = date.startsWith(value) && paydays.includes(date);
           const className = ["month-day", !date.startsWith(value) && "outside", date === today && "today",
-            date.startsWith(value) && paydays.includes(date) && "payday", date === day && "selected"].filter(Boolean).join(" ");
+            isPayday && "payday", date === day && "selected"].filter(Boolean).join(" ");
           const heading = index < 7 && <div key={`heading-${index}`} className="month-weekday" style={{ gridColumn: index + 1 }}>{names.weekday(date)}</div>;
-          if (!items.length) return [heading, <div key={date} className={className}><span className="month-number">{number}</span></div>];
+          if (!items.length) {
+            return [heading, isPayday ? (
+              <div key={date} className={className} title={t.bills.payday} aria-label={`${names.full(date)} (${t.bills.payday})`}>
+                <span className="month-payday-tile" aria-hidden="true"><Banknote size={16} strokeWidth={2} /></span>
+                <span className="month-tag payday">{number}</span>
+              </div>
+            ) : (
+              <div key={date} className={className}><span className="month-number">{number}</span></div>
+            )];
+          }
           const waiting = items.filter(({ status }) => status === "open" || status === "overdue");
           const overdue = items.some(({ status }) => status === "overdue");
           const state = overdue ? t.forecast.overdue : waiting.length ? "" : t.bills.done;
+          const notes = [state, isPayday ? t.bills.payday : ""].filter(Boolean).join(", ");
           return [heading, (
             <button key={date} type="button" className={className} aria-pressed={date === day}
-              aria-label={`${names.full(date)}: ${items.map(({ title }) => title).join(", ")}${state && ` (${state})`}`}
+              aria-label={`${names.full(date)}: ${items.map(({ title }) => title).join(", ")}${notes && ` (${notes})`}`}
               onClick={() => setDay(date === day ? null : date)}>
               <span className={waiting.length ? undefined : "settled"}><BillIcon bill={waiting[0] ?? items[0]!} logos={logos} /></span>
+              {isPayday && <span className="month-payday-badge" aria-hidden="true"><Banknote size={10} strokeWidth={2.4} /></span>}
               {items.length > 1 && <span className="month-more">+{items.length - 1}</span>}
               <span className={`month-tag ${overdue ? "overdue" : waiting.length ? "" : "done"}`}>
                 {!waiting.length && <Check size={10} strokeWidth={3.5} />}{number}{overdue && "!"}
@@ -177,9 +189,10 @@ export function Bills({ bills, plans, schedules, linkable, paydays, today, first
             </div>
           </div>
           <p className="bills-legend">
-            <span><b className="payday">{Number((paydays.find((date) => date > today) ?? today).slice(8))}</b> {t.bills.payday}</span>
-            <span><Check size={12} strokeWidth={3} /> {t.bills.paid}</span>
-            <span><b className="overdue">!</b> {t.forecast.overdue}</span>
+            <span><span className="legend-payday" aria-hidden="true"><Banknote size={12} strokeWidth={2.2} /></span> {t.bills.payday}</span>
+            <span><b className="legend-today" aria-hidden="true">{Number(today.slice(8))}</b> {t.common.today}</span>
+            <span><Check size={12} strokeWidth={3} aria-hidden="true" /> {t.bills.paid}</span>
+            <span><b className="overdue" aria-hidden="true">!</b> {t.forecast.overdue}</span>
           </p>
         </div>
         <section className="bills-list" aria-label={listTitle}>
