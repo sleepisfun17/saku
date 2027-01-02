@@ -13,6 +13,7 @@ import { Modal } from "./forms";
 import { RollingMoney, SPRING_CONTROL } from "./motion";
 import { QuickTransactionForm } from "./quick-transaction-form";
 import { ThemeControl } from "./theme-control";
+import { UpdateNotice } from "./update-notice";
 
 type NavKey = "budget" | "transactions" | "bills" | "forecast" | "loans" | "analytics" | "guide" | "settings";
 const navigation: { key: NavKey; href: string; icon: typeof Layers3 }[] = [
@@ -233,6 +234,7 @@ export function Sidebar({
       >
         <Plus size={17} /> {t.nav.addTransaction}
       </button>
+      <UpdateNotice />
 
       <nav className="main-nav" aria-label={t.ui.workspace}>
         {navigation.map(({ key, href, icon: Icon }) => {

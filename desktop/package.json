@@ -33,6 +33,7 @@
     "files": [
       "main.cjs",
       "updates.cjs",
+      "update-status.cjs",
       "connection.cjs",
       "connection.html",
       "preload.cjs",

@@ -1,7 +1,8 @@
 // Keeps the desktop app up to date from the project's GitHub Releases.
 //
-// - Installed copy (NSIS): electron-updater downloads a new release in the background, then asks to
-//   restart. "Later" installs it the next time Saku quits.
+// - Installed copy (NSIS): electron-updater downloads a new release in the background. The budget's pages
+//   show the progress and a restart button. A page that can't (an older Saku on the user's server) gets a
+//   message box instead. An update that is ready also installs the next time Saku quits.
 // - Portable copy: it cannot replace itself, so it shows once per version that a new release exists
 //   and offers to open the download page.
 //
@@ -11,6 +12,7 @@
 const { app, dialog, net, shell } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { followUpdates } = require("./update-status.cjs");
 
 const repository = "sleepisfun17/saku";
 const releasesPage = `https://github.com/${repository}/releases`;
@@ -39,7 +41,11 @@ function showMessage(getWindow, options) {
   return window && !window.isDestroyed() ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
 }
 
-function setupInstalledUpdates(getWindow) {
+/** The status for the pages, and whether the page in the window shows it. */
+let installed = null;
+let shownByPage = false;
+
+function setupInstalledUpdates(getWindow, send) {
   const { autoUpdater } = require("electron-updater");
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -48,9 +54,14 @@ function setupInstalledUpdates(getWindow) {
     autoUpdater.setFeedURL({ provider: "generic", url: process.env.SAKU_UPDATE_FEED });
   }
 
+  const updates = followUpdates(autoUpdater, send);
+  // Silent install, then start the new version. before-quit stops the local server first.
+  const restart = () => setImmediate(() => autoUpdater.quitAndInstall(true, true));
+  installed = { ...updates, restart };
+
   let promptedVersion = null;
   autoUpdater.on("update-downloaded", async ({ version }) => {
-    if (promptedVersion === version) return;
+    if (shownByPage || promptedVersion === version) return;
     promptedVersion = version;
     const { response } = await showMessage(getWindow, {
       type: "info",
@@ -61,8 +72,7 @@ function setupInstalledUpdates(getWindow) {
       defaultId: 0,
       cancelId: 1,
     });
-    // Silent install, then start the new version. before-quit stops the local server first.
-    if (response === 0) setImmediate(() => autoUpdater.quitAndInstall(true, true));
+    if (response === 0) restart();
   });
   // Being offline or rate-limited must never interrupt budgeting.
   autoUpdater.on("error", (error) => console.error("Saku update check failed:", error?.message ?? error));
@@ -72,14 +82,43 @@ function setupInstalledUpdates(getWindow) {
   setInterval(check, checkInterval);
 }
 
-async function notifyPortableUpdate(getWindow) {
-  const statePath = path.join(app.getPath("userData"), "update-state.json");
-  let state = {};
+const statePath = () => path.join(app.getPath("userData"), "update-state.json");
+
+function readState() {
   try {
-    state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    return JSON.parse(fs.readFileSync(statePath(), "utf8")) ?? {};
   } catch {
     // No saved state yet.
+    return {};
   }
+}
+
+function saveState(state) {
+  try {
+    fs.writeFileSync(statePath(), JSON.stringify(state));
+  } catch (error) {
+    console.error("Could not save the update state:", error?.message ?? error);
+  }
+}
+
+/** True the first time a newer version runs. Must be asked before the local server starts, which updates last-version.txt. */
+function wasJustUpdated() {
+  const state = readState();
+  let last = state.lastVersion;
+  if (!last) {
+    try {
+      // Saved by main.cjs, also by versions from before `lastVersion`.
+      last = fs.readFileSync(path.join(app.getPath("userData"), "last-version.txt"), "utf8").trim();
+    } catch {
+      return saveState({ ...state, lastVersion: app.getVersion() }), false;
+    }
+  }
+  if (last !== app.getVersion()) saveState({ ...state, lastVersion: app.getVersion() });
+  return compareVersions(app.getVersion(), last) > 0;
+}
+
+async function notifyPortableUpdate(getWindow) {
+  const state = readState();
   try {
     const response = await net.fetch(process.env.SAKU_UPDATE_RELEASES_API || latestReleaseApi, {
       headers: { accept: "application/vnd.github+json", "user-agent": "Saku-desktop" },
@@ -88,7 +127,7 @@ async function notifyPortableUpdate(getWindow) {
     const release = await response.json();
     const latest = String(release.tag_name ?? "").replace(/^v/, "");
     if (compareVersions(latest, app.getVersion()) <= 0 || state.notifiedVersion === latest) return;
-    fs.writeFileSync(statePath, JSON.stringify({ ...state, notifiedVersion: latest }));
+    saveState({ ...readState(), notifiedVersion: latest });
     const pageUrl = typeof release.html_url === "string" && release.html_url.startsWith(`${releasesPage}/`)
       ? release.html_url
       : `${releasesPage}/latest`;
@@ -107,14 +146,42 @@ async function notifyPortableUpdate(getWindow) {
   }
 }
 
-function setupUpdates(getWindow) {
+/** Answers the budget's pages. Call this before the window opens, and `start` once the budget is in it. */
+function setupUpdates(getWindow, handle) {
   const testing = Boolean(process.env.SAKU_UPDATE_FEED || process.env.SAKU_UPDATE_RELEASES_API);
-  if (!app.isPackaged && !testing) return;
-  if (process.env.PORTABLE_EXECUTABLE_FILE || process.env.SAKU_UPDATE_RELEASES_API) {
-    setTimeout(() => void notifyPortableUpdate(getWindow), firstCheckDelay);
-    return;
-  }
-  setupInstalledUpdates(getWindow);
+  const portable = Boolean(process.env.PORTABLE_EXECUTABLE_FILE || process.env.SAKU_UPDATE_RELEASES_API);
+  const active = app.isPackaged || testing;
+  const withLink = (state) => ({ ...state, url: state.version ? `${releasesPage}/tag/v${state.version}` : releasesPage });
+  let justUpdated = wasJustUpdated();
+
+  handle("updates:state", () => {
+    shownByPage = true;
+    return {
+      version: app.getVersion(),
+      url: `${releasesPage}/tag/v${app.getVersion()}`,
+      justUpdated,
+      update: active && !portable ? withLink(installed?.state() ?? { status: "idle" }) : null,
+    };
+  });
+  handle("updates:seen", () => { justUpdated = false; });
+  handle("updates:check", () => installed?.check());
+  handle("updates:restart", () => { if (installed?.state().status === "ready") installed.restart(); });
+
+  return {
+    /** Another page is loading. It has to say again that it shows updates. */
+    pageChanged() { shownByPage = false; },
+    start() {
+      if (!active) return;
+      if (portable) {
+        setTimeout(() => void notifyPortableUpdate(getWindow), firstCheckDelay);
+        return;
+      }
+      setupInstalledUpdates(getWindow, (state) => {
+        const window = getWindow();
+        if (window && !window.isDestroyed()) window.webContents.send("updates:changed", withLink(state));
+      });
+    },
+  };
 }
 
 module.exports = { compareVersions, setupUpdates };

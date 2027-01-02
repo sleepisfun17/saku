@@ -68,7 +68,7 @@ export default async function SettingsPage() {
       </section>
       <DesktopBudget />
       <ResetBudget locale={locale} />
-      <UpdateCheck currentVersion={readCurrentVersion()} locale={locale} />
+      <UpdateCheck currentVersion={readCurrentVersion()} />
     </div>
   </>;
 }

@@ -359,18 +359,21 @@ async function openBudget(window, { checked = false, page = null } = {}) {
   if (!outdated()) window.webContents.navigationHistory.clear();
 }
 
-function setupConnection() {
-  const connectionUrl = pathToFileURL(connectionPage).href;
-  /** Only answers the named page in the main window, not a frame or another site. */
-  const handle = (channel, isAllowed, action) => ipcMain.handle(channel, (event, ...values) => {
+/** Only answers the named page in the main window, not a frame or another site. */
+function handle(channel, isAllowed, action) {
+  ipcMain.handle(channel, (event, ...values) => {
     const { senderFrame, sender } = event;
     if (!mainWindow || sender !== mainWindow.webContents || senderFrame !== sender.mainFrame || !isAllowed(senderFrame)) {
       throw new Error("Not allowed");
     }
     return action(mainWindow, ...values);
   });
+}
+const fromBudget = (frame) => budgetOrigin !== null && frame.origin === budgetOrigin;
+
+function setupConnection() {
+  const connectionUrl = pathToFileURL(connectionPage).href;
   const fromConnection = (frame) => frame.url === connectionUrl;
-  const fromBudget = (frame) => budgetOrigin !== null && frame.origin === budgetOrigin;
 
   handle("budget:server", fromBudget, () => readServer(connectionFile()));
   handle("budget:change", fromBudget, (window) => showConnection(window));
@@ -412,9 +415,11 @@ function setupConnection() {
 async function startApp() {
   fs.mkdirSync(app.getPath("userData"), { recursive: true });
   setupConnection();
+  const updates = setupUpdates(() => mainWindow, (channel, action) => handle(channel, fromBudget, action));
   mainWindow = createWindow();
+  mainWindow.webContents.on("did-navigate", () => updates.pageChanged());
   await openBudget(mainWindow);
-  setupUpdates(() => mainWindow);
+  updates.start();
 }
 
 app.whenReady().then(startApp);

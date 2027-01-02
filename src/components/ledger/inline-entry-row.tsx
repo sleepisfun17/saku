@@ -327,7 +327,7 @@ export function InlineEntryRow({
 
   return (
     <>
-      <tr ref={rowRef} className="inline-entry-row" onKeyDown={handleKeyDown}>
+      <tr ref={rowRef} className="inline-entry-row" data-unsaved={unsaved || undefined} onKeyDown={handleKeyDown}>
         <td data-field="date">
           <DateField
             ariaLabel={t.common.date}

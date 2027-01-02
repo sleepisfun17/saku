@@ -3,11 +3,17 @@
 import { useEffect, useState } from "react";
 import { fill } from "@/i18n";
 import { useLocale } from "@/i18n/client";
+import type { AppUpdates } from "./use-app-updates";
 
 declare global {
   interface Window {
     /** Set by the Windows app (desktop/preload.cjs). */
-    sakuDesktop?: { server: () => Promise<string | null>; change: () => Promise<void> };
+    sakuDesktop?: {
+      server: () => Promise<string | null>;
+      change: () => Promise<void>;
+      /** Missing in versions before 0.15.0. */
+      updates?: AppUpdates;
+    };
   }
 }
 

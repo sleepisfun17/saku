@@ -179,6 +179,22 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; }
 /* The nav is dark in both themes, so its primary action uses the nav accent. */
 .sidebar-quick-add.button.primary { background: var(--nav-accent); border-color: var(--nav-accent); color: var(--on-nav-accent); }
 .sidebar-quick-add.button.primary:hover:not(:disabled) { background: var(--nav-accent-hover); }
+/* The Windows app's update */
+.update-notice { padding: 2px 4px 11px; border-bottom: 1px solid var(--nav-line); color: var(--nav-ink); font-size: .82rem; }
+.update-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.update-bar { height: 4px; margin-top: 7px; overflow: hidden; border-radius: 4px; background: var(--line); }
+.update-bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width .3s; }
+.update-notice .update-bar { background: var(--nav-line); }
+.update-notice .update-bar span { background: var(--nav-accent); }
+.update-notice small { display: block; margin-top: 6px; color: var(--nav-muted); font-size: .78rem; }
+.update-notice a { color: var(--nav-ink); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.update-restart.button.primary { width: 100%; background: var(--nav-accent); border-color: var(--nav-accent); color: var(--on-nav-accent); }
+.update-restart.button.primary:hover:not(:disabled) { background: var(--nav-accent-hover); }
+.update-close { display: grid; place-items: center; width: 26px; height: 26px; margin: -4px -4px -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--nav-muted); }
+.update-close:hover { background: var(--nav-hover); color: var(--nav-ink); }
+.update-details small { display: block; margin-top: 8px; color: var(--muted); font-size: .84rem; }
+.update-action { text-align: right; }
+.update-action small { display: block; margin-top: 6px; color: var(--muted); }
 .theme-control-wrap { position: relative; }
 .locale-control, .theme-control { position: relative; flex: 0 0 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--nav-line); border-radius: 8px; background: transparent; color: var(--nav-ink); transition: background-color .12s, border-color .12s; }
 .locale-control { min-width: 34px; padding: 0 7px; font-size: .74rem; font-weight: 700; letter-spacing: .04em; }
@@ -814,6 +830,7 @@ table .editor-cell { padding: 0; }
   .brand strong { font-size: 1.18rem; }
   .sidebar-resizer { display: none; }
   .brand small, .nav-current, .nav-accounts, .sidebar-footer, .sidebar-quick-add { display: none; }
+  .update-notice { width: 100%; }
   .main-nav { display: none; }
   .workspace { margin: 0; padding: 25px 13px 35px; }
   .page-header { gap: 13px; margin-bottom: 18px; }
