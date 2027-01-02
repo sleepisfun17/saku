@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, startTransition, useEffect, useCallback, useMemo, useOptimistic, useRef, useState, useTransition, type MouseEvent, type ReactNode } from "react";
 import { ArrowDownUp, ArrowLeftRight, Check, ChevronDown, Copy, HandCoins, ListFilter, Lock, Pencil, Plus, Search, Trash2, Undo2, X } from "lucide-react";
+import { breakableName } from "../page";
 import { ContextMenu, menuPosition, type MenuItem } from "../context-menu";
 import { Modal } from "../forms";
 import { useApplyChange } from "../use-apply-change";
@@ -283,7 +284,7 @@ export function Ledger({
         row.isSplitParent ? (
           <SplitToggle names={row.splitNames} expanded={expanded === row.id} onToggle={() => setExpanded(expanded === row.id ? null : row.id)} />
         ) : (
-          row.categoryName || "—"
+          breakableName(row.categoryName || "—")
         ),
     },
     {
@@ -328,9 +329,11 @@ export function Ledger({
             className="icon-button ledger-edit"
             type="button"
             onClick={() => openEditor(row.id)}
+            title={t.common.edit}
             aria-label={`${t.common.edit} ${row.payeeName || ""} ${formatDate(row.date)}`}
           >
-            {t.common.edit}
+            <Pencil size={16} aria-hidden="true" />
+            <span>{t.common.edit}</span>
           </button>
         ),
     },

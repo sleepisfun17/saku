@@ -1,24 +1,29 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 import { m } from "motion/react";
 import { DENSITY_COOKIE, type BudgetDensity } from "./budget-preferences";
 import { SPRING_CONTROL } from "./motion";
 
-export function DensityControl({ density, locale }: { density: BudgetDensity; locale: "en" | "id" }) {
+export function useDensity(density: BudgetDensity) {
   const router = useRouter();
-  const [current, setCurrent] = useState<BudgetDensity>(density);
+  const [current, setCurrent] = useOptimistic(density);
   const [pending, startTransition] = useTransition();
 
   const choose = (next: BudgetDensity) => {
     if (next === current) return;
-    setCurrent(next);
     document.cookie = `${DENSITY_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
     startTransition(() => {
+      setCurrent(next);
       router.refresh();
     });
   };
+  return [current, choose, pending] as const;
+}
+
+export function DensityControl({ density, locale }: { density: BudgetDensity; locale: "en" | "id" }) {
+  const [current, choose, pending] = useDensity(density);
 
   return (
     <div

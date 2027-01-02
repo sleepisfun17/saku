@@ -81,22 +81,32 @@ export function CycleComparisonScroll({ selectedPeriod, firstVisiblePeriod, visi
   </div>;
 }
 
+export function GroupForm({ close }: { close: () => void }) {
+  const { t } = useLocale();
+  return <ActionForm operation="group" label={t.budget.addGroup} onSuccess={close}>
+    <Field label={t.budget.groupName}><input name="name" required /></Field>
+    <Field label={t.budget.groupType}><CustomSelect name="isIncome" ariaLabel={t.budget.groupType} defaultValue=""
+      options={[{ value: "", label: t.budget.expense }, { value: "on", label: t.budget.income }]} /></Field>
+  </ActionForm>;
+}
+
+export function CategoryForm({ groups, close }: { groups: { id: string; name: string }[]; close: () => void }) {
+  const { t } = useLocale();
+  return <ActionForm operation="category" label={t.budget.addCategory} onSuccess={close}>
+    <Field label={t.budget.categoryName}><input name="name" required /></Field>
+    <Field label={t.budget.group}><CustomSelect name="groupId" ariaLabel={t.budget.group} defaultValue={groups[0]?.id ?? ""}
+      options={groups.map(({ id, name }) => ({ value: id, label: name }))} /></Field>
+  </ActionForm>;
+}
+
 export function BudgetCreation({ groups }: { groups: { id: string; name: string }[] }) {
   const { t } = useLocale();
   return <>
     <FormModal className="button secondary" title={t.budget.newGroupTitle} trigger={<><Plus size={16} /> {t.budget.newGroup}</>}>
-      {(close) => <ActionForm operation="group" label={t.budget.addGroup} onSuccess={close}>
-        <Field label={t.budget.groupName}><input name="name" required /></Field>
-        <Field label={t.budget.groupType}><CustomSelect name="isIncome" ariaLabel={t.budget.groupType} defaultValue=""
-          options={[{ value: "", label: t.budget.expense }, { value: "on", label: t.budget.income }]} /></Field>
-      </ActionForm>}
+      {(close) => <GroupForm close={close} />}
     </FormModal>
     <FormModal className="button primary" title={t.budget.newCategoryTitle} trigger={<><Plus size={16} /> {t.budget.newCategory}</>} disabled={!groups.length}>
-      {(close) => <ActionForm operation="category" label={t.budget.addCategory} onSuccess={close}>
-        <Field label={t.budget.categoryName}><input name="name" required /></Field>
-        <Field label={t.budget.group}><CustomSelect name="groupId" ariaLabel={t.budget.group} defaultValue={groups[0]?.id ?? ""}
-          options={groups.map(({ id, name }) => ({ value: id, label: name }))} /></Field>
-      </ActionForm>}
+      {(close) => <CategoryForm groups={groups} close={close} />}
     </FormModal>
   </>;
 }
@@ -224,17 +234,22 @@ export function EditCategoryGroup({ id, name, hidden }: { id: string; name: stri
     </div>}
   </FormModal>;
 }
+export function ShortcutForm({ cycleId, close }: { cycleId: number; close: () => void }) {
+  const { t } = useLocale();
+  return <ActionForm operation="budget-shortcut" label={t.budget.applyCycle} onSuccess={close}>
+    <input type="hidden" name="cycleId" value={cycleId} />
+    <Field label={t.budget.chooseShortcut}><CustomSelect name="method" ariaLabel={t.budget.chooseShortcut} defaultValue="fund_goals"
+      options={[
+        { value: "fund_goals", label: t.budget.fundGoals },
+        { value: "copy_previous", label: t.budget.copyPrevious },
+      ]} /></Field>
+    <p className="muted">{t.budget.shortcutNote}</p>
+  </ActionForm>;
+}
+
 export function BudgetShortcuts({ cycleId }: { cycleId: number }) {
   const { t } = useLocale();
   return <FormModal className="button secondary" title={t.budget.shortcutTitle} trigger={t.budget.shortcuts}>
-    {(close) => <ActionForm operation="budget-shortcut" label={t.budget.applyCycle} onSuccess={close}>
-      <input type="hidden" name="cycleId" value={cycleId} />
-      <Field label={t.budget.chooseShortcut}><CustomSelect name="method" ariaLabel={t.budget.chooseShortcut} defaultValue="fund_goals"
-        options={[
-          { value: "fund_goals", label: t.budget.fundGoals },
-          { value: "copy_previous", label: t.budget.copyPrevious },
-        ]} /></Field>
-      <p className="muted">{t.budget.shortcutNote}</p>
-    </ActionForm>}
+    {(close) => <ShortcutForm cycleId={cycleId} close={close} />}
   </FormModal>;
 }

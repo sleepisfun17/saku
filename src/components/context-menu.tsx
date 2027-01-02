@@ -1,14 +1,19 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Check } from "lucide-react";
 import { m } from "motion/react";
 import { EASE_EXIT, EASE_OUT } from "./motion";
 
 export type MenuItem = {
   id: string;
   label: string;
-  icon: ReactNode;
+  icon?: ReactNode;
   danger?: boolean;
+  /** Makes the item a switch that is on or off. */
+  checked?: boolean;
+  /** Draws a line above the item. */
+  separated?: boolean;
   /** Why the action isn't available. The item stays listed, so the reason can be read. */
   blocked?: string;
   /** Return false to keep the menu open. */
@@ -26,9 +31,9 @@ export function menuPosition(event: MouseEvent<HTMLElement>): { x: number; y: nu
   return { x: left, y: bottom };
 }
 
-/** A right-click menu. Put it in an `AnimatePresence` to animate the way out. */
-export function ContextMenu({ x, y, label, items, onClose }: {
-  x: number; y: number; label: string; items: MenuItem[]; onClose: () => void;
+/** A right-click or button menu. `alignRight` puts its right edge at `x`. Put it in an `AnimatePresence` to animate the way out. */
+export function ContextMenu({ x, y, alignRight = false, label, items, onClose }: {
+  x: number; y: number; alignRight?: boolean; label: string; items: MenuItem[]; onClose: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const returnTo = useRef<Element | null>(null);
@@ -38,10 +43,10 @@ export function ContextMenu({ x, y, label, items, onClose }: {
   // Beside the pointer, but never past the edge of the window.
   useLayoutEffect(() => {
     const element = menu.current!;
-    element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - element.offsetWidth - 8))}px`;
+    element.style.left = `${Math.max(8, Math.min(alignRight ? x - element.offsetWidth : x, window.innerWidth - element.offsetWidth - 8))}px`;
     const fits = y + element.offsetHeight <= window.innerHeight - 8;
     element.style.top = `${fits ? y : Math.max(8, y - element.offsetHeight)}px`;
-  }, [x, y]);
+  }, [x, y, alignRight]);
 
   useEffect(() => {
     returnTo.current = document.activeElement;
@@ -95,14 +100,15 @@ export function ContextMenu({ x, y, label, items, onClose }: {
       animate={{ opacity: 1, scale: 1, y: 0, transition: { duration: 0.16, ease: EASE_OUT } }}
       exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.11, ease: EASE_EXIT } }}
     >
-      {items.map(({ id, label: name, icon, danger, blocked, onSelect }) => (
+      {items.map(({ id, label: name, icon, danger, checked, separated, blocked, onSelect }) => (
         <button
           key={id}
           type="button"
-          role="menuitem"
+          role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+          aria-checked={checked}
           tabIndex={-1}
           aria-disabled={blocked ? true : undefined}
-          className={danger ? "danger-text" : undefined}
+          className={[danger && "danger-text", separated && "separated"].filter(Boolean).join(" ") || undefined}
           onPointerMove={(event) => event.currentTarget.focus({ preventScroll: true })}
           onClick={() => {
             if (!blocked && onSelect() !== false) onClose();
@@ -110,6 +116,7 @@ export function ContextMenu({ x, y, label, items, onClose }: {
         >
           {icon}
           <span>{name}{blocked && <small>{blocked}</small>}</span>
+          {checked && <Check className="menu-check" size={17} strokeWidth={2.6} aria-hidden="true" />}
         </button>
       ))}
     </m.div>

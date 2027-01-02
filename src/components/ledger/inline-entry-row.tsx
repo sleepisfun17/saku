@@ -420,7 +420,8 @@ export function InlineEntryRow({
           />
         </td>
         {hasRunningBalance && <td className="muted">—</td>}
-        <td>
+        {/* Shares the narrow edit column, and wraps when both don't fit side by side. */}
+        <td colSpan={2}><div className="inline-entry-end">
           {isReconciled ? (
             <span className="pill status reconciled">
               <Lock size={12} /> {t.ledger.reconciled}
@@ -436,8 +437,6 @@ export function InlineEntryRow({
               {cleared ? t.ledger.cleared : t.ledger.uncleared}
             </button>
           )}
-        </td>
-        <td>
           <div className="inline-entry-actions">
             {!confirmDelete && <button ref={saveRef} type="button" className="button primary inline-save" disabled={pending || deleting} onClick={submitRow}>
               {pending ? "…" : isNew ? t.ledger.add : t.common.save}
@@ -459,7 +458,7 @@ export function InlineEntryRow({
               <X size={16} />
             </button>
           </div>
-        </td>
+        </div></td>
       </tr>
 
       {isSplit && !protectedSplit && (

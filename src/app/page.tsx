@@ -17,6 +17,7 @@ import { budgetDatabase } from "@/db";
 import { billSavings } from "@/db/billSaving";
 import { savingToAdd } from "@/domain/billSaving";
 import { setupProgress } from "@/db/setup";
+import { BudgetManage } from "@/components/budget-manage";
 import { HelpTip, TipLabel } from "@/components/help-tip";
 import { RollingMoney } from "@/components/motion";
 import { budgetForPage, budgetMonth } from "./budget-query";
@@ -73,6 +74,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const hiddenCount = expenseGroups.filter((group) => group.hidden).length +
     rows.filter((row) => row.category.hidden && row.available === 0 && row.budgeted === 0 && row.activity === 0).length;
   const budgetHref = viewLink(monthly);
+  const reportHref = `/analytics?cycle=${cycle.nominalMonth}`;
+  const hiddenLink = !monthly && !multiView && (hiddenCount > 0 || showHidden)
+    ? { href: viewLink(false, !showHidden), label: fill(showHidden ? t.budget.hideHidden : t.budget.showHidden, { count: hiddenCount }) } : undefined;
   const rangeVerb = (alignment: CycleAlignment) => {
     if (locale === "id") {
       return alignment === "ending" ? "Berakhir di" : alignment === "centered" ? "Berpusat di" : "Mulai dari";
@@ -81,7 +85,11 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   };
   return <>
     <PageHeader title={t.nav.budget} description={t.budget.description}
-      actions={calendar ? undefined : <>{rows.length > 0 && <><BudgetShortcuts cycleId={cycle.id} /><HelpTip topic="shortcuts" /></>}<BudgetCreation groups={groups} /></>} />
+      className="budget-header" actions={calendar && !multiView ? undefined : <>
+        {!calendar && <div className="wide-only">{rows.length > 0 && <><BudgetShortcuts cycleId={cycle.id} /><HelpTip topic="shortcuts" /></>}<BudgetCreation groups={groups} /></div>}
+        <BudgetManage density={density} groups={calendar ? undefined : groups} shortcutCycleId={!calendar && rows.length > 0 ? cycle.id : undefined}
+          reportHref={monthly ? undefined : reportHref} hiddenLink={hiddenLink} />
+      </>} />
     {!setup.complete && !setup.dismissed && <SetupChecklist steps={setup.steps} groups={groups} />}
     <div className="budget-toolbar">
       <CycleNavigation page="/" cycle={calendar ?? cycle} activeMonth={calendar ? budget.today.slice(0, 7) : budget.currentMonth}
@@ -91,12 +99,12 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         <Link href={viewLink(true)} className="button" aria-current={monthly ? "page" : undefined}><CalendarRange size={16} /> {t.budget.calendarView}</Link>
       </nav>
     </div>
-    {!multiView && <section className="metrics" aria-label={t.nav.budget}>
+    {!multiView && <section className="metrics budget-metrics" aria-label={t.nav.budget}>
       <article className={`metric hero-metric ${summary.available < 0 ? "is-over" : ""}`}><div className="metric-icon"><Wallet size={20} /></div><p><TipLabel text={t.budget.availableToBudget} topic="availableToBudget" /></p><strong><RollingMoney amount={summary.available} symbol={symbol} decimals={decimals} /></strong><small>{summary.available < 0 ? t.budget.overAssignedHint : t.budget.availableHint}</small></article>
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong><RollingMoney amount={summary.budgeted} symbol={symbol} decimals={decimals} /></strong><small>{budgetedCount} {budgetedCount === 1 ? t.budget.categoryUnit : t.budget.categoriesUnit}</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{calendar ? t.budget.spentThisMonth : t.budget.spentThisCycle}</p><strong><RollingMoney amount={summary.spent} symbol={symbol} decimals={decimals} /></strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
     </section>}
-    {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} density={density} locale={locale} /> : <section className="panel envelopes" id="envelopes" data-density={density}><header className="panel-header"><div>
+    {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} density={density} locale={locale} /> : <section className="panel envelopes" id="envelopes" data-density={density}><header className="panel-header envelopes-header"><div>
       <h2>{monthly ? t.budget.calendarView : t.budget.envelopes}</h2>
       <p>{locale === "id" ? "Edit alokasi atau lihat detail aktivitas kategori." : "Edit assignments or open activity for a category."}</p></div>
       <div className="header-actions">
@@ -105,11 +113,11 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           rangeOptions={comparisonRanges.map((value) => ({ value, label: `${rangeVerb(value)} ${monthly ? t.budget.monthLabel.toLowerCase() : t.budget.cycleLabel.toLowerCase()}` }))}
           cycleOptions={budget.cycles.map(({ nominalMonth, startDate, endDate }) => ({ value: nominalMonth,
             label: monthly ? monthLabel(nominalMonth, locale, dateFormat) : cycleLabel(startDate, endDate, locale, dateFormat) }))} />
-        <DensityControl density={density} locale={locale} />
-        {!monthly && !multiView && (hiddenCount > 0 || showHidden) && <Link className="button secondary" href={viewLink(false, !showHidden)}>
-          {fill(showHidden ? t.budget.hideHidden : t.budget.showHidden, { count: hiddenCount })}
-        </Link>}
-        {!monthly && <Link className="button secondary" href={`/analytics?cycle=${cycle.nominalMonth}`}>{locale === "id" ? "Laporan siklus" : "Cycle report"}</Link>}
+        <div className="wide-only">
+          <DensityControl density={density} locale={locale} />
+          {hiddenLink && <Link className="button secondary" href={hiddenLink.href}>{hiddenLink.label}</Link>}
+          {!monthly && <Link className="button secondary" href={reportHref}>{t.budget.cycleReport}</Link>}
+        </div>
       </div>
     </header>
       {rows.length === 0 ? <EmptyState title={t.budget.emptyTitle}>{t.budget.emptyHint}</EmptyState> :
