@@ -32,6 +32,13 @@ export function formatDate(iso: string, format: DateFormat = defaultDateFormat,
   return order.filter((field) => withYear || field !== "y").map((field) => values[field]).join(separator);
 }
 
+/** Formats a range, naming a shared year once at the outer edge: 2027/01/25 – 02/24, or 25/01 – 24/02/2027. */
+export function formatDateRange(start: string, end: string, format: DateFormat = defaultDateFormat, locale: FormatLocale = "en"): string {
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  const yearFirst = format !== "locale" && layouts[format].order[0] === "y";
+  return `${formatDate(start, format, { withYear: !sameYear || yearFirst, locale })} – ${formatDate(end, format, { withYear: !sameYear || !yearFirst, locale })}`;
+}
+
 export function formatMonth(nominalMonth: string, format: DateFormat = defaultDateFormat, locale: FormatLocale = "en"): string {
   if (format === "locale") {
     return new Intl.DateTimeFormat(localeTag(locale), { timeZone: "UTC", month: "long", year: "numeric" })

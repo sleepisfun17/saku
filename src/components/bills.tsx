@@ -61,7 +61,8 @@ export function Bills({ bills, plans, schedules, linkable, paydays, today, first
   const severalAccounts = new Set(bills.map(({ accountId }) => accountId)).size > 1;
   const shown = day ? byDay.get(day) ?? [] : sortBills(summary.list, order);
   const monthName = (value: string) => names.month(`${value}-01`);
-  const dateLabel = (date: string) => (date === today ? t.common.today : `${names.weekday(date)}, ${formatDate(date, date.slice(0, 4) !== today.slice(0, 4))}`);
+  const shortDate = (date: string) => formatDate(date, date.slice(0, 4) !== today.slice(0, 4));
+  const dateLabel = (date: string) => (date === today ? t.common.today : `${names.weekday(date)}, ${shortDate(date)}`);
   const money = (amount: number) => formatMoney(amount, symbol, decimals);
   const canGo = (offset: number) => (offset < 0 ? month > firstMonth : month < lastMonth);
 
@@ -138,7 +139,7 @@ export function Bills({ bills, plans, schedules, linkable, paydays, today, first
     const name = <><strong>{bill.title}</strong> <Pencil size={12} aria-hidden="true" /></>;
     const repeats = schedule ? t.forecast[schedule.interval] : t.bills.oneOff;
     const when = bill.status === "overdue"
-      ? fill(t.bills.overdueSince, { date: formatDate(bill.dueDateEnd ?? bill.dueDate, false) })
+      ? fill(t.bills.overdueSince, { date: shortDate(bill.dueDateEnd ?? bill.dueDate) })
       : `${dateLabel(bill.dueDate)}${bill.dueDateEnd ? ` – ${formatDate(bill.dueDateEnd, false)}` : ""}`;
     const record = { today, symbol, decimals, linkableTransactions: linkable[bill.accountId] ?? [] };
     return (

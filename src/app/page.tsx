@@ -9,7 +9,7 @@ import { CalendarBudget } from "@/components/calendar-budget";
 import { DensityControl } from "@/components/density-control";
 import { CYCLES_COOKIE, DENSITY_COOKIE, type BudgetDensity } from "@/components/budget-preferences";
 import { MultiCycleBudget } from "@/components/multi-cycle-budget";
-import { cycleLabel, CycleNavigation, dayLabel, EmptyState, monthLabel, PageHeader } from "@/components/page";
+import { breakableName, cycleLabel, CycleNavigation, dayLabel, EmptyState, monthLabel, PageHeader } from "@/components/page";
 import { getMessages, fill } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
 import { SetupChecklist } from "@/components/setup-checklist";
@@ -119,7 +119,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
           {expenseGroups.map((group) => {
             const entries = rows.filter((row) => row.category.groupId === group.id && (showHidden || !row.category.hidden || row.available !== 0 || row.budgeted !== 0 || row.activity !== 0));
             if (!entries.length && (!showHidden || !group.hidden)) return null;
-            return <tbody key={group.id}><tr className="group-row"><th scope="rowgroup" title={group.name}><span className="category-name"><span className="category-label">{group.name}{group.hidden && <span className="pill" style={{ marginLeft: 6 }}>{t.budget.hiddenBadge}</span>}</span><EditCategoryGroup id={group.id} name={group.name} hidden={group.hidden} /></span></th><td />
+            return <tbody key={group.id}><tr className="group-row"><th scope="rowgroup" title={group.name}><span className="category-name"><span className="category-label">{breakableName(group.name)}{group.hidden && <span className="pill" style={{ marginLeft: 6 }}>{t.budget.hiddenBadge}</span>}</span><EditCategoryGroup id={group.id} name={group.name} hidden={group.hidden} /></span></th><td />
               <td className="number">{money(sumMoney(entries.map(({ budgeted }) => budgeted)))}</td>
               <td className="number"><BudgetActivityLink period={cycle} groupId={group.id} label={group.name}
                 value={money(sumMoney(entries.map(({ activity }) => activity)))} budgetHref={budgetHref} dateFormat={dateFormat} /></td>
@@ -133,7 +133,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
                 return <tr key={row.categoryId}>
                   <th scope="row">
                     <span className="category-name" title={row.category.name}>
-                      <span className="category-label">{row.category.name}{row.category.hidden && <span className="pill" style={{ marginLeft: 6 }}>{t.budget.hiddenBadge}</span>}</span>
+                      <span className="category-label">{breakableName(row.category.name)}{row.category.hidden && <span className="pill" style={{ marginLeft: 6 }}>{t.budget.hiddenBadge}</span>}</span>
                       {row.rule?.isFixedBill && <span className="category-icon" title={row.dueDate ? `${t.loans.due} ${dayLabel(row.dueDate, true, locale, dateFormat)}` : t.budget.fixedBill}><CalendarCheck2 size={14} /></span>}
                       {goalHint && <span className="category-icon goal-icon" title={goalHint} aria-label={goalHint} tabIndex={0}><Target size={14} /></span>}
                       <EditCategory rule={row.editableRule} id={row.categoryId} name={row.category.name}

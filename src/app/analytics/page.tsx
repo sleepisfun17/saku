@@ -67,7 +67,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     name,
     items: entries.map(({ row, amount }) => {
       const query = new URLSearchParams({ cycle: cycle.nominalMonth, category: row.categoryId, back: activityBack });
-      const usedPct = row.budgeted > 0 ? Math.max(0, Math.min(100, Math.round((amount / row.budgeted) * 100))) : 0;
+      // With nothing assigned, compare with the money carried over; with nothing left, the bar is full.
+      const base = row.budgeted > 0 ? row.budgeted : amount + row.available;
+      const usedPct = amount <= 0 ? 0 : row.available <= 0 ? 100 : Math.min(100, Math.round((amount / base) * 100));
       const status = row.available < 0
         ? { label: t.analytics.overAvailable, kind: "over" as const }
         : row.available === 0 && (row.budgeted > 0 || amount > 0)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateFormats, formatDate, formatMonth, parseDateInput } from "./dateFormat";
+import { dateFormats, formatDate, formatDateRange, formatMonth, parseDateInput } from "./dateFormat";
 
 describe("dateFormat", () => {
   it("formats every numeric format", () => {
@@ -24,6 +24,16 @@ describe("dateFormat", () => {
     expect(formatMonth("2026-12", "yyyy/MM/dd")).toBe("2026/12");
     expect(formatMonth("2026-12", "yyyyMMdd")).toBe("202612");
     expect(formatMonth("2026-12", "dd/MM/yyyy")).toBe("12/2026");
+  });
+  it("names a shared year once, on the side the format puts it", () => {
+    expect(formatDateRange("2027-01-25", "2027-02-24")).toBe("2027/01/25 – 02/24");
+    expect(formatDateRange("2027-01-25", "2027-02-24", "dd/MM/yyyy")).toBe("25/01 – 24/02/2027");
+    expect(formatDateRange("2027-01-25", "2027-02-24", "locale")).toBe("Jan 25 – Feb 24, 2027");
+  });
+
+  it("names both years when they differ", () => {
+    expect(formatDateRange("2026-12-25", "2027-01-24")).toBe("2026/12/25 – 2027/01/24");
+    expect(formatDateRange("2026-12-25", "2027-01-24", "dd/MM/yyyy")).toBe("25/12/2026 – 24/01/2027");
   });
   it("round-trips every format", () => {
     for (const format of dateFormats) {

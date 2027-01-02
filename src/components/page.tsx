@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { shiftMonth } from "@/domain/cycleEngine";
-import { formatDate, formatMonth, type DateFormat } from "@/domain/dateFormat";
+import { formatDate, formatDateRange, formatMonth, type DateFormat } from "@/domain/dateFormat";
 import type { Locale } from "@/i18n";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return <header className="page-header"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>{actions && <div className="header-actions">{actions}</div>}</header>;
@@ -14,7 +14,12 @@ export function dayLabel(date: string, year = false, locale: Locale = "en", date
 }
 
 export function cycleLabel(startDate: string, endDate: string, locale: Locale = "en", dateFormat?: DateFormat) {
-  return `${dayLabel(startDate, startDate.slice(0, 4) !== endDate.slice(0, 4), locale, dateFormat)} – ${dayLabel(endDate, true, locale, dateFormat)}`;
+  return formatDateRange(startDate, endDate, dateFormat, locale);
+}
+
+/** Lets a name such as Home/Furniture/Living wrap after a slash instead of in the middle of a word. */
+export function breakableName(name: string): ReactNode {
+  return name.split("/").map((part, index) => index ? <Fragment key={index}>/<wbr />{part}</Fragment> : part);
 }
 
 export function monthLabel(nominalMonth: string, locale: Locale = "en", dateFormat?: DateFormat) {
