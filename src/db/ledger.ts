@@ -10,6 +10,7 @@ import {
   recurringCashResolutions, statementMatches, transactionStatuses, transactions,
   utangPayments, utangRecords,
 } from "./schema";
+import { coverOf, plannedCover } from "./shortfall";
 import { userError } from "../i18n/errors";
 
 type Status = (typeof transactionStatuses)[number];
@@ -21,6 +22,8 @@ type EntryInput = {
   requireAmount?: boolean;
   /** Identifies an entry created by another app. Left out, an edit keeps the saved ID. */
   externalId?: string;
+  /** Takes what the account is short of from its backup account. Left out for rows copied from a statement or another app, which bring their own transfers. */
+  useBackupAccount?: boolean;
 };
 type AccountingFields = Pick<typeof transactions.$inferSelect, "accountId" | "date" | "amount" | "status">;
 
@@ -33,6 +36,27 @@ export function assertLedgerChangeAllowed(database: BudgetDatabase, previous: (A
   if (identityChanged || previous?.status !== next.status) {
     assertReconciliationsUnaffected(database, previous ? [previous, next] : [next]);
   }
+}
+
+/** Adds, corrects, or removes the transfer from the backup account after a payment was saved. */
+function saveCover(database: BudgetDatabase, previous: typeof transactions.$inferSelect | undefined, paymentId: string, useBackupAccount = false) {
+  const { db } = database;
+  const current = coverOf(database, paymentId);
+  if (!current && !useBackupAccount) return;
+  const payment = db.select().from(transactions).where(eq(transactions.id, paymentId)).get()!;
+  const moneyChanged = previous?.accountId !== payment.accountId || previous.date !== payment.date || previous.amount !== payment.amount || previous.kind !== payment.kind;
+  if (!moneyChanged) return;
+  const planned = plannedCover(database, payment);
+  if (!planned) {
+    if (current) removeLedgerRows(database, [current.cover, current.other]);
+    return;
+  }
+  const { cover, other } = planned;
+  assertLedgerChangeAllowed(database, current?.cover, cover);
+  assertLedgerChangeAllowed(database, current?.other, other);
+  db.insert(transactions).values(cover).onConflictDoUpdate({ target: transactions.id, set: cover }).run();
+  db.insert(transactions).values(other).onConflictDoUpdate({ target: transactions.id, set: other }).run();
+  db.update(transactions).set({ transferTransactionId: other.id }).where(eq(transactions.id, cover.id)).run();
 }
 
 function regularPayee({ db }: BudgetDatabase, name?: string) {
@@ -119,6 +143,7 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
       db.insert(transactions).values(primary).onConflictDoUpdate({ target: transactions.id, set: primary }).run();
       db.insert(transactions).values(linked).onConflictDoUpdate({ target: transactions.id, set: linked }).run();
       db.update(transactions).set({ transferTransactionId: linkedId }).where(eq(transactions.id, id)).run();
+      saveCover(database, previous, id);
       return id;
     }
 
@@ -138,6 +163,7 @@ export function saveLedgerEntry(database: BudgetDatabase, input: EntryInput) {
       db.insert(transactions).values(child).onConflictDoUpdate({ target: transactions.id, set: child }).run();
     });
     for (const child of children.slice(splits.length)) db.delete(transactions).where(eq(transactions.id, child.id)).run();
+    saveCover(database, previous, id, input.useBackupAccount);
     return id;
   }).immediate();
 }
@@ -198,7 +224,8 @@ export function deleteLedgerEntry(database: BudgetDatabase, id: string) {
     if (children.some(({ kind }) => kind === "transfer") || counterpart?.parentTransactionId) {
       throw userError("errors.ledger.importedSplitDelete");
     }
-    removeLedgerRows(database, counterpart ? [row, counterpart] : [row], children.map((child) => child.id));
+    const added = coverOf(database, row.id);
+    removeLedgerRows(database, [row, ...(counterpart ? [counterpart] : []), ...(added ? [added.cover, added.other] : [])], children.map((child) => child.id));
   }).immediate();
 }
 

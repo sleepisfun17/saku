@@ -1,32 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import type { SimilarEntry } from "@/db/similarEntries";
 import { useLocale } from "@/i18n/client";
+import { useLookup } from "./use-lookup";
 
-/** Short, so the note is there before the typed transaction is saved. */
-const pause = 100;
+const none: SimilarEntry[] = [];
 
 /** Looks up what a new transaction may repeat. `amount` is signed; leave it null when there is nothing to check. */
 export function useSimilarEntries({ accountId, date, amount }: { accountId: string; date: string; amount: number | null }) {
   const query = amount && accountId && date ? `${new URLSearchParams({ account: accountId, date, amount: String(amount) })}` : "";
-  const [found, setFound] = useState<{ query: string; entries: SimilarEntry[] }>({ query: "", entries: [] });
-  useEffect(() => {
-    if (!query) return;
-    const request = new AbortController();
-    const timer = window.setTimeout(() => {
-      fetch(`/api/similar?${query}`, { cache: "no-store", signal: request.signal })
-        .then(async (response) => {
-          if (!response.ok) throw new Error(`Similar entries: ${response.status}`);
-          const { entries } = (await response.json()) as { entries: SimilarEntry[] };
-          setFound({ query, entries });
-        })
-        // Only a hint, so a failed check doesn't get in the way of adding the transaction.
-        .catch((error) => { if (!request.signal.aborted) console.error(error); });
-    }, pause);
-    return () => { window.clearTimeout(timer); request.abort(); };
-  }, [query]);
-  return found.query === query ? found.entries : [];
+  return useLookup<{ entries: SimilarEntry[] }>(query && `/api/similar?${query}`)?.entries ?? none;
 }
 
 /** Doesn't stop anyone from saving: two equal purchases can both be real. */

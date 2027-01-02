@@ -10,8 +10,8 @@ type ImportedRow = { id: string; externalId: string | null };
 function retainedTransactionIds({ sqlite }: BudgetDatabase, ledger: Entry[]) {
   const links = new Map<string, Set<string>>();
   for (const { id } of ledger) links.set(id, new Set());
-  for (const { id, parentTransactionId, transferTransactionId } of ledger) {
-    for (const linkedId of [parentTransactionId, transferTransactionId]) {
+  for (const { id, parentTransactionId, transferTransactionId, coversTransactionId } of ledger) {
+    for (const linkedId of [parentTransactionId, transferTransactionId, coversTransactionId]) {
       if (linkedId === null) continue;
       links.get(id)?.add(linkedId);
       links.get(linkedId)?.add(id);

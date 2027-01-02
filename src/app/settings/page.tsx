@@ -53,7 +53,8 @@ export default async function SettingsPage() {
           <Link className="text-link" href={`/ledger?account=${encodeURIComponent(account.id)}`}>{account.name}</Link>
           <div className="account-settings-meta">
             <span>{accountLabels[account.type]} · {account.onBudget ? t.settings.onBudget : t.settings.offBudget}{account.closed ? (locale === "id" ? " · Ditutup" : " · Closed") : ""}</span>
-            <EditAccount account={{ id: account.id, name: account.name, type: account.type, onBudget: account.onBudget, closed: account.closed }}
+            <EditAccount account={{ id: account.id, name: account.name, type: account.type, onBudget: account.onBudget, closed: account.closed, backupAccountId: account.backupAccountId }}
+              accountList={accounts.map(({ id, name, type, onBudget, closed }) => ({ id, name, type, onBudget, closed }))}
               scopeLocked={activeAccounts.has(account.id)} />
             <TrackAccount account={account} contacts={people} linked={loanLinks.get(account.id)} symbol={settings.currencySymbol} decimals={settings.currencyDecimals} />
           </div>

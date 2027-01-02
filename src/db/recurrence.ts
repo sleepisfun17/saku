@@ -199,7 +199,7 @@ export function resolveRecurringCash(
     }
     const transactionId = transactionDate === undefined ? null : saveLedgerEntry(database, {
       accountId: schedule.accountId, date: assertDate(transactionDate), amount: resolvedAmount, payeeName: schedule.title,
-      categoryId: schedule.categoryId, status: "uncleared", notes: "",
+      categoryId: schedule.categoryId, status: "uncleared", notes: "", useBackupAccount: true,
     });
     db.insert(recurringCashResolutions).values({ scheduleId, dueDate, transactionId }).run();
     return transactionId;

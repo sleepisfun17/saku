@@ -268,7 +268,12 @@ export function Ledger({
         </>
       ),
     },
-    { id: "payeeName", header: t.common.payee, sort: "payeeName", cell: (row) => <strong>{row.payeeName || "—"}</strong> },
+    { id: "payeeName", header: t.common.payee, sort: "payeeName", cell: (row) => (
+      <>
+        <strong>{row.payeeName || "—"}</strong>
+        {data.coveredPayments?.[row.id] && <small className="ledger-cover">{fill(t.ledger.coverFor, { name: data.coveredPayments[row.id]! })}</small>}
+      </>
+    ) },
     {
       id: "notes",
       header: t.common.notes,

@@ -90,9 +90,21 @@ export function ledgerPage(database: BudgetDatabase, query: LedgerQuery, { today
     const linkedIds = rows.flatMap(({ transferTransactionId: id }) => (id && !known.has(id) ? [id] : []));
     const entries = [...rows, ...db.select().from(transactions).where(inArray(transactions.id, linkedIds)).all()];
 
-    return { accounts, ...ledgerPayeesAndCategories(database), entries, rowIds, total, page,
+    return { accounts, ...ledgerPayeesAndCategories(database), entries, rowIds, coveredPayments: coveredPayments(database, rowIds), total, page,
       running: selected ? runningBalances(database, selected.id, rowIds, today) : null };
   }).deferred();
+}
+
+/** What each transfer from a backup account was for, by the ID of either side. */
+function coveredPayments({ db }: BudgetDatabase, rowIds: string[]) {
+  if (!rowIds.length) return {};
+  const rows = db.all<{ id: string; label: string | null }>(sql`
+    select row.id, coalesce(nullif(p.name, ''), nullif(payment.notes, ''), c.name) as label from transactions row
+    join transactions cover on cover.id = row.id or cover.id = row.transfer_transaction_id
+    join transactions payment on payment.id = cover.covers_transaction_id
+    left join payees p on p.id = payment.payee_id left join categories c on c.id = payment.category_id
+    where row.id in ${rowIds}`);
+  return Object.fromEntries(rows.flatMap(({ id, label }) => (label ? [[id, label]] : [])));
 }
 
 export type LedgerPage = ReturnType<typeof ledgerPage>;

@@ -2,6 +2,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { sumMoney } from "../domain/money";
 import type { BudgetDatabase } from ".";
 import { accountReconciliations, accounts, payees, plannedCashEntries, recurringCashEntries, statementMatches, transactions, utangAccountLinks } from "./schema";
+import { canBackUp } from "../domain/backupAccount";
 import { userError } from "../i18n/errors";
 
 function findAccount({ db }: BudgetDatabase, id: string) {
@@ -25,7 +26,7 @@ export function accountsWithActivity({ db }: BudgetDatabase) {
   return new Set(db.selectDistinct({ id: transactions.accountId }).from(transactions).where(beyondOpening).all().map(({ id }) => id));
 }
 
-export function updateAccount(database: BudgetDatabase, input: Pick<typeof accounts.$inferSelect, "id" | "name" | "type"> & { onBudget?: boolean }) {
+export function updateAccount(database: BudgetDatabase, input: Pick<typeof accounts.$inferSelect, "id" | "name" | "type"> & { onBudget?: boolean; backupAccountId?: string | null }) {
   const { db, sqlite } = database;
   const name = input.name.trim();
   if (!name) throw userError("errors.account.nameRequired");
@@ -35,7 +36,14 @@ export function updateAccount(database: BudgetDatabase, input: Pick<typeof accou
     if (name.toLowerCase() !== account.name.trim().toLowerCase()) assertAccountNameFree(database, name);
     const onBudget = input.onBudget ?? account.onBudget;
     if (onBudget !== account.onBudget && accountsWithActivity(database).has(account.id)) throw userError("errors.account.scopeLocked");
-    db.update(accounts).set({ name, type: input.type, onBudget }).where(eq(accounts.id, account.id)).run();
+    let backupAccountId = input.backupAccountId === undefined ? account.backupAccountId : input.backupAccountId;
+    if (backupAccountId) {
+      const backup = db.select().from(accounts).where(eq(accounts.id, backupAccountId)).get();
+      const usable = backup && canBackUp(backup, { id: account.id, onBudget, type: input.type });
+      if (!usable && input.backupAccountId && input.backupAccountId !== account.backupAccountId) throw userError("errors.account.backup");
+      if (!usable) backupAccountId = null;
+    }
+    db.update(accounts).set({ name, type: input.type, onBudget, backupAccountId }).where(eq(accounts.id, account.id)).run();
   }).immediate();
 }
 
@@ -54,6 +62,7 @@ export function setAccountClosed(database: BudgetDatabase, id: string, closed: b
       if (scheduled) throw userError("errors.account.closeScheduled");
     }
     db.update(accounts).set({ closed }).where(eq(accounts.id, account.id)).run();
+    if (closed) db.update(accounts).set({ backupAccountId: null }).where(eq(accounts.backupAccountId, account.id)).run();
   }).immediate();
 }
 

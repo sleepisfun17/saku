@@ -49,7 +49,7 @@ export function createBridgeReceipt(database: BudgetDatabase, receipt: BridgeRec
       return { status: "linked" as const, transactionId: sameAs };
     }
     if (similar.length) return { status: "possible_duplicate" as const, matches: similar };
-    const transactionId = saveLedgerEntry(database, receipt);
+    const transactionId = saveLedgerEntry(database, { ...receipt, useBackupAccount: true });
     // The ledger allows uncleared entries in a reconciled period. A receipt sent there is refused, and the save rolls back.
     assertReconciliationsUnaffected(database, [{ accountId: receipt.accountId, date: receipt.date, status: "reconciled" }]);
     return { status: "created" as const, transactionId };

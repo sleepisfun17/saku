@@ -142,7 +142,7 @@ export function recordCashPlan(
       amount = plan.amount < 0 ? -magnitude : magnitude;
     }
     const transactionId = saveLedgerEntry(database, { accountId: plan.accountId, date, amount,
-      payeeName: plan.title, categoryId: plan.categoryId, notes: "", status: "uncleared" });
+      payeeName: plan.title, categoryId: plan.categoryId, notes: "", status: "uncleared", useBackupAccount: true });
     db.update(plannedCashEntries).set({ transactionId }).where(eq(plannedCashEntries.id, id)).run();
     return transactionId;
   }).immediate();

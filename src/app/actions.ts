@@ -103,7 +103,7 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
           id: field("id") || undefined, accountId: field("accountId"), date: field("date"), amount: amount(field("amount")),
           payeeName: field("payeeName"), categoryId: !form.has("categoryId") || categoryId === "auto" ? undefined : categoryId || null,
           notes: field("notes"), status: choice("status", transactionStatuses), transferAccountId: field("transferAccountId") || undefined,
-          requireAmount: true,
+          requireAmount: true, useBackupAccount: true,
           splits: splitAmounts.map((value, index) => ({ amount: amount(value), categoryId: splitCategories[index] || null, notes: splitNotes[index] ?? "" })),
         });
         break;
@@ -242,7 +242,8 @@ export async function applyChange(_state: FormState, form: FormData): Promise<Fo
       }
       case "account-update":
         updateAccount(database, { id: field("id"), name: required("name", "accountName"), type: choice("type", accountTypes),
-          onBudget: form.has("scope") ? field("scope") === "on" : undefined });
+          onBudget: form.has("scope") ? field("scope") === "on" : undefined,
+          backupAccountId: form.has("backupAccountId") ? field("backupAccountId") || null : undefined });
         break;
       case "account-close":
         setAccountClosed(database, field("id"), true);

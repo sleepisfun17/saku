@@ -12,6 +12,7 @@ import { accountSelectGroups, CustomSelect } from "./custom-select";
 import { Field } from "./forms";
 import { DateField } from "./date-field";
 import { NotesInput } from "./notes-input";
+import { ShortfallNote, useShortfall } from "./shortfall-note";
 import { SimilarEntriesNote, useSimilarEntries } from "./similar-entries";
 import { SplitEditor } from "./ledger/split-editor";
 import type { Entry, LedgerData } from "./ledger/types";
@@ -154,6 +155,8 @@ export function QuickTransactionForm({
 
   // A copy repeats something on purpose.
   const similar = useSimilarEntries({ accountId, date, amount: !source && kind !== "transfer" && evaluatedTotal ? evaluatedTotal * signMultiplier : null });
+  const shortfall = useShortfall({ accounts, accountId, date, entry,
+    amount: kind === "expense" && !isOpeningBalance && evaluatedTotal ? -evaluatedTotal : null });
   const splits = useSplits({ entry: source, storedLines: childrenEntries, total: evaluatedTotal, symbol, decimals });
   const isSplit = kind !== "transfer" && categoryId === "__split__";
   const chooseCategory = (next: string) => {
@@ -399,6 +402,7 @@ export function QuickTransactionForm({
         </label>
       )}
 
+      <ShortfallNote shortfall={shortfall} symbol={symbol} decimals={decimals} />
       <SimilarEntriesNote entries={similar} />
 
       {error && (

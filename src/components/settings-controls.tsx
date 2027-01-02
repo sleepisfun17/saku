@@ -4,7 +4,9 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import type { accounts, cycleSettings } from "@/db/schema";
 import type { HolidayCountry } from "@/domain/cycleEngine";
+import { canBackUp } from "@/domain/backupAccount";
 import { dateFormats, formatDate } from "@/domain/dateFormat";
+import { fill } from "@/i18n";
 import { useLocale } from "@/i18n/client";
 import { ActionForm, Field, FormModal } from "./forms";
 import { CustomSelect } from "./custom-select";
@@ -131,10 +133,12 @@ export function AddAccount({ today }: { today: string }) {
   </FormModal>;
 }
 
-export function EditAccount({ account, scopeLocked }: {
-  account: Pick<typeof accounts.$inferSelect, "id" | "name" | "type" | "onBudget" | "closed">; scopeLocked: boolean;
+export function EditAccount({ account, accountList, scopeLocked }: {
+  account: Pick<typeof accounts.$inferSelect, "id" | "name" | "type" | "onBudget" | "closed" | "backupAccountId">;
+  accountList: Pick<typeof accounts.$inferSelect, "id" | "name" | "type" | "onBudget" | "closed">[]; scopeLocked: boolean;
 }) {
   const { t } = useLocale();
+  const backups = accountList.filter((other) => canBackUp(other, account));
   return <FormModal className="button secondary" title={t.settings.editAccount} trigger={t.common.edit} aria-label={`${t.common.edit} ${account.name}`}>
     {(close) => <div className="form-stack">
       <ActionForm operation="account-update" label={t.settings.saveAccount} onSuccess={close}>
@@ -145,6 +149,9 @@ export function EditAccount({ account, scopeLocked }: {
         <Field label={t.settings.budgetScope} hint={scopeLocked ? t.settings.scopeLocked : undefined}><CustomSelect name={scopeLocked ? undefined : "scope"}
           ariaLabel={t.settings.budgetScope} defaultValue={account.onBudget ? "on" : "off"} disabled={scopeLocked}
           options={[{ value: "on", label: t.settings.onBudget }, { value: "off", label: t.settings.offBudget }]} /></Field>
+        {backups.length > 0 && !account.closed && <Field label={t.settings.backupAccount} hint={fill(t.settings.backupAccountHint, { name: account.name })}>
+          <CustomSelect name="backupAccountId" ariaLabel={t.settings.backupAccount} defaultValue={account.backupAccountId ?? ""}
+            options={[{ value: "", label: t.settings.backupAccountNone }, ...backups.map(({ id, name }) => ({ value: id, label: fill(t.settings.backupAccountFrom, { name }) }))]} /></Field>}
       </ActionForm>
       <hr />
       <ActionForm secondary operation={account.closed ? "account-reopen" : "account-close"} onSuccess={close}

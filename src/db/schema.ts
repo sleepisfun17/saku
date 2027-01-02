@@ -144,6 +144,8 @@ export const accounts = sqliteTable("accounts", {
   sidebarGroupId: text("sidebar_group_id").references(() => sidebarAccountGroups.id, { onDelete: "set null" }),
   sidebarOrder: integer("sidebar_order"),
   externalId: text("external_id").unique(),
+  /** Pays what this account is short of. Its own balance is used first. */
+  backupAccountId: text("backup_account_id").references((): AnySQLiteColumn => accounts.id, { onDelete: "set null" }),
 }, (t) => [
   check("valid_account_type", sql`${t.type} in ('cash', 'checking', 'e_wallet', 'credit_card', 'savings', 'investment', 'other')`),
   check("valid_account_flags", sql`${t.onBudget} in (0, 1) and ${t.closed} in (0, 1)`),
@@ -177,7 +179,10 @@ export const transactions = sqliteTable("transactions", {
   parentTransactionId: text("parent_transaction_id").references((): AnySQLiteColumn => transactions.id, { onDelete: "cascade" }),
   transferTransactionId: text("transfer_transaction_id").references((): AnySQLiteColumn => transactions.id, { onDelete: "set null" }),
   externalId: text("external_id").unique(),
+  /** On a transfer that Saku added from a backup account: the payment it was for. */
+  coversTransactionId: text("covers_transaction_id").references((): AnySQLiteColumn => transactions.id, { onDelete: "set null" }),
 }, (t) => [
+  uniqueIndex("transaction_cover").on(t.coversTransactionId),
   index("transactions_by_date").on(t.date),
   index("transactions_by_account_date").on(t.accountId, t.date),
   index("transactions_by_parent").on(t.parentTransactionId),
