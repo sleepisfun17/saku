@@ -149,6 +149,27 @@ describe("cycle persistence and reporting", () => {
     }
   });
 
+  it("reports the income of each pay cycle and calendar month", () => {
+    const database = fixture();
+    try {
+      const today = "2026-11-15";
+      saveSettings(database, { ...readSettings(database), paydayDay: 10 }, today, "all");
+      database.db.insert(transactions).values([
+        { id: "early", accountId: "a", date: "2026-11-05", amount: 300 },
+        { id: "salary", accountId: "a", date: "2026-11-10", amount: 2000 },
+        { id: "refund", accountId: "a", date: "2026-11-12", amount: 40, categoryId: "food" },
+        { id: "next-month", accountId: "a", date: "2026-12-02", amount: 500 },
+        { id: "off-budget", accountId: "c", date: "2026-11-12", amount: 900 },
+      ]).run();
+      const budget = budgetWorkspace(database, "2026-11", today, { includeCalendar: true, visibleCycleCount: 2, cycleAlignment: "ending" });
+      expect(budget.income).toBe(2500);
+      expect(budget.visibleCycles.map(({ income }) => income)).toEqual([300, 2500]);
+      expect(budget.calendar?.income).toBe(2300);
+    } finally {
+      database.sqlite.close();
+    }
+  });
+
   it("compares the current calendar month against the matching payday cycle and retains imported assignments", () => {
     const database = fixture();
     const { db, sqlite } = database;

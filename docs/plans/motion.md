@@ -40,7 +40,7 @@ This document locks in the animation architecture, motion tokens, per-flow place
 *Components:* `src/components/budget-controls.tsx`, `src/components/density-control.tsx`, `src/components/setup-checklist.tsx`
 
 * **Rolling Numbers (Scoped):**
-  * **Top 3 hero metrics** (`Available to Budget`, `Budgeted`, `Spent this cycle`) roll when switching pay cycles or updating allocations.
+  * **Top 4 hero metrics** (`Available to Budget`, `Income this cycle`, `Budgeted`, `Spent this cycle`) roll when switching pay cycles or updating allocations.
   * **Specific edited envelope row:** Only the envelope row currently being edited/allocated rolls its balance pill (plus group subtotal). All other envelope pills update **instantly** during cycle-stepping so scanning stays calm and fast.
 * **Shared Element:** Sliding active indicator in `.budget-view-switch` (`Pay cycle` ↔ `Calendar`) and `.density-toggle` (`Compact` ↔ `Comfortable`).
 * **Layout Animation:** Smooth reflow when dismissing `SetupChecklist`, toggling row density, or adding a new category/group.

@@ -14,7 +14,7 @@ import { formatMoney, formatMoneyInput, sumMoney } from "@/domain/money";
 import { fundingRepeatOptions } from "@/domain/envelopeEngine";
 import { HelpTip } from "./help-tip";
 import { RollingMoney } from "./motion";
-import { CYCLES_COOKIE } from "./budget-preferences";
+import { CYCLES_COOKIE, RANGE_COOKIE } from "./budget-preferences";
 import { showPageProgress } from "./page-progress";
 
 type ComparisonOption<T extends string = string> = { value: T; label: string };
@@ -34,6 +34,9 @@ export function MultiCycleControls({ calendar, count, countOptions, selectedMont
     const next = { ...selection, ...patch };
     if (patch.count) {
       document.cookie = `${CYCLES_COOKIE}=${next.count}; path=/; max-age=31536000; samesite=lax`;
+    }
+    if (patch.range) {
+      document.cookie = `${RANGE_COOKIE}=${next.range}; path=/; max-age=31536000; samesite=lax`;
     }
     const parameters = new URLSearchParams();
     if (calendar) parameters.set("view", "calendar");

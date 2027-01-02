@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { ArrowDownCircle, CalendarCheck2, CalendarDays, CalendarRange, Layers3, Target, Wallet } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CalendarCheck2, CalendarDays, CalendarRange, Layers3, Target, Wallet } from "lucide-react";
 import { defaultComparisonCount, maxComparisonCount, type CycleAlignment } from "@/db/budget";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { AddSaving, AllocationCell, BudgetCreation, BudgetShortcuts, EditCategory, EditCategoryGroup, MultiCycleControls } from "@/components/budget-controls";
 import { BudgetActivityLink } from "@/components/budget-activity-link";
 import { CalendarBudget } from "@/components/calendar-budget";
 import { DensityControl } from "@/components/density-control";
-import { CYCLES_COOKIE, DENSITY_COOKIE, type BudgetDensity } from "@/components/budget-preferences";
+import { CYCLES_COOKIE, DENSITY_COOKIE, RANGE_COOKIE, type BudgetDensity } from "@/components/budget-preferences";
 import { MultiCycleBudget } from "@/components/multi-cycle-budget";
 import { breakableName, cycleLabel, CycleNavigation, dayLabel, EmptyState, monthLabel, PageHeader } from "@/components/page";
 import { getMessages, fill } from "@/i18n";
@@ -49,7 +49,8 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
   const selectedMonth = budgetMonth(query);
   const cycleCount = comparisonCount !== "1" ? comparisonCount : undefined;
   const cycleRange = comparisonRanges.find((value) => value === range);
-  const comparisonRange = cycleRange ?? "ending";
+  const savedRange = cookieStore.get(RANGE_COOKIE)?.value;
+  const comparisonRange = cycleRange ?? comparisonRanges.find((value) => value === savedRange) ?? "ending";
   const budget = budgetForPage(selectedMonth, {
     visibleCycleCount: Number(comparisonCount), cycleAlignment: comparisonRange, includeCalendar: monthly,
   });
@@ -99,11 +100,12 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         <Link href={viewLink(true)} className="button" aria-current={monthly ? "page" : undefined}><CalendarRange size={16} /> {t.budget.calendarView}</Link>
       </nav>
     </div>
-    {!multiView && <section className="metrics budget-metrics" aria-label={t.nav.budget}>
+    <section className="metrics budget-metrics" aria-label={t.nav.budget}>
       <article className={`metric hero-metric ${summary.available < 0 ? "is-over" : ""}`}><div className="metric-icon"><Wallet size={20} /></div><p><TipLabel text={t.budget.availableToBudget} topic="availableToBudget" /></p><strong><RollingMoney amount={summary.available} symbol={symbol} decimals={decimals} /></strong><small>{summary.available < 0 ? t.budget.overAssignedHint : t.budget.availableHint}</small></article>
+      <article className="metric"><div className="metric-icon mint"><ArrowUpCircle size={20} /></div><p>{calendar ? t.budget.incomeThisMonth : t.budget.incomeThisCycle}</p><strong><RollingMoney amount={summary.income} symbol={symbol} decimals={decimals} /></strong><small>{t.budget.incomeHint}</small></article>
       <article className="metric"><div className="metric-icon lavender"><Layers3 size={19} /></div><p>{t.budget.budgetedCol}</p><strong><RollingMoney amount={summary.budgeted} symbol={symbol} decimals={decimals} /></strong><small>{budgetedCount} {budgetedCount === 1 ? t.budget.categoryUnit : t.budget.categoriesUnit}</small></article>
       <article className="metric"><div className="metric-icon peach"><ArrowDownCircle size={20} /></div><p>{calendar ? t.budget.spentThisMonth : t.budget.spentThisCycle}</p><strong><RollingMoney amount={summary.spent} symbol={symbol} decimals={decimals} /></strong><small>{locale === "id" ? "Termasuk pengembalian dana" : "Includes refunds in this period"}</small></article>
-    </section>}
+    </section>
     {calendar && !multiView ? <CalendarBudget budget={budget} budgetHref={budgetHref} density={density} locale={locale} /> : <section className="panel envelopes" id="envelopes" data-density={density}><header className="panel-header envelopes-header"><div>
       <h2>{monthly ? t.budget.calendarView : t.budget.envelopes}</h2>
       <p>{locale === "id" ? "Edit alokasi atau lihat detail aktivitas kategori." : "Edit assignments or open activity for a category."}</p></div>

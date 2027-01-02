@@ -64,6 +64,19 @@ export function MultiCycleBudget({
           <th scope="col" aria-label={`${balanceLabel}, ${label}`}>{balanceLabel}</th>
         </Fragment>)}</tr>
       </thead>
+      <tbody>
+        <tr className="total-row"><th className="multi-category" scope="row">{t.ui.total}</th>
+          {columns.map(({ period, byCategory }) => {
+            const amounts = [...byCategory.values()];
+            const total = (key: "budgeted" | "activity" | "available") => money(sumMoney(amounts.map((row) => row[key])));
+            return <Fragment key={period.nominalMonth}>
+              <td className="multi-first number" title={total("budgeted")}>{total("budgeted")}</td>
+              <td className="number" title={total("activity")}>{total("activity")}</td>
+              <td className="number" title={total("available")}>{total("available")}</td>
+            </Fragment>;
+          })}
+        </tr>
+      </tbody>
       {groups.filter(({ isIncome }) => !isIncome).map((group) => {
         const entries = visibleRows.filter(({ category }) => category.groupId === group.id);
         if (!entries.length) return null;

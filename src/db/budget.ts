@@ -222,8 +222,8 @@ export function budgetWorkspace(database: BudgetDatabase, nominalMonth?: string,
       const firstMonth = [allCycles[0].nominalMonth, ledger[0]?.date.slice(0, 7) ?? selection].sort()[0];
       const monthlyPeriods = generateCycles(firstMonth, allCycles[lastVisible].nominalMonth, { paydayDay: 1, weekendRule: "exact" });
       const firstVisibleMonth = monthlyPeriods.findIndex(({ nominalMonth }) => nominalMonth === allCycles[firstVisible].nominalMonth);
-      return project(monthlyPeriods, firstVisibleMonth, true).slice(firstVisibleMonth).map(({ period, envelopes, available, budgeted, spent }) => ({
-        ...period, rows: envelopes, available, budgeted, spent,
+      return project(monthlyPeriods, firstVisibleMonth, true).slice(firstVisibleMonth).map(({ period, envelopes, available, budgeted, spent, income }) => ({
+        ...period, rows: envelopes, available, budgeted, spent, income,
         imported: importedByCycle.get(knownCycles.get(period.nominalMonth)!.id) ?? new Map<string, number>(),
       }));
     })();
