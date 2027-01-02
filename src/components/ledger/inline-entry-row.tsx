@@ -120,6 +120,9 @@ export function InlineEntryRow({
   const [savedDraft, setSavedDraft] = useState<string | null>(copyOf ? "" : draft);
   if (savedDraft === null) setSavedDraft(draft);
   const unsaved = savedDraft !== null && savedDraft !== draft;
+  // The draft Escape was pressed on. Another Escape closes it, and typing more asks again.
+  const [escapedDraft, setEscapedDraft] = useState<string | null>(null);
+  const askedToClose = unsaved && escapedDraft === draft;
   useEffect(() => {
     onDraftChange(unsaved);
     return () => onDraftChange(false);
@@ -297,7 +300,9 @@ export function InlineEntryRow({
     if (event.key === "Enter" && (event.target as HTMLElement).closest("button")) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      onClose();
+      if (event.repeat) return;
+      if (unsaved && !askedToClose) setEscapedDraft(draft);
+      else onClose();
       return;
     }
     if (event.key === "Enter" && !event.defaultPrevented) {
@@ -484,10 +489,10 @@ export function InlineEntryRow({
         </tr>
       )}
 
-      {reminder > 0 && unsaved && !error && (
+      {(askedToClose || (reminder > 0 && unsaved && !error)) && (
         <tr className="inline-entry-error">
           <td colSpan={colSpan}>
-            <p role="status">{t.ledger.finishDraft}</p>
+            <p role="status">{askedToClose ? t.common.escapeAgain : t.ledger.finishDraft}</p>
           </td>
         </tr>
       )}

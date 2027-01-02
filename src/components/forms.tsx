@@ -89,9 +89,10 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   const ref = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
   const [isSheet] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 760px)").matches));
-  // Once a form value was typed or chosen, only the buttons and Escape close the dialog, not a click beside it.
+  // Once a form value was typed or chosen, a click beside the dialog doesn't close it, and Escape (Back on a phone) asks first.
   const used = useRef(false);
-  const markUsed = () => { used.current = true; };
+  const [askedToClose, setAskedToClose] = useState(false);
+  const markUsed = () => { used.current = true; setAskedToClose(false); };
   const pressedBackdrop = useRef(false);
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -131,10 +132,26 @@ export function Modal({ title, children, onClose }: { title: string; children: R
     setClosing(true);
     window.setTimeout(() => onClose(), 140);
   };
+  const dismiss = () => {
+    if (used.current && !askedToClose) setAskedToClose(true);
+    else handleClose();
+  };
   const hiddenPose = isSheet ? { opacity: 0, y: 28 } : { opacity: 0, scale: 0.97, y: 6 };
   const visiblePose = isSheet ? { opacity: 1, y: 0 } : { opacity: 1, scale: 1, y: 0 };
   const exitPose = isSheet ? { opacity: 0, y: 24 } : { opacity: 0, scale: 0.97, y: 4 };
-  return <dialog ref={ref} className="dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); handleClose(); }}
+  return <dialog ref={ref} className="dialog" aria-label={title} onCancel={(event) => {
+      // A browser can refuse to keep the dialog open. Then it has to close here too.
+      const canStay = event.cancelable;
+      event.preventDefault();
+      if (canStay) dismiss();
+      else handleClose();
+    }}
+    onKeyDown={(event) => {
+      // Handled here because browsers close a dialog on a second Escape without asking.
+      if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      if (!event.repeat) dismiss();
+    }}
     onPointerDown={(event) => { pressedBackdrop.current = event.target === event.currentTarget; }}
     onClick={(event) => { if (event.target === event.currentTarget && pressedBackdrop.current && !used.current) handleClose(); }}>
     <m.div
@@ -156,6 +173,7 @@ export function Modal({ title, children, onClose }: { title: string; children: R
       transition={closing ? { duration: 0.14, ease: EASE_EXIT } : { duration: 0.2, ease: EASE_OUT }}
     >
       <header><h2>{title}</h2><button type="button" className="icon-button" aria-label={t.common.closeDialog} onClick={handleClose}><X size={20} /></button></header>
+      {askedToClose && <p className="dialog-unsaved" role="alert">{t.common.escapeAgain}</p>}
       {children}
     </m.div>
   </dialog>;

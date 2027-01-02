@@ -82,6 +82,44 @@ describe("dialogs", () => {
     expect(second.onClose).not.toHaveBeenCalled();
   });
 
+  it("asks before Escape throws away what was typed", async () => {
+    const { onClose, dialog } = open();
+    const escape = () => fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    const notes = screen.getByLabelText("Notes");
+    fireEvent.input(notes, { target: { value: "typed" } });
+    escape();
+    await settle();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Unsaved changes");
+    // Typing on takes the question back.
+    fireEvent.input(notes, { target: { value: "typed more" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    escape();
+    escape();
+    await settle();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes on the first Escape while nothing was entered", async () => {
+    const { onClose, dialog } = open();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    await settle();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("asks before Escape throws away a half-typed row", () => {
+    const onClose = vi.fn();
+    render(<table><tbody><InlineEntryRow data={lists as unknown as LedgerPage} accountGroups={accountGroups}
+      defaultDate="2026-12-24" showAccountColumn hasRunningBalance={false} colSpan={9} symbol="¥" decimals={0} onSavedNew={() => {}} onDraftChange={() => {}} reminder={0} onClose={onClose} /></tbody></table>);
+    const field = screen.getByRole("textbox", { name: "Payment" });
+    fireEvent.change(field, { target: { value: "700" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText(/Unsaved changes/)).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("stays open when a drag that began inside ends on the backdrop", async () => {
     const { onClose, dialog } = open();
     fireEvent.pointerDown(screen.getByLabelText("Notes"));
@@ -424,6 +462,7 @@ describe("transactions page", () => {
     expect(field("Payment").value).toBe("230");
     expect(screen.getByRole("status").textContent).toBe("Save or cancel this transaction first.");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save" }));
+    fireEvent.keyDown(field("Payment"), { key: "Escape" });
     fireEvent.keyDown(field("Payment"), { key: "Escape" });
     fireEvent.click(cell("Lunch"));
     expect(field("Notes").value).toBe("Lunch");

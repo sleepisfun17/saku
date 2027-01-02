@@ -70,7 +70,7 @@ export function TrackAccount({ account, contacts, linked, symbol, decimals }: {
 }) {
   const { locale, t } = useLocale();
   const title = linked ? t.loans.editLoanLink : t.loans.trackAsLoan;
-  return <><FormModal className="button secondary track-account" title={title} trigger={title} aria-label={`${title} ${account.name}`}>
+  return <><FormModal className="button secondary" title={title} trigger={title} aria-label={`${title} ${account.name}`}>
     {(close) => <div className="form-stack">
       <ActionForm operation="link-utang-account" label={linked ? t.loans.saveLink : t.loans.trackAccount} onSuccess={close}>
         <input type="hidden" name="accountId" value={account.id} />
