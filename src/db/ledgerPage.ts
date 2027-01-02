@@ -50,6 +50,15 @@ const sortColumns: Record<LedgerSort, SQL> = {
   status: sql`status`,
 };
 
+/** These transactions with their split parts and the other side of each transfer, which a form needs to edit them. */
+export function entriesToEdit({ db }: BudgetDatabase, ids: string[]) {
+  const rows = db.select().from(transactions).where(or(inArray(transactions.id, ids), inArray(transactions.parentTransactionId, ids)))
+    .orderBy(transactions.date, transactions.id).all();
+  const known = new Set(rows.map(({ id }) => id));
+  const linkedIds = rows.flatMap(({ transferTransactionId: id }) => (id && !known.has(id) ? [id] : []));
+  return [...rows, ...db.select().from(transactions).where(inArray(transactions.id, linkedIds)).all()];
+}
+
 /** One page of transactions, with the parts and other side of each, and what the page's forms need. */
 export function ledgerPage(database: BudgetDatabase, query: LedgerQuery, { today, t }: { today: string; t: Messages }) {
   const { db, sqlite } = database;
@@ -84,13 +93,7 @@ export function ledgerPage(database: BudgetDatabase, query: LedgerQuery, { today
     const page = Math.min(query.page, Math.max(1, Math.ceil(total / ledgerPageSize)));
     const rowIds = matching.slice((page - 1) * ledgerPageSize, page * ledgerPageSize).map(([id]) => id);
 
-    const rows = db.select().from(transactions).where(or(inArray(transactions.id, rowIds), inArray(transactions.parentTransactionId, rowIds)))
-      .orderBy(transactions.date, transactions.id).all();
-    const known = new Set(rows.map(({ id }) => id));
-    const linkedIds = rows.flatMap(({ transferTransactionId: id }) => (id && !known.has(id) ? [id] : []));
-    const entries = [...rows, ...db.select().from(transactions).where(inArray(transactions.id, linkedIds)).all()];
-
-    return { accounts, ...ledgerPayeesAndCategories(database), entries, rowIds, coveredPayments: coveredPayments(database, rowIds), total, page,
+    return { accounts, ...ledgerPayeesAndCategories(database), entries: entriesToEdit(database, rowIds), rowIds, coveredPayments: coveredPayments(database, rowIds), total, page,
       running: selected ? runningBalances(database, selected.id, rowIds, today) : null };
   }).deferred();
 }

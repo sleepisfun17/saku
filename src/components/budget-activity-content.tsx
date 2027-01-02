@@ -2,10 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatMoney, sumMoney } from "@/domain/money";
 import { budgetActivitySharedId } from "@/domain/budgetActivity";
-import { cycleLabel, dayLabel, EmptyState, PageHeader } from "@/components/page";
+import { cycleLabel, PageHeader } from "@/components/page";
+import { budgetDatabase } from "@/db";
+import { accountPickerGroups } from "@/db/accountSidebar";
+import { ledgerAccounts, ledgerPayeesAndCategories } from "@/db/ledger";
+import { entriesToEdit } from "@/db/ledgerPage";
 import { getMessages } from "@/i18n";
 import { getServerLocale } from "@/i18n/server";
 import { budgetForPage, budgetMonth } from "@/app/budget-query";
+import { ActivityList } from "./activity-list";
 import { SharedActivityTotal } from "./budget-activity-shared";
 
 type Search = { cycle?: string; period?: string; category?: string; group?: string; back?: string };
@@ -26,6 +31,8 @@ export async function BudgetActivityContent({ searchParams, inDrawer = false }: 
     (!selectedGroup || row.category.groupId === selectedGroup.id)).map(({ categoryId, category: item }) => [categoryId, item.name]));
   const entries = budget.activityEntries.filter(({ categoryId }) => categories.has(categoryId)).reverse();
   const money = (value: number) => formatMoney(value, budget.settings.currencySymbol, budget.settings.currencyDecimals);
+  const database = budgetDatabase();
+  const accounts = ledgerAccounts(database);
   const total = sumMoney(entries.map(({ amount }) => amount));
   const context = selectedCategory?.name ?? selectedGroup?.name;
   const budgetHref = typeof back === "string" && (back.startsWith("/?") || back.startsWith("/analytics?")) ? back : "/";
@@ -38,19 +45,10 @@ export async function BudgetActivityContent({ searchParams, inDrawer = false }: 
       <header className="panel-header"><h2 id="activity-transactions">{t.nav.transactions}</h2><p>{t.budget.activityCol}: <strong className="number">
         {inDrawer ? <SharedActivityTotal layoutId={sharedId}>{money(total)}</SharedActivityTotal> : money(total)}
       </strong></p></header>
-      {entries.length ? <div className="table-scroll" role="region" aria-label={t.nav.transactions} tabIndex={0}>
-        <table className="activity-table">
-          <thead><tr><th scope="col">{t.common.date}</th><th scope="col">{t.common.payee}</th><th scope="col">{t.common.account}</th>
-            <th scope="col">{t.common.category}</th><th scope="col">{t.common.amount}</th></tr></thead>
-          <tbody>{entries.map(({ id, date, payeeName, notes, accountName, categoryId, amount, parentTransactionId }) => <tr key={id}>
-            <td><time dateTime={date}>{dayLabel(date, true, locale, budget.settings.dateFormat)}</time></td>
-            <td>{payeeName || "—"}{(notes || parentTransactionId) && <small className="activity-note muted">
-              {parentTransactionId ? `${t.ledger.splitItem}${notes ? ` · ${notes}` : ""}` : notes}</small>}</td>
-            <td>{accountName}</td><td>{categories.get(categoryId)}</td>
-            <td className={`number ${amount > 0 ? "color-positive" : ""}`}>{money(amount)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div> : <EmptyState title={t.budget.activityEmpty} />}
+      <ActivityList rows={entries.map((entry) => ({ ...entry, categoryName: categories.get(entry.categoryId)! }))}
+        data={{ accounts, ...ledgerPayeesAndCategories(database), entries: entriesToEdit(database, [...new Set(entries.map(({ id, parentTransactionId }) => parentTransactionId ?? id))]) }}
+        accountGroups={accountPickerGroups(database, { accountList: accounts, includeClosed: true })} today={budget.today}
+        symbol={budget.settings.currencySymbol} decimals={budget.settings.currencyDecimals} />
     </section>
   </>;
 }

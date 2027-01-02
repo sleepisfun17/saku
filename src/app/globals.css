@@ -346,7 +346,15 @@ table tr > :last-child { padding-right: 19px; }
 .budget-activity { color: var(--primary-dark); text-decoration: underline; text-underline-offset: .15em; }
 .budget-activity:hover { text-decoration-thickness: 2px; }
 .activity-table { min-width: 535px; font-size: .88rem; }
-.activity-table td:last-child, .activity-table th:last-child { text-align: right; }
+.activity-table :is(th, td):nth-child(5) { padding-right: 6px; text-align: right; }
+.activity-table :is(th, td):last-child { width: 48px; padding: 0 12px 0 0; text-align: right; }
+.activity-table tbody tr { position: relative; cursor: pointer; }
+.activity-table tbody tr:is(:hover, :focus-within) { background: var(--table-hover); }
+.activity-edit { min-width: 30px; width: 30px; min-height: 30px; height: 30px; color: var(--primary-dark); }
+@media (min-width: 601px) and (hover: hover) {
+  .activity-edit { opacity: 0; }
+  .activity-table tr:hover .activity-edit, .activity-edit:focus-visible { opacity: 1; }
+}
 .activity-table time { white-space: nowrap; }
 .activity-note { display: block; overflow-wrap: anywhere; margin-top: 3px; }
 .activity-drawer-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; justify-content: flex-end; background: var(--scrim); overscroll-behavior: contain; }
@@ -895,10 +903,16 @@ table .editor-cell { padding: 0; }
   .activity-table thead { display: none; }
   .activity-table tbody { display: block; }
   .activity-table tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 3px 10px; padding: 9px 13px; border-top: 1px solid var(--line); }
-  .activity-table tr > :is(td, td:first-child, td:last-child) { min-width: 0; padding: 0; border-top: 0; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+  .activity-table tr > td:nth-child(n) { min-width: 0; padding: 0; border-top: 0; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
   .activity-table tr > td:nth-child(2) { grid-area: 1 / 1 / 2 / 4; color: var(--ink); font-size: .9rem; font-weight: 640; }
   .activity-table tr > td:nth-child(4) { grid-column: 3 / -1; }
-  .activity-table tr > td:last-child { grid-area: 1 / 4; color: var(--ink); font-size: .9rem; white-space: nowrap; }
+  .activity-table tr > td:nth-child(5) { grid-area: 1 / 4; text-align: right; color: var(--ink); font-size: .9rem; white-space: nowrap; }
+  /* The edit button covers the whole card. */
+  .activity-table tr > td:last-child { position: absolute; inset: 0; width: auto; }
+  .activity-edit { width: 100%; height: 100%; border: 0; border-radius: 0; background: none; }
+  .activity-table .activity-edit:hover:not(:disabled) { background: none; }
+  .activity-edit:focus-visible { outline-offset: -2px; }
+  .activity-edit > svg { display: none; }
 }
 
 /* Very small phones: every amount goes below the category name, as .wide-amounts does for long ones. */

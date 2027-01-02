@@ -31,6 +31,8 @@ export function BudgetActivityDrawer({ children }: { children: ReactNode }) {
     document.body.style.overflow = "hidden";
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
+      // A dialog opened from the list handles its own keys, and may already be gone after Escape.
+      if (event.defaultPrevented || drawerRef.current?.querySelector("dialog[open]")) return;
       if (event.key === "Escape") close();
       if (event.key === "Tab") {
         const focusable = drawerRef.current?.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])");

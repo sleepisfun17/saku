@@ -4,7 +4,7 @@ import { statementBalance } from "../domain/ledgerBalance";
 import { getMessages } from "../i18n";
 import { openBudgetDatabase, type BudgetDatabase } from ".";
 import { saveLedgerEntry } from "./ledger";
-import { ledgerPage, reconcileEntries } from "./ledgerPage";
+import { entriesToEdit, ledgerPage, reconcileEntries } from "./ledgerPage";
 import { accounts, categories, categoryGroups, transactions } from "./schema";
 
 const t = getMessages("en");
@@ -94,4 +94,12 @@ it("gives reconciling the same balance as the full list", () => {
     const checked = new Set(entries.filter(({ status }) => status === "cleared").map(({ id }) => id));
     expect(statementBalance(entries, date, checked)).toBe(statementBalance(full, date, checked));
   }
+});
+
+it("gives a form the parts of a split and the other side of a transfer", () => {
+  const all = database.db.select().from(transactions).all();
+  const named = (note: string) => all.find(({ notes, accountId }) => notes === note && accountId === "bank")!.id;
+  expect(entriesToEdit(database, [named("mixed")]).map(({ amount }) => amount).sort((a, b) => a - b)).toEqual([-300, -200, -100]);
+  expect(entriesToEdit(database, [named("move")]).map(({ amount }) => amount)).toEqual([-1000, 1000]);
+  expect(entriesToEdit(database, [])).toEqual([]);
 });
